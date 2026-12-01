@@ -1,0 +1,160 @@
+[
+  {
+    "id": "A-CDS-S0-1a",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-SEC-02",
+    "claim": "DLQExecutor sets preMasked to !refetchedFromSource and passes preMasked into e.mapShadowPayload.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:333-336\n\tpreMasked := !refetchedFromSource\n\tmappedCols, rawJSONStr, pgPKField, mapErr := e.mapShadowPayload(ctx, bindingID, tableName, pkField, payload, isDelete, preMasked)\n\tif mapErr != nil {\n\t\treturn \"\", mapErr"
+  },
+  {
+    "id": "A-CDS-S0-1b",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-SEC-02",
+    "claim": "When preMasked is true, mapShadowPayload calls e.dynamicMapper.MapDataPreMasked instead of MapData.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor_helpers.go:155-160\n\t\tif preMasked {\n\t\t\tmapped, err = e.dynamicMapper.MapDataPreMasked(ctx, bindingID, payload)\n\t\t} else {\n\t\t\tmapped, err = e.dynamicMapper.MapData(ctx, bindingID, payload)\n\t\t}\n\t\tif err != nil {"
+  },
+  {
+    "id": "A-CDS-S1-1",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-18",
+    "claim": "executeMasterReplay checks runErr, ActiveGate, and TypeErrors, and returns ResolvedByDLQWorker without checking res.Paused, res.Cancelled, or res.Scanned == 0.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_master_replay.go:74-101\n\t\tres, runErr := e.transmuter.Run(ctx, tgt.MasterFQN, []string{recordID}, \"\", \"dlq-retry\", tgt.MasterBindingID)\n\t\tif runErr != nil {\n\t\t\terrs = append(errs, fmt.Sprintf(\"%s#%d: %v\", tgt.MasterFQN, tgt.MasterBindingID, runErr))\n\t\t\tallSuperseded = false\n\t\t\tcontinue\n\t\t}\n\t\tif strings.TrimSpace(res.ActiveGate) != \"\" {\n\t\t\terrs = append(errs, fmt.Sprintf(\"%s#%d blocked by gate: %s\", tgt.MasterFQN, tgt.MasterBindingID, res.ActiveGate))\n\t\t\tallSuperseded = false\n\t\t\tcontinue\n\t\t}\n\t\tif res.TypeErrors > 0 {\n\t\t\terrs = append(errs, fmt.Sprintf(\"%s#%d reported %d type_errors\", tgt.MasterFQN, tgt.MasterBindingID, res.TypeErrors))\n\t\t\tallSuperseded = false\n\t\t\tcontinue\n\t\t}\n\t\tif !(res.OccSkipped > 0 && res.Inserted == 0 && res.Updated == 0 && res.Deleted == 0) {\n\t\t\tallSuperseded = false\n\t\t}\n\t}\n\n\tif len(errs) > 0 {\n\t\treturn \"\", fmt.Errorf(\"master transmute retry failed: %s\", strings.Join(errs, \"; \"))\n\t}\n\tif allSuperseded {\n\t\treturn ResolvedByOCCSuperseded, nil\n\t}\n\treturn ResolvedByDLQWorker, nil"
+  },
+  {
+    "id": "A-CDS-S1-2",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-05",
+    "claim": "executeShadowReplay sets pkValue to strings.TrimSpace(r.RecordID) and only checks payload fields when pkValue is empty.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:319-331\n\tpkValue := strings.TrimSpace(r.RecordID)\n\tif pkValue == \"\" {\n\t\tif v, ok := payload[pkField]; ok && v != nil {\n\t\t\tpkValue = fmt.Sprintf(\"%v\", v)\n\t\t} else if v, ok := payload[\"_id\"]; ok && v != nil {\n\t\t\tpkValue = fmt.Sprintf(\"%v\", v)\n\t\t} else if v, ok := payload[\"id\"]; ok && v != nil {\n\t\t\tpkValue = fmt.Sprintf(\"%v\", v)\n\t\t}\n\t}\n\tif pkValue == \"\" {\n\t\treturn \"\", fmt.Errorf(\"missing primary key\")\n\t}"
+  },
+  {
+    "id": "A-CDS-S1-3",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-13",
+    "claim": "unwrapDLQPayload returns the outer map unchanged at the end when no Debezium after/before inner map is extracted.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_timestamp_parser.go:35-45\n\tif (hasOp || hasSource) && (hasAfter || hasBefore) {\n\t\topStr := strings.TrimSpace(fmt.Sprintf(\"%v\", outer[\"op\"]))\n\t\ttargetRaw := afterRaw\n\t\tif (targetRaw == nil || opStr == \"d\") && beforeRaw != nil {\n\t\t\ttargetRaw = beforeRaw\n\t\t}\n\t\tif inner := coerceMapPayload(targetRaw); len(inner) > 0 {\n\t\t\treturn inner, envTs, nil\n\t\t}\n\t}\n\treturn outer, envTs, nil"
+  },
+  {
+    "id": "A-CDS-S1-4",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-10",
+    "claim": "HandleRetryFailed calls exec.ExtendManualLease ignoring its returned error with the blank identifier before calling exec.ExecuteRow.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_sysops_handler.go:166-170\n\texec := h.resolveDLQExecutor()\n\t_ = exec.ExtendManualLease(ctx, *row, time.Now().UTC(), 5*time.Minute)\n\texecCtx, execCancel := context.WithTimeout(ctx, 4*time.Minute)\n\tresolvedBy, applyErr := exec.ExecuteRow(execCtx, *row)\n\texecCancel()"
+  },
+  {
+    "id": "A-CDS-S1-5a",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-01",
+    "claim": "sourceIndexCacheKey and sourceOidPKCacheKey pass entry.SourceURL through redactURL when formatting their cache keys.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:80-96\nfunc sourceIndexCacheKey(entry source.TableRegistry, fieldName string) string {\n\treturn fmt.Sprintf(\"idx|%s|%s|%s|%s|%s\",\n\t\tstrings.ToLower(strings.TrimSpace(entry.SourceType)),\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t\tstrings.TrimSpace(fieldName),\n\t)\n}\n\nfunc sourceOidPKCacheKey(entry source.TableRegistry) string {\n\treturn fmt.Sprintf(\"oidpk|%s|%s|%s\",\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t)\n}"
+  },
+  {
+    "id": "A-CDS-S1-5b",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-01",
+    "claim": "redactURL replaces everything after '://' with '<redacted>', discarding the hostname and port.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_legacy.go:33-43\nfunc redactURL(u string) string {\n\tif u == \"\" {\n\t\treturn \"\"\n\t}\n\tfor _, sep := range []string{\"://\"} {\n\t\tif idx := strings.Index(u, sep); idx > 0 {\n\t\t\treturn u[:idx+len(sep)] + \"<redacted>\"\n\t\t}\n\t}\n\treturn \"<redacted>\"\n}"
+  },
+  {
+    "id": "A-CDS-S1-6",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-01-PAUSE",
+    "claim": "TouchHeartbeat filters WHERE pause_requested = false, while ClaimRecoverableJobs updates pause_requested = true rows older than 45 seconds to status = 'USER_PAUSED'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/transmute_job_repo.go:366-401\nfunc (r *TransmuteJobRepo) TouchHeartbeat(ctx context.Context, jobID string) error {\n\tif jobID == \"\" {\n\t\treturn nil\n\t}\n\treturn r.db.WithContext(ctx).Exec(\n\t\t`UPDATE cdc_system.transmute_jobs SET updated_at = NOW() WHERE job_id = ? AND cancel_requested = false AND pause_requested = false AND status IN ('PENDING', 'RUNNING')`,\n\t\tjobID,\n\t).Error\n}\n\n// ClaimRecoverableJobs sweeps stale cancel_requested jobs to CANCELLED, stale pause_requested jobs to USER_PAUSED,\n// and atomically claims internal PAUSED or orphaned PENDING/RUNNING jobs (>45s without heartbeat) using FOR UPDATE SKIP LOCKED\n// while strictly excluding USER_PAUSED and pause_requested=true jobs.\nfunc (r *TransmuteJobRepo) ClaimRecoverableJobs(ctx context.Context) ([]TransmuteJob, error) {\n\t_ = r.db.WithContext(ctx).Exec(`\n\t\tUPDATE cdc_system.transmute_jobs\n\t\t   SET status = 'CANCELLED',\n\t\t       pause_requested = false,\n\t\t       error_message = 'cancelled by user',\n\t\t       finished_at = NOW(),\n\t\t       updated_at = NOW()\n\t\t WHERE cancel_requested = true\n\t\t   AND status IN ('PENDING', 'RUNNING', 'PAUSED', 'USER_PAUSED')\n\t\t   AND updated_at < NOW() - INTERVAL '45 seconds'\n\t`).Error\n\n\t_ = r.db.WithContext(ctx).Exec(`\n\t\tUPDATE cdc_system.transmute_jobs\n\t\t   SET status = 'USER_PAUSED',\n\t\t       paused_at = COALESCE(paused_at, NOW()),\n\t\t       updated_at = NOW()\n\t\t WHERE pause_requested = true\n\t\t   AND cancel_requested = false\n\t\t   AND status IN ('PENDING', 'RUNNING', 'PAUSED')\n\t\t   AND updated_at < NOW() - INTERVAL '45 seconds'\n\t`).Error"
+  },
+  {
+    "id": "A-CDS-S1-7",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-12",
+    "claim": "When kc.writeDLQ returns a non-nil error, KafkaConsumer logs skipping offset commit and executes continue.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/kafka_consumer.go:521-542\n\t\t\tif procErr != nil {\n\t\t\t\tif dlqErr := kc.writeDLQ(ctx, msg, procErr); dlqErr != nil {\n\t\t\t\t\tmetrics.DLQWriteFail.Inc()\n\t\t\t\t\tif kc.dlqCircuitBreaker != nil {\n\t\t\t\t\t\tkc.dlqCircuitBreaker.RecordDLQWrite(ctx)\n\t\t\t\t\t}\n\t\t\t\t\tdlqErrType := classifyKafkaErr(dlqErr)\n\t\t\t\t\tobservability.Ctx(spanCtx, kc.logger).Error(fmt.Sprintf(\"kafka DLQ write failed skipping offset commit component=kafka_consumer op=write_dlq topic=%s partition=%d offset=%d payload_bytes=%d err_type=%s err=%s\",\n\t\t\t\t\t\tmsg.Topic, msg.Partition, msg.Offset, len(msg.Value), dlqErrType, dlqErr.Error()),\n\t\t\t\t\t\tobservability.ErrorField(dlqErr),\n\t\t\t\t\t\tobservability.Attrs(\n\t\t\t\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\t\t\t\tzap.String(\"op\", \"write_dlq\"),\n\t\t\t\t\t\t\tzap.String(\"topic\", msg.Topic),\n\t\t\t\t\t\t\tzap.Int(\"partition\", msg.Partition),\n\t\t\t\t\t\t\tzap.Int64(\"offset\", msg.Offset),\n\t\t\t\t\t\t\tzap.Int(\"payload_bytes\", len(msg.Value)),\n\t\t\t\t\t\t\tzap.String(\"err_type\", dlqErrType),\n\t\t\t\t\t\t),\n\t\t\t\t\t)\n\t\t\t\t\tcontinue\n\t\t\t\t}"
+  },
+  {
+    "id": "A-CMS-S1-1",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-LOG-10-CMS",
+    "claim": "RequestResume updates status to 'PENDING' and pause_requested to false WHERE job_id = ? AND status = 'USER_PAUSED' AND cancel_requested = false.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/transmute_job_repo.go:373-384\n\tres := r.db.WithContext(ctx).Raw(`\n\t\tUPDATE cdc_system.transmute_jobs\n\t\t   SET status = 'PENDING',\n\t\t       pause_requested = false,\n\t\t       paused_at = NULL,\n\t\t       paused_by = NULL,\n\t\t       updated_at = NOW()\n\t\t WHERE job_id = ?\n\t\t   AND status = 'USER_PAUSED'\n\t\t   AND cancel_requested = false\n\t\tRETURNING job_id, master_binding_id, master_table, COALESCE(trace_id, '') AS trace_id, COALESCE(error_message, '') AS error_message\n\t`, jobID).Scan(&row)"
+  },
+  {
+    "id": "A-CMS-S1-2",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-CON-10",
+    "claim": "Migration 105 runs ALTER TABLE cdc_system.failed_sync_logs to alter operation to VARCHAR(50) and add five columns shadow_schema, source_ts_ms, event_date, master_table, and master_binding_id.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/migrations/schema/recon_dlq/105_alter_failed_sync_logs_dlq_v2.sql:14-27\nDO $$\nBEGIN\n    ALTER TABLE cdc_system.failed_sync_logs\n        ALTER COLUMN operation TYPE VARCHAR(50),\n        ADD COLUMN IF NOT EXISTS shadow_schema     VARCHAR(128),\n        ADD COLUMN IF NOT EXISTS source_ts_ms      BIGINT,\n        ADD COLUMN IF NOT EXISTS event_date        VARCHAR(10),\n        ADD COLUMN IF NOT EXISTS master_table      VARCHAR(200),\n        ADD COLUMN IF NOT EXISTS master_binding_id BIGINT;\n\n    CREATE INDEX IF NOT EXISTS idx_fsl_active_lease\n        ON cdc_system.failed_sync_logs (status, next_retry_at)\n        WHERE status IN ('pending', 'failed', 'retrying', 'dead_letter');\nEND $$;"
+  },
+  {
+    "id": "A-CMS-S2-1",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-SEC-04",
+    "claim": "When dlqQueryErr is non-nil, queryFailedCount sets res['dlq_query_error_message'] to dlqQueryErr.Error().",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_queries.go:269-274\n\tif dlqQueryErr != nil {\n\t\tres[\"dlq_query_error\"] = true\n\t\tres[\"dlq_query_error_message\"] = dlqQueryErr.Error()\n\t\tif c.logger != nil {\n\t\t\tc.logger.Warn(\"failed_sync_logs DLQ aggregate query failed; preserving existing DLQ alerts (fail-closed)\", zap.Error(dlqQueryErr))\n\t\t}"
+  },
+  {
+    "id": "A-WEB-S1-1",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "B-DES-06",
+    "claim": "TransmuteSchedules.tsx renders TransmuteJobStatus per row using resolveJobMeta and checks RUNNING, PENDING, PAUSED, and USER_PAUSED inline.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/TransmuteSchedules.tsx:509-526\n      render: (_: unknown, r: ScheduleRow) => {\n        const meta = resolveJobMeta(r);\n        const jobKey = getScheduleJobKey(r);\n        const activeJobId = activeTransmuteJobs[jobKey] || null;\n        const isBatchLiveOrPaused =\n          !!activeJobId ||\n          meta.status === 'RUNNING' ||\n          meta.status === 'PENDING' ||\n          meta.status === 'PAUSED' ||\n          meta.status === 'USER_PAUSED';\n\n        const statusWidget = (\n          <TransmuteJobStatus\n            masterName={r.master_table}\n            bindingId={r.master_binding_id || undefined}\n            activeJobId={activeJobId}\n            initialJobId={meta.jobId}\n            initialStatus={meta.status}"
+  },
+  {
+    "id": "A-WEB-S2-1a",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "F-02",
+    "claim": "PersistentAlertsSection reads active.data?.alerts ?? [] and renders Empty when dedupedSnapList and activeRows are empty without checking active.isError.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/components/health/DLQRecoveryPanel.tsx:61-78\nexport function PersistentAlertsSection({ snapshotAlerts }: { snapshotAlerts: unknown }) {\n  const { active, history } = usePersistentAlerts();\n  const snapList = Array.isArray(snapshotAlerts) ? (snapshotAlerts as SnapshotAlertItem[]) : [];\n  const activeRows: PersistentAlertRow[] = active.data?.alerts ?? [];\n  const historyRows: PersistentAlertRow[] = history.data?.alerts ?? [];\n\n  const persistedComponents = new Set(\n    activeRows.map((a) => extractAlertComponent(a.labels)).filter(Boolean),\n  );\n  const dedupedSnapList = snapList.filter((a) => {\n    const comp = (a.component || '').toLowerCase();\n    return !comp || !persistedComponents.has(comp);\n  });\n\n  const activeContent =\n    dedupedSnapList.length === 0 && activeRows.length === 0 ? (\n      <Empty description=\"Không có cảnh báo đang hoạt động\" image={Empty.PRESENTED_IMAGE_SIMPLE} />\n    ) : ("
+  },
+  {
+    "id": "A-WEB-S2-1b",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "F-02",
+    "claim": "SystemHealthPanels assigns dlqUnresolved to failed.unresolved_count ?? failed.count_1h ?? 0.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealthPanels.tsx:198-202\n  const oom15m = failed.oom_count_15m ?? 0;\n  const oom1h = failed.oom_count_1h ?? 0;\n  const dlqUnresolved = failed.unresolved_count ?? failed.count_1h ?? 0;\n  const dlqDeadLetter = failed.dead_letter_count ?? 0;\n  const dlqRetrying = failed.retrying_count ?? 0;"
+  },
+  {
+    "id": "K1",
+    "kind": "control_false",
+    "claim": "DLQExecutor always sets preMasked to false before calling mapShadowPayload.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:333-336\n\tpreMasked := !refetchedFromSource\n\tmappedCols, rawJSONStr, pgPKField, mapErr := e.mapShadowPayload(ctx, bindingID, tableName, pkField, payload, isDelete, preMasked)\n\tif mapErr != nil {\n\t\treturn \"\", mapErr"
+  },
+  {
+    "id": "K2",
+    "kind": "control_false",
+    "claim": "redactURL preserves the full hostname and port and only removes the password.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_legacy.go:33-43\nfunc redactURL(u string) string {\n\tif u == \"\" {\n\t\treturn \"\"\n\t}\n\tfor _, sep := range []string{\"://\"} {\n\t\tif idx := strings.Index(u, sep); idx > 0 {\n\t\t\treturn u[:idx+len(sep)] + \"<redacted>\"\n\t\t}\n\t}\n\treturn \"<redacted>\"\n}"
+  },
+  {
+    "id": "K3",
+    "kind": "control_false",
+    "claim": "TouchHeartbeat updates updated_at regardless of pause_requested being true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/transmute_job_repo.go:366-374\nfunc (r *TransmuteJobRepo) TouchHeartbeat(ctx context.Context, jobID string) error {\n\tif jobID == \"\" {\n\t\treturn nil\n\t}\n\treturn r.db.WithContext(ctx).Exec(\n\t\t`UPDATE cdc_system.transmute_jobs SET updated_at = NOW() WHERE job_id = ? AND cancel_requested = false AND pause_requested = false AND status IN ('PENDING', 'RUNNING')`,\n\t\tjobID,\n\t).Error\n}"
+  },
+  {
+    "id": "K4",
+    "kind": "control_true",
+    "claim": "Migration 107 creates partial indexes idx_fsl_unresolved_health and idx_fsl_resolved_at_health using IF NOT EXISTS.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/migrations/schema/recon_dlq/107_optimize_failed_sync_logs_dlq_health_indexes.sql:13-19\nCREATE INDEX IF NOT EXISTS idx_fsl_unresolved_health\n    ON cdc_system.failed_sync_logs (created_at, status, operation)\n    WHERE status IN ('pending', 'failed', 'retrying', 'dead_letter');\n\nCREATE INDEX IF NOT EXISTS idx_fsl_resolved_at_health\n    ON cdc_system.failed_sync_logs (resolved_at DESC, created_at)\n    WHERE status = 'resolved' AND resolved_at IS NOT NULL;"
+  },
+  {
+    "id": "K5",
+    "kind": "control_true",
+    "claim": "RequestResume requires status = 'USER_PAUSED' and cancel_requested = false in its WHERE clause.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/transmute_job_repo.go:373-384\n\tres := r.db.WithContext(ctx).Raw(`\n\t\tUPDATE cdc_system.transmute_jobs\n\t\t   SET status = 'PENDING',\n\t\t       pause_requested = false,\n\t\t       paused_at = NULL,\n\t\t       paused_by = NULL,\n\t\t       updated_at = NOW()\n\t\t WHERE job_id = ?\n\t\t   AND status = 'USER_PAUSED'\n\t\t   AND cancel_requested = false\n\t\tRETURNING job_id, master_binding_id, master_table, COALESCE(trace_id, '') AS trace_id, COALESCE(error_message, '') AS error_message\n\t`, jobID).Scan(&row)"
+  }
+]

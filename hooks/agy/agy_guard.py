@@ -171,6 +171,12 @@ ESCALATION_MENTOR_MSG = (
     "2. Chạy `python3 /Users/trainguyen/Documents/work/agent/tooling/orchestrator/harness2_engine.py run-recursion --use-live-model` để khám phá cải tiến trực giao INV/DOM hoặc tra cứu `memory/global/harness_library/`.\n"
     "3. Nếu giải pháp hiện tại không khả thi, dừng sửa code và báo cáo rõ cho User để Re-plan (S3)."
 )
+CLOSE_HINT = (
+    "\n\n👉 Gộp bước đóng phiên (1 lệnh/giai đoạn):\n"
+    "  1) python3 tooling/close_task.py check --workspace {ws} --claims <claims_dg3.json> --test \"<lệnh test>\"\n"
+    "  2) cập nhật audit_report_<suffix>.md (trích EV- từ bước 1)\n"
+    "  3) python3 tooling/close_task.py finalize --workspace {ws} --suffix <suffix> --note \"<tóm tắt>\""
+)
 AUDIT_REQUIRED_PATTERNS = [
     (r"(line-by-line|từng dòng|git diff)", "Mục 1: Phản biện từng dòng update / git diff & từng task"),
     (r"(mockup|hallucination|runtime|trace|smoke)", "Mục 2: Chống suy diễn Smoke Test / Mockup / Hallucination & Trace Runtime thật"),
@@ -275,9 +281,24 @@ def is_mem_path(path_str: str, mem_root: Optional[Path] = None) -> bool:
     return (mroot in path_str) or ("/memory/" in path_str)
 
 
+SCRATCH_ROOTS = tuple(
+    Path(p).expanduser()
+    for p in os.environ.get("AGY_SCRATCH_ROOTS", str(Path.home() / ".gemini" / "antigravity" / "brain")).split(os.pathsep)
+    if p
+)
+
+
+def is_scratch_path(path_str: str) -> bool:
+    try:
+        p = Path(path_str).expanduser().resolve()
+    except OSError:
+        return False
+    return any(p == r or r in p.parents for r in (x.resolve() for x in SCRATCH_ROOTS))
+
+
 def is_src(path_str: str, mem_root: Optional[Path] = None) -> bool:
     clean = str(_unquote(path_str or ""))
-    if not clean or is_mem_path(clean, mem_root):
+    if not clean or is_mem_path(clean, mem_root) or is_scratch_path(clean):
         return False
     return Path(clean).suffix in SRC_EXT
 
@@ -306,12 +327,48 @@ def touched(st: List[Dict[str, Any]], pattern: str, after: int = -1) -> bool:
     )
 
 
+WS_WRITE_CMD = re.compile(r"(>>?|\btee\b|\bsed\s+-i|\bmkdir\b|\bcp\b|\bmv\b|laya_gate\.py|evidence_run\.py|close_task\.py)")
+
+
+def wrote_workspace(st: List[Dict[str, Any]], after: int = -1) -> bool:
+    """H7: chỉ coi là có thay đổi workspace khi turn GHI vào workspace (lệnh chỉ đọc ls/find/grep không tính)."""
+    for i, nm, a in calls(st):
+        if i <= after:
+            continue
+        if nm in WRITE_TOOLS and "/workspaces/" in tgt(a).replace("\\", "/"):
+            return True
+        cmd = str(a.get("CommandLine") or "") if nm == "run_command" else ""
+        cmd = re.sub(r"\d?>&\d|\d?>\s*/dev/null", "", cmd)
+        if "workspaces/" in cmd and WS_WRITE_CMD.search(cmd):
+            return True
+    return False
+
+
+def _tool_results(st: List[Dict[str, Any]], i: int) -> List[Dict[str, Any]]:
+    out: List[Dict[str, Any]] = []
+    for s in st[i + 1 :]:
+        if s.get("type") in ("PLANNER_RESPONSE", "USER_INPUT"):
+            break
+        if s.get("type") == "GENERIC":
+            out.append(s)
+    return out
+
+
 def src_edits(st: List[Dict[str, Any]], mem_root: Optional[Path] = None) -> List[Tuple[int, str]]:
-    return [
-        (i, tgt(a))
-        for i, n, a in calls(st)
-        if n in WRITE_TOOLS and is_src(tgt(a), mem_root)
-    ]
+    edits: List[Tuple[int, str]] = []
+    for i, s in enumerate(st):
+        tcs = s.get("tool_calls") or []
+        if not tcs:
+            continue
+        res = _tool_results(st, i)
+        for pos, tc in enumerate(tcs):
+            f = tgt({k: _unquote(v) for k, v in (tc.get("args") or {}).items()})
+            if tc.get("name") not in WRITE_TOOLS or not is_src(f, mem_root):
+                continue
+            if len(res) == len(tcs) and res[pos].get("status") == "ERROR":
+                continue
+            edits.append((i, f))
+    return edits
 
 
 def lessons_edits_since(st: List[Dict[str, Any]], after: int = -1) -> List[int]:
@@ -404,14 +461,19 @@ def latest_solution_suffix(st: List[Dict[str, Any]], after: int = -1) -> Optiona
     return None
 
 
+WS_NAME_RE = r"/([A-Za-z0-9][A-Za-z0-9._-]*)/"
+
+
 def active_ws(st: List[Dict[str, Any]], ws_root: Optional[Path] = None) -> Optional[str]:
-    roots = [str(ws_root or WS_ROOT), "/memory/workspaces"]
+    base = ws_root or WS_ROOT
+    roots = [str(base), "/memory/workspaces"]
     for _, _, a in reversed(list(calls(st))):
         dumped = json.dumps(a, ensure_ascii=False)
         for r in roots:
-            m = re.search(re.escape(r) + r"/([^/\"\\]+)/", dumped)
-            if m:
-                return m.group(1)
+            for m in re.finditer(re.escape(r) + WS_NAME_RE, dumped):
+                name = m.group(1)
+                if (base / name).is_dir() or (FALLBACK_WS_ROOT / name).is_dir():
+                    return name
     return None
 
 
@@ -543,6 +605,18 @@ def user_approved(st: List[Dict[str, Any]], start: int, clean_room: bool = False
         s.get("type") == "USER_INPUT" and pat.search(str(s.get("content", "")))
         for s in st[max(start, 0) :]
     )
+
+
+def approval_scan_start(st: List[Dict[str, Any]], first_sol_idx: int, clean_room: bool) -> int:
+    """Task thường: tính cả APPROVE trong USER_INPUT đã mở turn ghi 09 đầu tiên. Clean-room: chỉ sau 09."""
+    if first_sol_idx < 0:
+        return 0
+    if clean_room:
+        return first_sol_idx + 1
+    for i in range(first_sol_idx, -1, -1):
+        if st[i].get("type") == "USER_INPUT":
+            return i
+    return 0
 
 
 def spec_rule_issues(text: str) -> List[str]:
@@ -1392,7 +1466,7 @@ def handle_pre_write(
                     "sẽ tự động mở khoá cho sửa code dứt điểm ngay trong cùng lượt (không cần chờ User APPROVE lần 2)."
                 ),
             }
-        ok = user_approved(st, first_sol_idx + 1 if first_sol_idx >= 0 else 0, clean_room=is_cr)
+        ok = user_approved(st, approval_scan_start(st, first_sol_idx, is_cr), clean_room=is_cr)
         if not ok:
             return {
                 "decision": "force_ask",
@@ -1407,9 +1481,31 @@ def handle_pre_write(
     return {"decision": "ask"}
 
 
+HEREDOC_RE = re.compile(
+    r"(?m)^(?P<head>[^\n]*<<-?\s*(?P<q>['\"]?)(?P<tag>\w+)(?P=q)[^\n]*\n)(?P<body>.*?)^\s*(?P=tag)\s*$",
+    re.S,
+)
+EXEC_SINK = re.compile(r"\b(sh|bash|zsh|ksh|fish|python3?|node|perl|ruby|ssh|xargs|eval|source|exec)\b|\$\(|`|[<>]\(")
+EXEC_RUN = re.compile(
+    r"\b(sh|bash|zsh|ksh|fish|python3?|node|perl|ruby|ssh|xargs|eval|source|exec)\b|(^|[\s;&|])\.{1,2}/|(^|[\s;&|])\.\s+\S"
+)
+
+
+def strip_file_heredocs(cmd: str) -> str:
+    """H5: bỏ thân heredoc CHỈ khi nó được ghi ra file (cat/tee + redirect) và không chảy vào trình thông dịch."""
+
+    def repl(m: "re.Match[str]") -> str:
+        head = m.group("head")
+        to_file = re.search(r"\b(cat|tee)\b", head) and re.search(r"(>>?|\btee\b)", head)
+        return head + m.group("tag") if to_file and not EXEC_SINK.search(head) else m.group(0)
+
+    stripped = HEREDOC_RE.sub(repl, cmd)
+    return cmd if EXEC_RUN.search(stripped) else stripped
+
+
 def handle_pre_command(payload: Dict[str, Any]) -> Dict[str, Any]:
     raw_cmd = ((payload.get("toolCall") or {}).get("args") or {}).get("CommandLine", "") or ""
-    cmd = str(_unquote(raw_cmd))
+    cmd = strip_file_heredocs(str(_unquote(raw_cmd)))
     for pat, why in DENY_CMD:
         if re.search(pat, cmd):
             return {"decision": "deny", "reason": why}
@@ -1567,9 +1663,9 @@ def handle_stop(
     if src:
         last = src[-1][0]
         task_sfx = sol_sfx or latest_solution_suffix(st, -1)
-        if run_linter and not touched(st, r"\bgit\b.*\b(diff|show)\b", last):
+        if run_linter and not touched(st, r"(\bgit\b.*\b(diff|show)\b|close_task\.py\s+check)", last):
             miss.append("Line-by-Line Diff: chưa chạy `git diff` hoặc `git show` thật sau lần sửa code cuối")
-        if not touched(st, r"05_progress", last):
+        if not touched(st, r"(05_progress|close_task\.py\s+finalize)", last):
             miss.append("05_progress: chưa append kết quả sau lần sửa code cuối")
         if not touched(st, r"(audit_report_|06_validation)", last):
             miss.append("06_validation: chưa ghi bằng chứng test/runtime sau lần sửa code cuối")
@@ -1577,7 +1673,7 @@ def handle_stop(
             miss.append("audit_report: chưa tạo/cập nhật audit_report_<suffix>.md sau lần sửa code cuối")
         miss.extend(audit_report_issues(ws, ws_root, task_sfx))
         if laya_gate_status(ws, "dg3", ws_root) != "PASS" or not touched(
-            st, r"(laya_gate\.py.*(dg3|review)|06_laya_.*dg3)", last
+            st, r"(laya_gate\.py.*(dg3|review)|06_laya_.*dg3|close_task\.py\s+check)", last
         ):
             miss.append("DG3: chưa chạy lại /laya_router (dg3/review PASS) sau lần sửa code cuối")
         is_cr, _ = clean_room_config(ws, ws_root, task_sfx)
@@ -1606,7 +1702,7 @@ def handle_stop(
                     f"({', '.join(leaked)}) — builder không còn 'chưa từng thấy code gốc'; dựng lại subagent chỉ với Spec."
                 )
 
-    if run_linter and ws and (src or touched(st, r"workspaces/", u_idx)):
+    if run_linter and ws and (src or wrote_workspace(st, u_idx)):
         linter = AGENT / "tooling" / "verify_governance.py"
         if linter.is_file():
             cmd_args = [sys.executable, str(linter), "--workspace", ws]
@@ -1640,6 +1736,7 @@ def handle_stop(
                 "tự sửa dứt điểm source code, chạy lại test + `DG3` + cập nhật `audit_report_<suffix>.md` + `05_progress` "
                 "rồi mới kết thúc lượt!"
                 + extra_miss
+                + CLOSE_HINT.format(ws=ws or "<ws>")
             ),
         }
 
@@ -1650,7 +1747,7 @@ def handle_stop(
     cnt_file.write_text(str(n + 1), encoding="utf-8")
     reason_msg = "⛔ Done-gate (H7) chưa đạt:\n- " + "\n- ".join(miss)
     if src:
-        reason_msg += "\n\n🔍 MỆNH LỆNH AUDIT BẮT BUỘC CỦA USER:\n" + VERBATIM_USER_AUDIT_PROMPT
+        reason_msg += "\n\n🔍 MỆNH LỆNH AUDIT BẮT BUỘC CỦA USER:\n" + VERBATIM_USER_AUDIT_PROMPT + CLOSE_HINT.format(ws=ws or "<ws>")
     return {"decision": "continue", "reason": reason_msg}
 
 
@@ -1675,6 +1772,14 @@ def main() -> int:
     raw_in = sys.stdin.read().strip()
     payload = json.loads(raw_in) if raw_in else {}
     res = dispatch(sys.argv[1], payload)
+    if sys.argv[1] == "stop":
+        try:  # best-effort, detached: feed new HUMAN_GATE-style labels to VegaML (tooling/vega_collect_trigger.py)
+            sys.path.insert(0, str(AGENT / "tooling"))
+            import vega_collect_trigger
+
+            vega_collect_trigger.maybe_collect()
+        except Exception:
+            pass
     print(json.dumps(res, ensure_ascii=False))
     return 0
 

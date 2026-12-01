@@ -1,0 +1,7 @@
+# 05. Progress Log — Audit Case C7 (`c7_genotp`)
+
+- [2026-11-26T23:35:00+07:00] [Agent:Gemini-4-Neon] START audit (Propose-Only): Khởi tạo workspace `audit-genotp-c7-landing-2026-11-26`, thu thập bằng chứng `file:line` trên `mobile-service`, `mobile-auth-gateway`, `merchant-portal-gateway`, `customer-service`, `package`, `notification-service` và `workload-sre-*` cho case C7 (`mobile-service.genOtp`).
+- [2026-11-26T23:36:59+07:00] [Agent:Gemini-4-Neon] DG3 PASS: Chạy `laya_gate.py run --stage dg3` trên `http://127.0.0.1:8222/v1/predict`, `trusted_rounds: ["r1", "r2"]`, 5/5 findings `A-F1..A-F5` đạt `ACCEPT` (`06_laya_summary_dg3_20261126T233659.json`).
+- [2026-11-26T23:37:30+07:00] [Agent:Gemini-4-Neon] DONE (Propose-Only Audit): Hoàn tất `13_analysis_c7_genotp.md`, `09_tasks_solution_c7_genotp.md`, `audit_report_c7_genotp.md`; 0 file source code bị sửa; chờ User `APPROVE` nếu muốn triển khai vá code.
+- [2026-11-26T23:38:37+07:00] [Agent:Gemini-4-Neon] EVIDENCE: Ghi nhận biên lai vật lý `EV-20261126T233837-7161` (`exit=0`) xác nhận git working tree sạch trên `mobile-service`, `mobile-auth-gateway` và `DG3 PASS` (5/5 `ACCEPT`).
+- [2026-11-26T23:40:44+07:00] [Agent:Gemini-4-Neon] DG1 PASS: Chạy `laya_gate.py run --stage dg1` trên `http://127.0.0.1:8222/v1/predict`, `trusted_rounds: ["r1", "r2"]`, `S-RC1`, `S-RC2`, `S-IMPACT1`, `S-PATTERN1` đều đạt `ACCEPT` (`06_laya_summary_dg1_20261126T234044.json`).

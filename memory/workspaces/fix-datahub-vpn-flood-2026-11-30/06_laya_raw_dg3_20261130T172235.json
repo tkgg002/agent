@@ -1,0 +1,1835 @@
+[
+  {
+    "id": "A-F1-MONGO",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "mongodb.NewClient defaults + Disconnect on Ping error",
+    "claim": "In centralized-data-service pkgs/mongodb/client.go, NewClient sets ConnectTimeout 5s, ServerSelectionTimeout 8s, and HeartbeatInterval 30s before ApplyURI without SetSocketTimeout, and calls client.Disconnect with a 3s context.Background timeout when Ping fails.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/mongodb/client.go:23-52\nfunc NewClient(ctx context.Context, cfg MongoConfig, logger *zap.Logger) (*mongo.Client, error) {\n\tpingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)\n\tdefer cancel()\n\n\t// Set safe defaults BEFORE ApplyURI so explicit URI parameters still win;\n\t// intentionally omit SetSocketTimeout so long-running recon queries (30-60s)\n\t// remain governed by per-query context deadlines.\n\tclientOpts := options.Client().\n\t\tSetConnectTimeout(5 * time.Second).\n\t\tSetServerSelectionTimeout(8 * time.Second).\n\t\tSetHeartbeatInterval(30 * time.Second).\n\t\tApplyURI(cfg.URL)\n\n\tclient, err := mongo.Connect(pingCtx, clientOpts)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tif err := client.Ping(pingCtx, nil); err != nil {\n\t\t// Use a fresh detached context so SDAM background monitor goroutines are\n\t\t// guaranteed to stop even when pingCtx has already expired.\n\t\tdiscCtx, discCancel := context.WithTimeout(context.Background(), 3*time.Second)\n\t\t_ = client.Disconnect(discCtx)\n\t\tdiscCancel()\n\t\treturn nil, err\n\t}\n\n\tif logger != nil {\n\t\tlogger.Info(\"MongoDB connected\", zap.String(\"url\", maskMongoURI(cfg.URL)))\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7908,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9493,
+                "INCORRECT": 0.0372,
+                "UNSUPPORTED": 0.0135
+              },
+              "confidence": 0.7908,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 619,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In centralized-data-service pkgs/mongodb/client.go, NewClient sets ConnectTimeout 5s, ServerSelectionTimeout 8s, and HeartbeatInterval 30s before ApplyURI without SetSocketTimeout, and calls client.Disconnect with a 3s context.Background timeout when Ping fails.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/mongodb/client.go:23-52\nfunc NewClient(ctx context.Context, cfg MongoConfig, logger *zap.Logger) (*mongo.Client, error) {\n\tpingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)\n\tdefer cancel()\n\n\t// Set safe defaults BEFORE ApplyURI so explicit URI parameters still win;\n\t// intentionally omit SetSocketTimeout so long-running recon queries (30-60s)\n\t// remain governed by per-query context deadlines.\n\tclientOpts := options.Client().\n\t\tSetConnectTimeout(5 * time.Second).\n\t\tSetServerSelectionTimeout(8 * time.Second).\n\t\tSetHeartbeatInterval(30 * time.Second).\n\t\tApplyURI(cfg.URL)\n\n\tclient, err := mongo.Connect(pingCtx, clientOpts)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tif err := client.Ping(pingCtx, nil); err != nil {\n\t\t// Use a fresh detached context so SDAM background monitor goroutines are\n\t\t// guaranteed to stop even when pingCtx has already expired.\n\t\tdiscCtx, discCancel := context.WithTimeout(context.Background(), 3*time.Second)\n\t\t_ = client.Disconnect(discCtx)\n\t\tdiscCancel()\n\t\treturn nil, err\n\t}\n\n\tif logger != nil {\n\t\tlogger.Info(\"MongoDB connected\", zap.String(\"url\", maskMongoURI(cfg.URL)))\n\t}",
+          "flow": "mongodb.NewClient defaults + Disconnect on Ping error"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4798,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8234,
+                "INCORRECT": 0.1265,
+                "UNSUPPORTED": 0.0501
+              },
+              "confidence": 0.4798,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 625,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "mongodb.NewClient defaults + Disconnect on Ping error",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/mongodb/client.go:23-52\nfunc NewClient(ctx context.Context, cfg MongoConfig, logger *zap.Logger) (*mongo.Client, error) {\n\tpingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)\n\tdefer cancel()\n\n\t// Set safe defaults BEFORE ApplyURI so explicit URI parameters still win;\n\t// intentionally omit SetSocketTimeout so long-running recon queries (30-60s)\n\t// remain governed by per-query context deadlines.\n\tclientOpts := options.Client().\n\t\tSetConnectTimeout(5 * time.Second).\n\t\tSetServerSelectionTimeout(8 * time.Second).\n\t\tSetHeartbeatInterval(30 * time.Second).\n\t\tApplyURI(cfg.URL)\n\n\tclient, err := mongo.Connect(pingCtx, clientOpts)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tif err := client.Ping(pingCtx, nil); err != nil {\n\t\t// Use a fresh detached context so SDAM background monitor goroutines are\n\t\t// guaranteed to stop even when pingCtx has already expired.\n\t\tdiscCtx, discCancel := context.WithTimeout(context.Background(), 3*time.Second)\n\t\t_ = client.Disconnect(discCtx)\n\t\tdiscCancel()\n\t\treturn nil, err\n\t}\n\n\tif logger != nil {\n\t\tlogger.Info(\"MongoDB connected\", zap.String(\"url\", maskMongoURI(cfg.URL)))\n\t}",
+          "claim": "In centralized-data-service pkgs/mongodb/client.go, NewClient sets ConnectTimeout 5s, ServerSelectionTimeout 8s, and HeartbeatInterval 30s before ApplyURI without SetSocketTimeout, and calls client.Disconnect with a 3s context.Background timeout when Ping fails."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8676,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9816,
+                "NO": 0.0184
+              },
+              "confidence": 0.8676,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 547,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/mongodb/client.go:23-52\nfunc NewClient(ctx context.Context, cfg MongoConfig, logger *zap.Logger) (*mongo.Client, error) {\n\tpingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)\n\tdefer cancel()\n\n\t// Set safe defaults BEFORE ApplyURI so explicit URI parameters still win;\n\t// intentionally omit SetSocketTimeout so long-running recon queries (30-60s)\n\t// remain governed by per-query context deadlines.\n\tclientOpts := options.Client().\n\t\tSetConnectTimeout(5 * time.Second).\n\t\tSetServerSelectionTimeout(8 * time.Second).\n\t\tSetHeartbeatInterval(30 * time.Second).\n\t\tApplyURI(cfg.URL)\n\n\tclient, err := mongo.Connect(pingCtx, clientOpts)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tif err := client.Ping(pingCtx, nil); err != nil {\n\t\t// Use a fresh detached context so SDAM background monitor goroutines are\n\t\t// guaranteed to stop even when pingCtx has already expired.\n\t\tdiscCtx, discCancel := context.WithTimeout(context.Background(), 3*time.Second)\n\t\t_ = client.Disconnect(discCtx)\n\t\tdiscCancel()\n\t\treturn nil, err\n\t}\n\n\tif logger != nil {\n\t\tlogger.Info(\"MongoDB connected\", zap.String(\"url\", maskMongoURI(cfg.URL)))\n\t}",
+          "claim": "In centralized-data-service pkgs/mongodb/client.go, NewClient sets ConnectTimeout 5s, ServerSelectionTimeout 8s, and HeartbeatInterval 30s before ApplyURI without SetSocketTimeout, and calls client.Disconnect with a 3s context.Background timeout when Ping fails."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-F1-RECON",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "ReconSourceAgent lock-guarded WaitGroup & Close",
+    "claim": "In centralized-data-service recon_source_agent.go, acquireDialSlot checks sa.closed and host-keyed dialFail backoff and calls sa.wg.Add(1) under sa.mu.Lock, and Close sets sa.closed under sa.mu.Lock before calling sa.wg.Wait.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_agent.go:108-175\nfunc (sa *ReconSourceAgent) acquireDialSlot(hostKey string) error {\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\n\tif sa.closed {\n\t\treturn errors.New(\"recon source agent is closed\")\n\t}\n\tif fail, ok := sa.dialFail[hostKey]; ok && time.Now().Before(fail.until) {\n\t\trem := time.Until(fail.until).Round(time.Second)\n\t\treturn fmt.Errorf(\"recon source %s in dial backoff (%s remaining): %w\", hostKey, rem, fail.err)\n\t}\n\tsa.wg.Add(1)\n\treturn nil\n}\n\nfunc (sa *ReconSourceAgent) recordDialFailure(hostKey string, err error) {\n\tif err == nil || errors.Is(err, context.Canceled) {\n\t\treturn\n\t}\n\tbase, maxDur := sa.dialFailBase, sa.dialFailMax\n\tif base <= 0 {\n\t\tbase = defaultSourceDialFailBase\n\t}\n\tif maxDur <= 0 {\n\t\tmaxDur = defaultSourceDialFailMax\n\t}\n\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\tif sa.closed {\n\t\treturn\n\t}\n\tif sa.dialFail == nil {\n\t\tsa.dialFail = make(map[string]sourceDialFailure)\n\t}\n\tfailures := sa.dialFail[hostKey].failures + 1\n\tshift := failures - 1\n\tif shift > 4 {\n\t\tshift = 4\n\t}\n\tcooldown := base << shift\n\tif cooldown > maxDur || cooldown <= 0 {\n\t\tcooldown = maxDur\n\t}\n\tsa.dialFail[hostKey] = sourceDialFailure{\n\t\terr:      err,\n\t\tuntil:    time.Now().Add(cooldown),\n\t\tfailures: failures,\n\t}\n}\n\n// Close marks the agent closed under mu, waits for all in-flight dials via wg.Wait(),\n// and cleanly disconnects/closes all dynamically created MongoDB and PostgreSQL clients.\nfunc (sa *ReconSourceAgent) Close() {\n\tif sa == nil {\n\t\treturn\n\t}\n\tsa.mu.Lock()\n\tif sa.closed {\n\t\tsa.mu.Unlock()\n\t\treturn\n\t}\n\tsa.closed = true\n\tsa.mu.Unlock()\n\n\tsa.wg.Wait()\n\n\tsa.mu.Lock()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6958,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9196,
+                "INCORRECT": 0.0476,
+                "UNSUPPORTED": 0.0328
+              },
+              "confidence": 0.6958,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 903,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In centralized-data-service recon_source_agent.go, acquireDialSlot checks sa.closed and host-keyed dialFail backoff and calls sa.wg.Add(1) under sa.mu.Lock, and Close sets sa.closed under sa.mu.Lock before calling sa.wg.Wait.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_agent.go:108-175\nfunc (sa *ReconSourceAgent) acquireDialSlot(hostKey string) error {\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\n\tif sa.closed {\n\t\treturn errors.New(\"recon source agent is closed\")\n\t}\n\tif fail, ok := sa.dialFail[hostKey]; ok && time.Now().Before(fail.until) {\n\t\trem := time.Until(fail.until).Round(time.Second)\n\t\treturn fmt.Errorf(\"recon source %s in dial backoff (%s remaining): %w\", hostKey, rem, fail.err)\n\t}\n\tsa.wg.Add(1)\n\treturn nil\n}\n\nfunc (sa *ReconSourceAgent) recordDialFailure(hostKey string, err error) {\n\tif err == nil || errors.Is(err, context.Canceled) {\n\t\treturn\n\t}\n\tbase, maxDur := sa.dialFailBase, sa.dialFailMax\n\tif base <= 0 {\n\t\tbase = defaultSourceDialFailBase\n\t}\n\tif maxDur <= 0 {\n\t\tmaxDur = defaultSourceDialFailMax\n\t}\n\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\tif sa.closed {\n\t\treturn\n\t}\n\tif sa.dialFail == nil {\n\t\tsa.dialFail = make(map[string]sourceDialFailure)\n\t}\n\tfailures := sa.dialFail[hostKey].failures + 1\n\tshift := failures - 1\n\tif shift > 4 {\n\t\tshift = 4\n\t}\n\tcooldown := base << shift\n\tif cooldown > maxDur || cooldown <= 0 {\n\t\tcooldown = maxDur\n\t}\n\tsa.dialFail[hostKey] = sourceDialFailure{\n\t\terr:      err,\n\t\tuntil:    time.Now().Add(cooldown),\n\t\tfailures: failures,\n\t}\n}\n\n// Close marks the agent closed under mu, waits for all in-flight dials via wg.Wait(),\n// and cleanly disconnects/closes all dynamically created MongoDB and PostgreSQL clients.\nfunc (sa *ReconSourceAgent) Close() {\n\tif sa == nil {\n\t\treturn\n\t}\n\tsa.mu.Lock()\n\tif sa.closed {\n\t\tsa.mu.Unlock()\n\t\treturn\n\t}\n\tsa.closed = true\n\tsa.mu.Unlock()\n\n\tsa.wg.Wait()\n\n\tsa.mu.Lock()",
+          "flow": "ReconSourceAgent lock-guarded WaitGroup & Close"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4528,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8122,
+                "INCORRECT": 0.1271,
+                "UNSUPPORTED": 0.0607
+              },
+              "confidence": 0.4528,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 909,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "ReconSourceAgent lock-guarded WaitGroup & Close",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_agent.go:108-175\nfunc (sa *ReconSourceAgent) acquireDialSlot(hostKey string) error {\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\n\tif sa.closed {\n\t\treturn errors.New(\"recon source agent is closed\")\n\t}\n\tif fail, ok := sa.dialFail[hostKey]; ok && time.Now().Before(fail.until) {\n\t\trem := time.Until(fail.until).Round(time.Second)\n\t\treturn fmt.Errorf(\"recon source %s in dial backoff (%s remaining): %w\", hostKey, rem, fail.err)\n\t}\n\tsa.wg.Add(1)\n\treturn nil\n}\n\nfunc (sa *ReconSourceAgent) recordDialFailure(hostKey string, err error) {\n\tif err == nil || errors.Is(err, context.Canceled) {\n\t\treturn\n\t}\n\tbase, maxDur := sa.dialFailBase, sa.dialFailMax\n\tif base <= 0 {\n\t\tbase = defaultSourceDialFailBase\n\t}\n\tif maxDur <= 0 {\n\t\tmaxDur = defaultSourceDialFailMax\n\t}\n\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\tif sa.closed {\n\t\treturn\n\t}\n\tif sa.dialFail == nil {\n\t\tsa.dialFail = make(map[string]sourceDialFailure)\n\t}\n\tfailures := sa.dialFail[hostKey].failures + 1\n\tshift := failures - 1\n\tif shift > 4 {\n\t\tshift = 4\n\t}\n\tcooldown := base << shift\n\tif cooldown > maxDur || cooldown <= 0 {\n\t\tcooldown = maxDur\n\t}\n\tsa.dialFail[hostKey] = sourceDialFailure{\n\t\terr:      err,\n\t\tuntil:    time.Now().Add(cooldown),\n\t\tfailures: failures,\n\t}\n}\n\n// Close marks the agent closed under mu, waits for all in-flight dials via wg.Wait(),\n// and cleanly disconnects/closes all dynamically created MongoDB and PostgreSQL clients.\nfunc (sa *ReconSourceAgent) Close() {\n\tif sa == nil {\n\t\treturn\n\t}\n\tsa.mu.Lock()\n\tif sa.closed {\n\t\tsa.mu.Unlock()\n\t\treturn\n\t}\n\tsa.closed = true\n\tsa.mu.Unlock()\n\n\tsa.wg.Wait()\n\n\tsa.mu.Lock()",
+          "claim": "In centralized-data-service recon_source_agent.go, acquireDialSlot checks sa.closed and host-keyed dialFail backoff and calls sa.wg.Add(1) under sa.mu.Lock, and Close sets sa.closed under sa.mu.Lock before calling sa.wg.Wait."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7142,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9501,
+                "NO": 0.0499
+              },
+              "confidence": 0.7142,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 831,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_agent.go:108-175\nfunc (sa *ReconSourceAgent) acquireDialSlot(hostKey string) error {\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\n\tif sa.closed {\n\t\treturn errors.New(\"recon source agent is closed\")\n\t}\n\tif fail, ok := sa.dialFail[hostKey]; ok && time.Now().Before(fail.until) {\n\t\trem := time.Until(fail.until).Round(time.Second)\n\t\treturn fmt.Errorf(\"recon source %s in dial backoff (%s remaining): %w\", hostKey, rem, fail.err)\n\t}\n\tsa.wg.Add(1)\n\treturn nil\n}\n\nfunc (sa *ReconSourceAgent) recordDialFailure(hostKey string, err error) {\n\tif err == nil || errors.Is(err, context.Canceled) {\n\t\treturn\n\t}\n\tbase, maxDur := sa.dialFailBase, sa.dialFailMax\n\tif base <= 0 {\n\t\tbase = defaultSourceDialFailBase\n\t}\n\tif maxDur <= 0 {\n\t\tmaxDur = defaultSourceDialFailMax\n\t}\n\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\tif sa.closed {\n\t\treturn\n\t}\n\tif sa.dialFail == nil {\n\t\tsa.dialFail = make(map[string]sourceDialFailure)\n\t}\n\tfailures := sa.dialFail[hostKey].failures + 1\n\tshift := failures - 1\n\tif shift > 4 {\n\t\tshift = 4\n\t}\n\tcooldown := base << shift\n\tif cooldown > maxDur || cooldown <= 0 {\n\t\tcooldown = maxDur\n\t}\n\tsa.dialFail[hostKey] = sourceDialFailure{\n\t\terr:      err,\n\t\tuntil:    time.Now().Add(cooldown),\n\t\tfailures: failures,\n\t}\n}\n\n// Close marks the agent closed under mu, waits for all in-flight dials via wg.Wait(),\n// and cleanly disconnects/closes all dynamically created MongoDB and PostgreSQL clients.\nfunc (sa *ReconSourceAgent) Close() {\n\tif sa == nil {\n\t\treturn\n\t}\n\tsa.mu.Lock()\n\tif sa.closed {\n\t\tsa.mu.Unlock()\n\t\treturn\n\t}\n\tsa.closed = true\n\tsa.mu.Unlock()\n\n\tsa.wg.Wait()\n\n\tsa.mu.Lock()",
+          "claim": "In centralized-data-service recon_source_agent.go, acquireDialSlot checks sa.closed and host-keyed dialFail backoff and calls sa.wg.Add(1) under sa.mu.Lock, and Close sets sa.closed under sa.mu.Lock before calling sa.wg.Wait."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-F2-KAFKA",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "topic_helper closingReaders + time.NewTimer",
+    "claim": "In centralized-data-service topic_helper.go, RefreshTopics defers rebuild while closingReaders is greater than 0, uses time.NewTimer with defer timer.Stop in closeReaderWithTimeout, and sets rebuildPending on close timeout.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/topic_helper.go:22-160\n// RefreshTopics re-discovers Kafka topics and recreates the reader if the topic set has changed.\nfunc (kc *KafkaConsumer) RefreshTopics(ctx context.Context) error {\n\tif n := kc.closingReaders.Load(); n > 0 {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"skipping topic refresh: %d old kafka reader(s) still closing\", n)\n\t}\n\n\tif reloader, ok := kc.registrySvc.(interface{ ReloadAll(context.Context) error }); ok {\n\t\tif err := reloader.ReloadAll(ctx); err != nil {\n\t\t\tkc.logger.Warn(fmt.Sprintf(\"registry reload failed during topic refresh component=kafka_consumer op=registry_reload err_type=%s err=%s\",\n\t\t\t\tclassifyKafkaErr(err), err.Error()),\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"registry_reload\"),\n\t\t\t\tzap.String(\"err_type\", classifyKafkaErr(err)),\n\t\t\t\tzap.Error(err))\n\t\t}\n\t}\n\n\tnewTopics, err := kc.discoverTopics(ctx)\n\tif err != nil {\n\t\treturn fmt.Errorf(\"discover topics: %w\", err)\n\t}\n\n\tkc.refreshMu.Lock()\n\tdefer kc.refreshMu.Unlock()\n\n\tif n := kc.closingReaders.Load(); n > 0 {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"skipping topic refresh: %d old kafka reader(s) still closing\", n)\n\t}\n\n\tif topicSetEqual(kc.currentTopics, newTopics) && (len(newTopics) == 0 || len(kc.readers) > 0) {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Debug(\"topic set unchanged, skipping refresh\",\n\t\t\tzap.Int(\"count\", len(newTopics)))\n\t\treturn nil\n\t}\n\n\tkc.logger.Info(fmt.Sprintf(\"topic set changed recreating reader component=kafka_consumer op=refresh_topics old_count=%d new_count=%d delta=%d\",\n\t\tlen(kc.currentTopics), len(newTopics), len(newTopics)-len(kc.currentTopics)),\n\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\tzap.String(\"op\", \"refresh_topics\"),\n\t\tzap.Int(\"old_count\", len(kc.currentTopics)),\n\t\tzap.Int(\"new_count\", len(newTopics)),\n\t\tzap.Int(\"delta\", len(newTopics)-len(kc.currentTopics)),\n\t\tzap.Strings(\"old\", kc.currentTopics),\n\t\tzap.Strings(\"new\", newTopics))\n\n\tkc.flushAllBatches(ctx)\n\n\toldReaders := kc.readers\n\tkc.readers = nil\n\tkc.currentTopics = nil\n\n\tcloseTimeout := kc.closeReaderTimeout\n\tif closeTimeout <= 0 {\n\t\tcloseTimeout = 5 * time.Second\n\t}\n\n\tvar closeTimedOut bool\n\tfor _, r := range oldReaders {\n\t\tif r == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif !kc.closeReaderWithTimeout(r, closeTimeout) {\n\t\t\tcloseTimedOut = true\n\t\t}\n\t}\n\tif closeTimedOut {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"old kafka reader close timed out; rebuild deferred until %d closing reader(s) exit\", kc.closingReaders.Load())\n\t}\n\n\tif len(newTopics) == 0 {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Warn(\"no active topics consumer entering idle state component=kafka_consumer op=refresh_topics phase=idle\",\n\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\tzap.String(\"op\", \"refresh_topics\"),\n\t\t\tzap.String(\"phase\", \"idle\"))\n\t\treturn nil\n\t}\n\n\t// Guard: nếu đang rewind offset, không rebuild reader — sẽ được rebuild sau khi Admin commit xong.\n\tif atomic.LoadInt32(&kc.rewindInProgress) == 1 {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Info(\"topic refresh: skip rebuild reader, rewind in progress\",\n\t\t\tzap.Int(\"topic_count\", len(newTopics)))\n\t\t// giữ kc.currentTopics = nil → lần RefreshTopics tiếp theo sẽ thấy changed → rebuild\n\t\treturn nil\n\t}\n\n\tnewReader := kc.buildReader(newTopics)\n\tkc.readers = append(kc.readers, newReader)\n\tkc.currentTopics = append([]string(nil), newTopics...)\n\tkc.rebuildPending.Store(false)\n\n\treturn nil\n}\n\n// closeReaderWithTimeout closes a kafka.Reader bounded by timeout using time.NewTimer\n// (avoiding time.After leaks) and tracks stuck closers via closingReaders so subsequent\n// RefreshTopics calls never spawn duplicate readers on top of hung VPN sockets.\nfunc (kc *KafkaConsumer) closeReaderWithTimeout(r *kafka.Reader, timeout time.Duration) bool {\n\tkc.closingReaders.Add(1)\n\tdone := make(chan struct{})\n\tgo func() {\n\t\tdefer func() {\n\t\t\tkc.closingReaders.Add(-1)\n\t\t\tclose(done)\n\t\t}()\n\t\tif cerr := r.Close(); cerr != nil && kc.logger != nil {\n\t\t\tkc.logger.Warn(fmt.Sprintf(\"close old reader component=kafka_consumer op=close_reader err_type=%s err=%s\",\n\t\t\t\tclassifyKafkaErr(cerr), cerr.Error()),\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"close_reader\"),\n\t\t\t\tzap.String(\"err_type\", classifyKafkaErr(cerr)),\n\t\t\t\tzap.Error(cerr))\n\t\t}\n\t}()\n\n\ttimer := time.NewTimer(timeout)\n\tdefer timer.Stop()\n\n\tselect {\n\tcase <-done:\n\t\treturn true\n\tcase <-timer.C:\n\t\tif kc.logger != nil {\n\t\t\tkc.logger.Warn(\"old reader close timed out — deferring rebuild until background close finishes\",\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"close_reader\"),\n\t\t\t\tzap.String(\"phase\", \"timeout\"),\n\t\t\t\tzap.Int64(\"timeout_ms\", timeout.Milliseconds()),\n\t\t\t\tzap.Int32(\"closing_readers\", kc.closingReaders.Load()))\n\t\t}\n\t\treturn false\n\t}\n}\n",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.2281,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.3187,
+                "INCORRECT": 0.6128,
+                "UNSUPPORTED": 0.0684
+              },
+              "confidence": 0.2281,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In centralized-data-service topic_helper.go, RefreshTopics defers rebuild while closingReaders is greater than 0, uses time.NewTimer with defer timer.Stop in closeReaderWithTimeout, and sets rebuildPending on close timeout.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/topic_helper.go:22-160\n// RefreshTopics re-discovers Kafka topics and recreates the reader if the topic set has changed.\nfunc (kc *KafkaConsumer) RefreshTopics(ctx context.Context) error {\n\tif n := kc.closingReaders.Load(); n > 0 {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"skipping topic refresh: %d old kafka reader(s) still closing\", n)\n\t}\n\n\tif reloader, ok := kc.registrySvc.(interface{ ReloadAll(context.Context) error }); ok {\n\t\tif err := reloader.ReloadAll(ctx); err != nil {\n\t\t\tkc.logger.Warn(fmt.Sprintf(\"registry reload failed during topic refresh component=kafka_consumer op=registry_reload err_type=%s err=%s\",\n\t\t\t\tclassifyKafkaErr(err), err.Error()),\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"registry_reload\"),\n\t\t\t\tzap.String(\"err_type\", classifyKafkaErr(err)),\n\t\t\t\tzap.Error(err))\n\t\t}\n\t}\n\n\tnewTopics, err := kc.discoverTopics(ctx)\n\tif err != nil {\n\t\treturn fmt.Errorf(\"discover topics: %w\", err)\n\t}\n\n\tkc.refreshMu.Lock()\n\tdefer kc.refreshMu.Unlock()\n\n\tif n := kc.closingReaders.Load(); n > 0 {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"skipping topic refresh: %d old kafka reader(s) still closing\", n)\n\t}\n\n\tif topicSetEqual(kc.currentTopics, newTopics) && (len(newTopics) == 0 || len(kc.readers) > 0) {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Debug(\"topic set unchanged, skipping refresh\",\n\t\t\tzap.Int(\"count\", len(newTopics)))\n\t\treturn nil\n\t}\n\n\tkc.logger.Info(fmt.Sprintf(\"topic set changed recreating reader component=kafka_consumer op=refresh_topics old_count=%d new_count=%d delta=%d\",\n\t\tlen(kc.currentTopics), len(newTopics), len(newTopics)-len(kc.currentTopics)),\n\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\tzap.String(\"op\", \"refresh_topics\"),\n\t\tzap.Int(\"old_count\", len(kc.currentTopics)),\n\t\tzap.Int(\"new_count\", len(newTopics)),\n\t\tzap.Int(\"delta\", len(newTopics)-len(kc.currentTopics)),\n\t\tzap.Strings(\"old\", kc.currentTopics),\n\t\tzap.Strings(\"new\", newTopics))\n\n\tkc.flushAllBatches(ctx)\n\n\toldReaders := kc.readers\n\tkc.readers = nil\n\tkc.currentTopics = nil\n\n\tcloseTimeout := kc.closeReaderTimeout\n\tif closeTimeout <= 0 {\n\t\tcloseTimeout = 5 * time.Second\n\t}\n\n\tvar closeTimedOut bool\n\tfor _, r := range oldReaders {\n\t\tif r == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif !kc.closeReaderWithTimeout(r, closeTimeout) {\n\t\t\tcloseTimedOut = true\n\t\t}\n\t}\n\tif closeTimedOut {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"old kafka reader close timed out; rebuild deferred until %d closing reader(s) exit\", kc.closingReaders.Load())\n\t}\n\n\tif len(newTopics) == 0 {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Warn(\"no active topics consumer entering idle state component=kafka_consumer op=refresh_topics phase=idle\",\n\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\tzap.String(\"op\", \"refresh_topics\"),\n\t\t\tzap.String(\"phase\", \"idle\"))\n\t\treturn nil\n\t}\n\n\t// Guard: nếu đang rewind offset, không rebuild reader — sẽ được rebuild sau khi Admin commit xong.\n\tif atomic.LoadInt32(&kc.rewindInProgress) == 1 {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Info(\"topic refresh: skip rebuild reader, rewind in progress\",\n\t\t\tzap.Int(\"topic_count\", len(newTopics)))\n\t\t// giữ kc.currentTopics = nil → lần RefreshTopics tiếp theo sẽ thấy changed → rebuild\n\t\treturn nil\n\t}\n\n\tnewReader := kc.buildReader(newTopics)\n\tkc.readers = append(kc.readers, newReader)\n\tkc.currentTopics = append([]string(nil), newTopics...)\n\tkc.rebuildPending.Store(false)\n\n\treturn nil\n}\n\n// closeReaderWithTimeout closes a kafka.Reader bounded by timeout using time.NewTimer\n// (avoiding time.After leaks) and tracks stuck closers via closingReaders so subsequent\n// RefreshTopics calls never spawn duplicate readers on top of hung VPN sockets.\nfunc (kc *KafkaConsumer) closeReaderWithTimeout(r *kafka.Reader, timeout time.Duration) bool {\n\tkc.closingReaders.Add(1)\n\tdone := make(chan struct{})\n\tgo func() {\n\t\tdefer func() {\n\t\t\tkc.closingReaders.Add(-1)\n\t\t\tclose(done)\n\t\t}()\n\t\tif cerr := r.Close(); cerr != nil && kc.logger != nil {\n\t\t\tkc.logger.Warn(fmt.Sprintf(\"close old reader component=kafka_consumer op=close_reader err_type=%s err=%s\",\n\t\t\t\tclassifyKafkaErr(cerr), cerr.Error()),\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"close_reader\"),\n\t\t\t\tzap.String(\"err_type\", classifyKafkaErr(cerr)),\n\t\t\t\tzap.Error(cerr))\n\t\t}\n\t}()\n\n\ttimer := time.NewTimer(timeout)\n\tdefer timer.Stop()\n\n\tselect {\n\tcase <-done:\n\t\treturn true\n\tcase <-timer.C:\n\t\tif kc.logger != nil {\n\t\t\tkc.logger.Warn(\"old reader close timed out — deferring rebuild until background close finishes\",\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"close_reader\"),\n\t\t\t\tzap.String(\"phase\", \"timeout\"),\n\t\t\t\tzap.Int64(\"timeout_ms\", timeout.Milliseconds()),\n\t\t\t\tzap.Int32(\"closing_readers\", kc.closingReaders.Load()))\n\t\t}\n\t\treturn false\n\t}\n}\n",
+          "flow": "topic_helper closingReaders + time.NewTimer"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1521,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4624,
+                "INCORRECT": 0.4487,
+                "UNSUPPORTED": 0.089
+              },
+              "confidence": 0.1521,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "topic_helper closingReaders + time.NewTimer",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/topic_helper.go:22-160\n// RefreshTopics re-discovers Kafka topics and recreates the reader if the topic set has changed.\nfunc (kc *KafkaConsumer) RefreshTopics(ctx context.Context) error {\n\tif n := kc.closingReaders.Load(); n > 0 {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"skipping topic refresh: %d old kafka reader(s) still closing\", n)\n\t}\n\n\tif reloader, ok := kc.registrySvc.(interface{ ReloadAll(context.Context) error }); ok {\n\t\tif err := reloader.ReloadAll(ctx); err != nil {\n\t\t\tkc.logger.Warn(fmt.Sprintf(\"registry reload failed during topic refresh component=kafka_consumer op=registry_reload err_type=%s err=%s\",\n\t\t\t\tclassifyKafkaErr(err), err.Error()),\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"registry_reload\"),\n\t\t\t\tzap.String(\"err_type\", classifyKafkaErr(err)),\n\t\t\t\tzap.Error(err))\n\t\t}\n\t}\n\n\tnewTopics, err := kc.discoverTopics(ctx)\n\tif err != nil {\n\t\treturn fmt.Errorf(\"discover topics: %w\", err)\n\t}\n\n\tkc.refreshMu.Lock()\n\tdefer kc.refreshMu.Unlock()\n\n\tif n := kc.closingReaders.Load(); n > 0 {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"skipping topic refresh: %d old kafka reader(s) still closing\", n)\n\t}\n\n\tif topicSetEqual(kc.currentTopics, newTopics) && (len(newTopics) == 0 || len(kc.readers) > 0) {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Debug(\"topic set unchanged, skipping refresh\",\n\t\t\tzap.Int(\"count\", len(newTopics)))\n\t\treturn nil\n\t}\n\n\tkc.logger.Info(fmt.Sprintf(\"topic set changed recreating reader component=kafka_consumer op=refresh_topics old_count=%d new_count=%d delta=%d\",\n\t\tlen(kc.currentTopics), len(newTopics), len(newTopics)-len(kc.currentTopics)),\n\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\tzap.String(\"op\", \"refresh_topics\"),\n\t\tzap.Int(\"old_count\", len(kc.currentTopics)),\n\t\tzap.Int(\"new_count\", len(newTopics)),\n\t\tzap.Int(\"delta\", len(newTopics)-len(kc.currentTopics)),\n\t\tzap.Strings(\"old\", kc.currentTopics),\n\t\tzap.Strings(\"new\", newTopics))\n\n\tkc.flushAllBatches(ctx)\n\n\toldReaders := kc.readers\n\tkc.readers = nil\n\tkc.currentTopics = nil\n\n\tcloseTimeout := kc.closeReaderTimeout\n\tif closeTimeout <= 0 {\n\t\tcloseTimeout = 5 * time.Second\n\t}\n\n\tvar closeTimedOut bool\n\tfor _, r := range oldReaders {\n\t\tif r == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif !kc.closeReaderWithTimeout(r, closeTimeout) {\n\t\t\tcloseTimedOut = true\n\t\t}\n\t}\n\tif closeTimedOut {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"old kafka reader close timed out; rebuild deferred until %d closing reader(s) exit\", kc.closingReaders.Load())\n\t}\n\n\tif len(newTopics) == 0 {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Warn(\"no active topics consumer entering idle state component=kafka_consumer op=refresh_topics phase=idle\",\n\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\tzap.String(\"op\", \"refresh_topics\"),\n\t\t\tzap.String(\"phase\", \"idle\"))\n\t\treturn nil\n\t}\n\n\t// Guard: nếu đang rewind offset, không rebuild reader — sẽ được rebuild sau khi Admin commit xong.\n\tif atomic.LoadInt32(&kc.rewindInProgress) == 1 {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Info(\"topic refresh: skip rebuild reader, rewind in progress\",\n\t\t\tzap.Int(\"topic_count\", len(newTopics)))\n\t\t// giữ kc.currentTopics = nil → lần RefreshTopics tiếp theo sẽ thấy changed → rebuild\n\t\treturn nil\n\t}\n\n\tnewReader := kc.buildReader(newTopics)\n\tkc.readers = append(kc.readers, newReader)\n\tkc.currentTopics = append([]string(nil), newTopics...)\n\tkc.rebuildPending.Store(false)\n\n\treturn nil\n}\n\n// closeReaderWithTimeout closes a kafka.Reader bounded by timeout using time.NewTimer\n// (avoiding time.After leaks) and tracks stuck closers via closingReaders so subsequent\n// RefreshTopics calls never spawn duplicate readers on top of hung VPN sockets.\nfunc (kc *KafkaConsumer) closeReaderWithTimeout(r *kafka.Reader, timeout time.Duration) bool {\n\tkc.closingReaders.Add(1)\n\tdone := make(chan struct{})\n\tgo func() {\n\t\tdefer func() {\n\t\t\tkc.closingReaders.Add(-1)\n\t\t\tclose(done)\n\t\t}()\n\t\tif cerr := r.Close(); cerr != nil && kc.logger != nil {\n\t\t\tkc.logger.Warn(fmt.Sprintf(\"close old reader component=kafka_consumer op=close_reader err_type=%s err=%s\",\n\t\t\t\tclassifyKafkaErr(cerr), cerr.Error()),\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"close_reader\"),\n\t\t\t\tzap.String(\"err_type\", classifyKafkaErr(cerr)),\n\t\t\t\tzap.Error(cerr))\n\t\t}\n\t}()\n\n\ttimer := time.NewTimer(timeout)\n\tdefer timer.Stop()\n\n\tselect {\n\tcase <-done:\n\t\treturn true\n\tcase <-timer.C:\n\t\tif kc.logger != nil {\n\t\t\tkc.logger.Warn(\"old reader close timed out — deferring rebuild until background close finishes\",\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"close_reader\"),\n\t\t\t\tzap.String(\"phase\", \"timeout\"),\n\t\t\t\tzap.Int64(\"timeout_ms\", timeout.Milliseconds()),\n\t\t\t\tzap.Int32(\"closing_readers\", kc.closingReaders.Load()))\n\t\t}\n\t\treturn false\n\t}\n}\n",
+          "claim": "In centralized-data-service topic_helper.go, RefreshTopics defers rebuild while closingReaders is greater than 0, uses time.NewTimer with defer timer.Stop in closeReaderWithTimeout, and sets rebuildPending on close timeout."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8029,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9695,
+                "NO": 0.0305
+              },
+              "confidence": 0.8029,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/topic_helper.go:22-160\n// RefreshTopics re-discovers Kafka topics and recreates the reader if the topic set has changed.\nfunc (kc *KafkaConsumer) RefreshTopics(ctx context.Context) error {\n\tif n := kc.closingReaders.Load(); n > 0 {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"skipping topic refresh: %d old kafka reader(s) still closing\", n)\n\t}\n\n\tif reloader, ok := kc.registrySvc.(interface{ ReloadAll(context.Context) error }); ok {\n\t\tif err := reloader.ReloadAll(ctx); err != nil {\n\t\t\tkc.logger.Warn(fmt.Sprintf(\"registry reload failed during topic refresh component=kafka_consumer op=registry_reload err_type=%s err=%s\",\n\t\t\t\tclassifyKafkaErr(err), err.Error()),\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"registry_reload\"),\n\t\t\t\tzap.String(\"err_type\", classifyKafkaErr(err)),\n\t\t\t\tzap.Error(err))\n\t\t}\n\t}\n\n\tnewTopics, err := kc.discoverTopics(ctx)\n\tif err != nil {\n\t\treturn fmt.Errorf(\"discover topics: %w\", err)\n\t}\n\n\tkc.refreshMu.Lock()\n\tdefer kc.refreshMu.Unlock()\n\n\tif n := kc.closingReaders.Load(); n > 0 {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"skipping topic refresh: %d old kafka reader(s) still closing\", n)\n\t}\n\n\tif topicSetEqual(kc.currentTopics, newTopics) && (len(newTopics) == 0 || len(kc.readers) > 0) {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Debug(\"topic set unchanged, skipping refresh\",\n\t\t\tzap.Int(\"count\", len(newTopics)))\n\t\treturn nil\n\t}\n\n\tkc.logger.Info(fmt.Sprintf(\"topic set changed recreating reader component=kafka_consumer op=refresh_topics old_count=%d new_count=%d delta=%d\",\n\t\tlen(kc.currentTopics), len(newTopics), len(newTopics)-len(kc.currentTopics)),\n\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\tzap.String(\"op\", \"refresh_topics\"),\n\t\tzap.Int(\"old_count\", len(kc.currentTopics)),\n\t\tzap.Int(\"new_count\", len(newTopics)),\n\t\tzap.Int(\"delta\", len(newTopics)-len(kc.currentTopics)),\n\t\tzap.Strings(\"old\", kc.currentTopics),\n\t\tzap.Strings(\"new\", newTopics))\n\n\tkc.flushAllBatches(ctx)\n\n\toldReaders := kc.readers\n\tkc.readers = nil\n\tkc.currentTopics = nil\n\n\tcloseTimeout := kc.closeReaderTimeout\n\tif closeTimeout <= 0 {\n\t\tcloseTimeout = 5 * time.Second\n\t}\n\n\tvar closeTimedOut bool\n\tfor _, r := range oldReaders {\n\t\tif r == nil {\n\t\t\tcontinue\n\t\t}\n\t\tif !kc.closeReaderWithTimeout(r, closeTimeout) {\n\t\t\tcloseTimedOut = true\n\t\t}\n\t}\n\tif closeTimedOut {\n\t\tkc.rebuildPending.Store(true)\n\t\treturn fmt.Errorf(\"old kafka reader close timed out; rebuild deferred until %d closing reader(s) exit\", kc.closingReaders.Load())\n\t}\n\n\tif len(newTopics) == 0 {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Warn(\"no active topics consumer entering idle state component=kafka_consumer op=refresh_topics phase=idle\",\n\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\tzap.String(\"op\", \"refresh_topics\"),\n\t\t\tzap.String(\"phase\", \"idle\"))\n\t\treturn nil\n\t}\n\n\t// Guard: nếu đang rewind offset, không rebuild reader — sẽ được rebuild sau khi Admin commit xong.\n\tif atomic.LoadInt32(&kc.rewindInProgress) == 1 {\n\t\tkc.rebuildPending.Store(false)\n\t\tkc.logger.Info(\"topic refresh: skip rebuild reader, rewind in progress\",\n\t\t\tzap.Int(\"topic_count\", len(newTopics)))\n\t\t// giữ kc.currentTopics = nil → lần RefreshTopics tiếp theo sẽ thấy changed → rebuild\n\t\treturn nil\n\t}\n\n\tnewReader := kc.buildReader(newTopics)\n\tkc.readers = append(kc.readers, newReader)\n\tkc.currentTopics = append([]string(nil), newTopics...)\n\tkc.rebuildPending.Store(false)\n\n\treturn nil\n}\n\n// closeReaderWithTimeout closes a kafka.Reader bounded by timeout using time.NewTimer\n// (avoiding time.After leaks) and tracks stuck closers via closingReaders so subsequent\n// RefreshTopics calls never spawn duplicate readers on top of hung VPN sockets.\nfunc (kc *KafkaConsumer) closeReaderWithTimeout(r *kafka.Reader, timeout time.Duration) bool {\n\tkc.closingReaders.Add(1)\n\tdone := make(chan struct{})\n\tgo func() {\n\t\tdefer func() {\n\t\t\tkc.closingReaders.Add(-1)\n\t\t\tclose(done)\n\t\t}()\n\t\tif cerr := r.Close(); cerr != nil && kc.logger != nil {\n\t\t\tkc.logger.Warn(fmt.Sprintf(\"close old reader component=kafka_consumer op=close_reader err_type=%s err=%s\",\n\t\t\t\tclassifyKafkaErr(cerr), cerr.Error()),\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"close_reader\"),\n\t\t\t\tzap.String(\"err_type\", classifyKafkaErr(cerr)),\n\t\t\t\tzap.Error(cerr))\n\t\t}\n\t}()\n\n\ttimer := time.NewTimer(timeout)\n\tdefer timer.Stop()\n\n\tselect {\n\tcase <-done:\n\t\treturn true\n\tcase <-timer.C:\n\t\tif kc.logger != nil {\n\t\t\tkc.logger.Warn(\"old reader close timed out — deferring rebuild until background close finishes\",\n\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\tzap.String(\"op\", \"close_reader\"),\n\t\t\t\tzap.String(\"phase\", \"timeout\"),\n\t\t\t\tzap.Int64(\"timeout_ms\", timeout.Milliseconds()),\n\t\t\t\tzap.Int32(\"closing_readers\", kc.closingReaders.Load()))\n\t\t}\n\t\treturn false\n\t}\n}\n",
+          "claim": "In centralized-data-service topic_helper.go, RefreshTopics defers rebuild while closingReaders is greater than 0, uses time.NewTimer with defer timer.Stop in closeReaderWithTimeout, and sets rebuildPending on close timeout."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-F2-IDLE",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "kafka_consumer stepIdleNoReaders auto-recovery",
+    "claim": "In centralized-data-service kafka_consumer.go, stepIdleNoReaders sleeps idleInterval while closingReaders is greater than 0 and invokes RefreshTopics via rebuildPending.CompareAndSwap(true, false) once closingReaders drops to 0.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/kafka_consumer.go:172-200\nfunc (kc *KafkaConsumer) stepIdleNoReaders(ctx context.Context, rebuildRetryStreak *int) bool {\n\tidleInterval := kc.idlePollInterval\n\tif idleInterval <= 0 {\n\t\tidleInterval = defaultKafkaIdleInterval\n\t}\n\tif kc.closingReaders.Load() > 0 {\n\t\treturn sleepWithContext(ctx, idleInterval)\n\t}\n\tif kc.rebuildPending.CompareAndSwap(true, false) {\n\t\tif rErr := kc.RefreshTopics(ctx); rErr != nil {\n\t\t\tkc.rebuildPending.Store(true)\n\t\t\t*rebuildRetryStreak++\n\t\t\tif kc.logger != nil {\n\t\t\t\tkc.logger.Warn(\"deferred kafka reader rebuild failed; backing off\",\n\t\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\t\tzap.String(\"op\", \"deferred_rebuild\"),\n\t\t\t\t\tzap.Int(\"retry_streak\", *rebuildRetryStreak),\n\t\t\t\t\tzap.Error(rErr))\n\t\t\t}\n\t\t\tbase := 2 * time.Second\n\t\t\tif idleInterval < base {\n\t\t\t\tbase = idleInterval\n\t\t\t}\n\t\t\treturn sleepWithContext(ctx, expBackoff(base, 30*time.Second, *rebuildRetryStreak))\n\t\t}\n\t\t*rebuildRetryStreak = 0\n\t\treturn true\n\t}\n\treturn sleepWithContext(ctx, idleInterval)",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6576,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9015,
+                "INCORRECT": 0.0746,
+                "UNSUPPORTED": 0.0238
+              },
+              "confidence": 0.6576,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 655,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In centralized-data-service kafka_consumer.go, stepIdleNoReaders sleeps idleInterval while closingReaders is greater than 0 and invokes RefreshTopics via rebuildPending.CompareAndSwap(true, false) once closingReaders drops to 0.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/kafka_consumer.go:172-200\nfunc (kc *KafkaConsumer) stepIdleNoReaders(ctx context.Context, rebuildRetryStreak *int) bool {\n\tidleInterval := kc.idlePollInterval\n\tif idleInterval <= 0 {\n\t\tidleInterval = defaultKafkaIdleInterval\n\t}\n\tif kc.closingReaders.Load() > 0 {\n\t\treturn sleepWithContext(ctx, idleInterval)\n\t}\n\tif kc.rebuildPending.CompareAndSwap(true, false) {\n\t\tif rErr := kc.RefreshTopics(ctx); rErr != nil {\n\t\t\tkc.rebuildPending.Store(true)\n\t\t\t*rebuildRetryStreak++\n\t\t\tif kc.logger != nil {\n\t\t\t\tkc.logger.Warn(\"deferred kafka reader rebuild failed; backing off\",\n\t\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\t\tzap.String(\"op\", \"deferred_rebuild\"),\n\t\t\t\t\tzap.Int(\"retry_streak\", *rebuildRetryStreak),\n\t\t\t\t\tzap.Error(rErr))\n\t\t\t}\n\t\t\tbase := 2 * time.Second\n\t\t\tif idleInterval < base {\n\t\t\t\tbase = idleInterval\n\t\t\t}\n\t\t\treturn sleepWithContext(ctx, expBackoff(base, 30*time.Second, *rebuildRetryStreak))\n\t\t}\n\t\t*rebuildRetryStreak = 0\n\t\treturn true\n\t}\n\treturn sleepWithContext(ctx, idleInterval)",
+          "flow": "kafka_consumer stepIdleNoReaders auto-recovery"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1792,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4968,
+                "INCORRECT": 0.43,
+                "UNSUPPORTED": 0.0731
+              },
+              "confidence": 0.1792,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 661,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "kafka_consumer stepIdleNoReaders auto-recovery",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/kafka_consumer.go:172-200\nfunc (kc *KafkaConsumer) stepIdleNoReaders(ctx context.Context, rebuildRetryStreak *int) bool {\n\tidleInterval := kc.idlePollInterval\n\tif idleInterval <= 0 {\n\t\tidleInterval = defaultKafkaIdleInterval\n\t}\n\tif kc.closingReaders.Load() > 0 {\n\t\treturn sleepWithContext(ctx, idleInterval)\n\t}\n\tif kc.rebuildPending.CompareAndSwap(true, false) {\n\t\tif rErr := kc.RefreshTopics(ctx); rErr != nil {\n\t\t\tkc.rebuildPending.Store(true)\n\t\t\t*rebuildRetryStreak++\n\t\t\tif kc.logger != nil {\n\t\t\t\tkc.logger.Warn(\"deferred kafka reader rebuild failed; backing off\",\n\t\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\t\tzap.String(\"op\", \"deferred_rebuild\"),\n\t\t\t\t\tzap.Int(\"retry_streak\", *rebuildRetryStreak),\n\t\t\t\t\tzap.Error(rErr))\n\t\t\t}\n\t\t\tbase := 2 * time.Second\n\t\t\tif idleInterval < base {\n\t\t\t\tbase = idleInterval\n\t\t\t}\n\t\t\treturn sleepWithContext(ctx, expBackoff(base, 30*time.Second, *rebuildRetryStreak))\n\t\t}\n\t\t*rebuildRetryStreak = 0\n\t\treturn true\n\t}\n\treturn sleepWithContext(ctx, idleInterval)",
+          "claim": "In centralized-data-service kafka_consumer.go, stepIdleNoReaders sleeps idleInterval while closingReaders is greater than 0 and invokes RefreshTopics via rebuildPending.CompareAndSwap(true, false) once closingReaders drops to 0."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.4557,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8747,
+                "NO": 0.1253
+              },
+              "confidence": 0.4557,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 583,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/kafka_consumer.go:172-200\nfunc (kc *KafkaConsumer) stepIdleNoReaders(ctx context.Context, rebuildRetryStreak *int) bool {\n\tidleInterval := kc.idlePollInterval\n\tif idleInterval <= 0 {\n\t\tidleInterval = defaultKafkaIdleInterval\n\t}\n\tif kc.closingReaders.Load() > 0 {\n\t\treturn sleepWithContext(ctx, idleInterval)\n\t}\n\tif kc.rebuildPending.CompareAndSwap(true, false) {\n\t\tif rErr := kc.RefreshTopics(ctx); rErr != nil {\n\t\t\tkc.rebuildPending.Store(true)\n\t\t\t*rebuildRetryStreak++\n\t\t\tif kc.logger != nil {\n\t\t\t\tkc.logger.Warn(\"deferred kafka reader rebuild failed; backing off\",\n\t\t\t\t\tzap.String(\"component\", \"kafka_consumer\"),\n\t\t\t\t\tzap.String(\"op\", \"deferred_rebuild\"),\n\t\t\t\t\tzap.Int(\"retry_streak\", *rebuildRetryStreak),\n\t\t\t\t\tzap.Error(rErr))\n\t\t\t}\n\t\t\tbase := 2 * time.Second\n\t\t\tif idleInterval < base {\n\t\t\t\tbase = idleInterval\n\t\t\t}\n\t\t\treturn sleepWithContext(ctx, expBackoff(base, 30*time.Second, *rebuildRetryStreak))\n\t\t}\n\t\t*rebuildRetryStreak = 0\n\t\treturn true\n\t}\n\treturn sleepWithContext(ctx, idleInterval)",
+          "claim": "In centralized-data-service kafka_consumer.go, stepIdleNoReaders sleeps idleInterval while closingReaders is greater than 0 and invokes RefreshTopics via rebuildPending.CompareAndSwap(true, false) once closingReaders drops to 0."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-F2-AVRO",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "avro_helper singleflight + LimitReader + sanitizeAvroSchemaNames",
+    "claim": "In centralized-data-service avro_helper.go, getAvroCodec uses singleflight.Group, io.LimitReader capped at avroMaxSchemaBytes, 30s negative cache, and preserves sanitizeAvroSchemaNames before goavro.NewCodec.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/avro_helper.go:59-130\n\n// getAvroCodec fetches Avro schema from Schema Registry by ID and caches it\n// with singleflight deduplication, bounded body reads, and a 30s negative cache.\nfunc (kc *KafkaConsumer) getAvroCodec(schemaID int32) (*goavro.Codec, error) {\n\tbaseURL := strings.TrimRight(kc.config.SchemaRegistryURL, \"/\")\n\tcacheKey := fmt.Sprintf(\"%s#%d\", baseURL, schemaID)\n\n\tschemaCacheMu.RLock()\n\tif codec, ok := schemaCache[cacheKey]; ok {\n\t\tschemaCacheMu.RUnlock()\n\t\treturn codec, nil\n\t}\n\tif neg, ok := schemaNeg[cacheKey]; ok && time.Now().Before(neg.until) {\n\t\tschemaCacheMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"schema %d cached fetch error (backoff): %w\", schemaID, neg.err)\n\t}\n\tschemaCacheMu.RUnlock()\n\n\tv, err, _ := schemaSF.Do(cacheKey, func() (any, error) {\n\t\tschemaCacheMu.RLock()\n\t\tif codec, ok := schemaCache[cacheKey]; ok {\n\t\t\tschemaCacheMu.RUnlock()\n\t\t\treturn codec, nil\n\t\t}\n\t\tif neg, ok := schemaNeg[cacheKey]; ok && time.Now().Before(neg.until) {\n\t\t\tschemaCacheMu.RUnlock()\n\t\t\treturn nil, fmt.Errorf(\"schema %d cached fetch error (backoff): %w\", schemaID, neg.err)\n\t\t}\n\t\tschemaCacheMu.RUnlock()\n\n\t\turl := fmt.Sprintf(\"%s/schemas/ids/%d\", baseURL, schemaID)\n\t\tfetchStart := time.Now()\n\t\tresp, err := avroHTTP.Get(url)\n\t\tif err != nil {\n\t\t\twrapped := fmt.Errorf(\"fetch schema: %w\", err)\n\t\t\trecordAvroNegCache(cacheKey, wrapped)\n\t\t\treturn nil, wrapped\n\t\t}\n\t\tdefer resp.Body.Close()\n\n\t\tbody, readErr := io.ReadAll(io.LimitReader(resp.Body, avroMaxSchemaBytes))\n\t\tif resp.StatusCode != http.StatusOK {\n\t\t\tstatusErr := fmt.Errorf(\"schema registry %d: %s\", resp.StatusCode, string(body))\n\t\t\trecordAvroNegCache(cacheKey, statusErr)\n\t\t\treturn nil, statusErr\n\t\t}\n\t\tif readErr != nil {\n\t\t\twrapped := fmt.Errorf(\"read schema %d body: %w\", schemaID, readErr)\n\t\t\trecordAvroNegCache(cacheKey, wrapped)\n\t\t\treturn nil, wrapped\n\t\t}\n\n\t\tvar result struct {\n\t\t\tSchema string `json:\"schema\"`\n\t\t}\n\t\tif err := json.Unmarshal(body, &result); err != nil {\n\t\t\treturn nil, fmt.Errorf(\"parse schema response: %w\", err)\n\t\t}\n\n\t\tsanitizedSchema := sanitizeAvroSchemaNames(result.Schema)\n\n\t\tcodec, err := goavro.NewCodec(sanitizedSchema)\n\t\tif err != nil {\n\t\t\treturn nil, fmt.Errorf(\"create avro codec: %w\", err)\n\t\t}\n\n\t\tschemaCacheMu.Lock()\n\t\tschemaCache[cacheKey] = codec\n\t\tdelete(schemaNeg, cacheKey)\n\t\tcacheSize := len(schemaCache)\n\t\tschemaCacheMu.Unlock()\n",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2652,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5062,
+                "INCORRECT": 0.4634,
+                "UNSUPPORTED": 0.0304
+              },
+              "confidence": 0.2652,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In centralized-data-service avro_helper.go, getAvroCodec uses singleflight.Group, io.LimitReader capped at avroMaxSchemaBytes, 30s negative cache, and preserves sanitizeAvroSchemaNames before goavro.NewCodec.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/avro_helper.go:59-130\n\n// getAvroCodec fetches Avro schema from Schema Registry by ID and caches it\n// with singleflight deduplication, bounded body reads, and a 30s negative cache.\nfunc (kc *KafkaConsumer) getAvroCodec(schemaID int32) (*goavro.Codec, error) {\n\tbaseURL := strings.TrimRight(kc.config.SchemaRegistryURL, \"/\")\n\tcacheKey := fmt.Sprintf(\"%s#%d\", baseURL, schemaID)\n\n\tschemaCacheMu.RLock()\n\tif codec, ok := schemaCache[cacheKey]; ok {\n\t\tschemaCacheMu.RUnlock()\n\t\treturn codec, nil\n\t}\n\tif neg, ok := schemaNeg[cacheKey]; ok && time.Now().Before(neg.until) {\n\t\tschemaCacheMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"schema %d cached fetch error (backoff): %w\", schemaID, neg.err)\n\t}\n\tschemaCacheMu.RUnlock()\n\n\tv, err, _ := schemaSF.Do(cacheKey, func() (any, error) {\n\t\tschemaCacheMu.RLock()\n\t\tif codec, ok := schemaCache[cacheKey]; ok {\n\t\t\tschemaCacheMu.RUnlock()\n\t\t\treturn codec, nil\n\t\t}\n\t\tif neg, ok := schemaNeg[cacheKey]; ok && time.Now().Before(neg.until) {\n\t\t\tschemaCacheMu.RUnlock()\n\t\t\treturn nil, fmt.Errorf(\"schema %d cached fetch error (backoff): %w\", schemaID, neg.err)\n\t\t}\n\t\tschemaCacheMu.RUnlock()\n\n\t\turl := fmt.Sprintf(\"%s/schemas/ids/%d\", baseURL, schemaID)\n\t\tfetchStart := time.Now()\n\t\tresp, err := avroHTTP.Get(url)\n\t\tif err != nil {\n\t\t\twrapped := fmt.Errorf(\"fetch schema: %w\", err)\n\t\t\trecordAvroNegCache(cacheKey, wrapped)\n\t\t\treturn nil, wrapped\n\t\t}\n\t\tdefer resp.Body.Close()\n\n\t\tbody, readErr := io.ReadAll(io.LimitReader(resp.Body, avroMaxSchemaBytes))\n\t\tif resp.StatusCode != http.StatusOK {\n\t\t\tstatusErr := fmt.Errorf(\"schema registry %d: %s\", resp.StatusCode, string(body))\n\t\t\trecordAvroNegCache(cacheKey, statusErr)\n\t\t\treturn nil, statusErr\n\t\t}\n\t\tif readErr != nil {\n\t\t\twrapped := fmt.Errorf(\"read schema %d body: %w\", schemaID, readErr)\n\t\t\trecordAvroNegCache(cacheKey, wrapped)\n\t\t\treturn nil, wrapped\n\t\t}\n\n\t\tvar result struct {\n\t\t\tSchema string `json:\"schema\"`\n\t\t}\n\t\tif err := json.Unmarshal(body, &result); err != nil {\n\t\t\treturn nil, fmt.Errorf(\"parse schema response: %w\", err)\n\t\t}\n\n\t\tsanitizedSchema := sanitizeAvroSchemaNames(result.Schema)\n\n\t\tcodec, err := goavro.NewCodec(sanitizedSchema)\n\t\tif err != nil {\n\t\t\treturn nil, fmt.Errorf(\"create avro codec: %w\", err)\n\t\t}\n\n\t\tschemaCacheMu.Lock()\n\t\tschemaCache[cacheKey] = codec\n\t\tdelete(schemaNeg, cacheKey)\n\t\tcacheSize := len(schemaCache)\n\t\tschemaCacheMu.Unlock()\n",
+          "flow": "avro_helper singleflight + LimitReader + sanitizeAvroSchemaNames"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1441,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5724,
+                "INCORRECT": 0.3035,
+                "UNSUPPORTED": 0.1242
+              },
+              "confidence": 0.1441,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "avro_helper singleflight + LimitReader + sanitizeAvroSchemaNames",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/avro_helper.go:59-130\n\n// getAvroCodec fetches Avro schema from Schema Registry by ID and caches it\n// with singleflight deduplication, bounded body reads, and a 30s negative cache.\nfunc (kc *KafkaConsumer) getAvroCodec(schemaID int32) (*goavro.Codec, error) {\n\tbaseURL := strings.TrimRight(kc.config.SchemaRegistryURL, \"/\")\n\tcacheKey := fmt.Sprintf(\"%s#%d\", baseURL, schemaID)\n\n\tschemaCacheMu.RLock()\n\tif codec, ok := schemaCache[cacheKey]; ok {\n\t\tschemaCacheMu.RUnlock()\n\t\treturn codec, nil\n\t}\n\tif neg, ok := schemaNeg[cacheKey]; ok && time.Now().Before(neg.until) {\n\t\tschemaCacheMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"schema %d cached fetch error (backoff): %w\", schemaID, neg.err)\n\t}\n\tschemaCacheMu.RUnlock()\n\n\tv, err, _ := schemaSF.Do(cacheKey, func() (any, error) {\n\t\tschemaCacheMu.RLock()\n\t\tif codec, ok := schemaCache[cacheKey]; ok {\n\t\t\tschemaCacheMu.RUnlock()\n\t\t\treturn codec, nil\n\t\t}\n\t\tif neg, ok := schemaNeg[cacheKey]; ok && time.Now().Before(neg.until) {\n\t\t\tschemaCacheMu.RUnlock()\n\t\t\treturn nil, fmt.Errorf(\"schema %d cached fetch error (backoff): %w\", schemaID, neg.err)\n\t\t}\n\t\tschemaCacheMu.RUnlock()\n\n\t\turl := fmt.Sprintf(\"%s/schemas/ids/%d\", baseURL, schemaID)\n\t\tfetchStart := time.Now()\n\t\tresp, err := avroHTTP.Get(url)\n\t\tif err != nil {\n\t\t\twrapped := fmt.Errorf(\"fetch schema: %w\", err)\n\t\t\trecordAvroNegCache(cacheKey, wrapped)\n\t\t\treturn nil, wrapped\n\t\t}\n\t\tdefer resp.Body.Close()\n\n\t\tbody, readErr := io.ReadAll(io.LimitReader(resp.Body, avroMaxSchemaBytes))\n\t\tif resp.StatusCode != http.StatusOK {\n\t\t\tstatusErr := fmt.Errorf(\"schema registry %d: %s\", resp.StatusCode, string(body))\n\t\t\trecordAvroNegCache(cacheKey, statusErr)\n\t\t\treturn nil, statusErr\n\t\t}\n\t\tif readErr != nil {\n\t\t\twrapped := fmt.Errorf(\"read schema %d body: %w\", schemaID, readErr)\n\t\t\trecordAvroNegCache(cacheKey, wrapped)\n\t\t\treturn nil, wrapped\n\t\t}\n\n\t\tvar result struct {\n\t\t\tSchema string `json:\"schema\"`\n\t\t}\n\t\tif err := json.Unmarshal(body, &result); err != nil {\n\t\t\treturn nil, fmt.Errorf(\"parse schema response: %w\", err)\n\t\t}\n\n\t\tsanitizedSchema := sanitizeAvroSchemaNames(result.Schema)\n\n\t\tcodec, err := goavro.NewCodec(sanitizedSchema)\n\t\tif err != nil {\n\t\t\treturn nil, fmt.Errorf(\"create avro codec: %w\", err)\n\t\t}\n\n\t\tschemaCacheMu.Lock()\n\t\tschemaCache[cacheKey] = codec\n\t\tdelete(schemaNeg, cacheKey)\n\t\tcacheSize := len(schemaCache)\n\t\tschemaCacheMu.Unlock()\n",
+          "claim": "In centralized-data-service avro_helper.go, getAvroCodec uses singleflight.Group, io.LimitReader capped at avroMaxSchemaBytes, 30s negative cache, and preserves sanitizeAvroSchemaNames before goavro.NewCodec."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7654,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9617,
+                "NO": 0.0383
+              },
+              "confidence": 0.7654,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/avro_helper.go:59-130\n\n// getAvroCodec fetches Avro schema from Schema Registry by ID and caches it\n// with singleflight deduplication, bounded body reads, and a 30s negative cache.\nfunc (kc *KafkaConsumer) getAvroCodec(schemaID int32) (*goavro.Codec, error) {\n\tbaseURL := strings.TrimRight(kc.config.SchemaRegistryURL, \"/\")\n\tcacheKey := fmt.Sprintf(\"%s#%d\", baseURL, schemaID)\n\n\tschemaCacheMu.RLock()\n\tif codec, ok := schemaCache[cacheKey]; ok {\n\t\tschemaCacheMu.RUnlock()\n\t\treturn codec, nil\n\t}\n\tif neg, ok := schemaNeg[cacheKey]; ok && time.Now().Before(neg.until) {\n\t\tschemaCacheMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"schema %d cached fetch error (backoff): %w\", schemaID, neg.err)\n\t}\n\tschemaCacheMu.RUnlock()\n\n\tv, err, _ := schemaSF.Do(cacheKey, func() (any, error) {\n\t\tschemaCacheMu.RLock()\n\t\tif codec, ok := schemaCache[cacheKey]; ok {\n\t\t\tschemaCacheMu.RUnlock()\n\t\t\treturn codec, nil\n\t\t}\n\t\tif neg, ok := schemaNeg[cacheKey]; ok && time.Now().Before(neg.until) {\n\t\t\tschemaCacheMu.RUnlock()\n\t\t\treturn nil, fmt.Errorf(\"schema %d cached fetch error (backoff): %w\", schemaID, neg.err)\n\t\t}\n\t\tschemaCacheMu.RUnlock()\n\n\t\turl := fmt.Sprintf(\"%s/schemas/ids/%d\", baseURL, schemaID)\n\t\tfetchStart := time.Now()\n\t\tresp, err := avroHTTP.Get(url)\n\t\tif err != nil {\n\t\t\twrapped := fmt.Errorf(\"fetch schema: %w\", err)\n\t\t\trecordAvroNegCache(cacheKey, wrapped)\n\t\t\treturn nil, wrapped\n\t\t}\n\t\tdefer resp.Body.Close()\n\n\t\tbody, readErr := io.ReadAll(io.LimitReader(resp.Body, avroMaxSchemaBytes))\n\t\tif resp.StatusCode != http.StatusOK {\n\t\t\tstatusErr := fmt.Errorf(\"schema registry %d: %s\", resp.StatusCode, string(body))\n\t\t\trecordAvroNegCache(cacheKey, statusErr)\n\t\t\treturn nil, statusErr\n\t\t}\n\t\tif readErr != nil {\n\t\t\twrapped := fmt.Errorf(\"read schema %d body: %w\", schemaID, readErr)\n\t\t\trecordAvroNegCache(cacheKey, wrapped)\n\t\t\treturn nil, wrapped\n\t\t}\n\n\t\tvar result struct {\n\t\t\tSchema string `json:\"schema\"`\n\t\t}\n\t\tif err := json.Unmarshal(body, &result); err != nil {\n\t\t\treturn nil, fmt.Errorf(\"parse schema response: %w\", err)\n\t\t}\n\n\t\tsanitizedSchema := sanitizeAvroSchemaNames(result.Schema)\n\n\t\tcodec, err := goavro.NewCodec(sanitizedSchema)\n\t\tif err != nil {\n\t\t\treturn nil, fmt.Errorf(\"create avro codec: %w\", err)\n\t\t}\n\n\t\tschemaCacheMu.Lock()\n\t\tschemaCache[cacheKey] = codec\n\t\tdelete(schemaNeg, cacheKey)\n\t\tcacheSize := len(schemaCache)\n\t\tschemaCacheMu.Unlock()\n",
+          "claim": "In centralized-data-service avro_helper.go, getAvroCodec uses singleflight.Group, io.LimitReader capped at avroMaxSchemaBytes, 30s negative cache, and preserves sanitizeAvroSchemaNames before goavro.NewCodec."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-F3-LIST",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "ListConnectorsHandler partial short TTL + semaphore + singleflight",
+    "claim": "In cdc-cms-service list_connectors.go, ListConnectorsHandler caps fan-out concurrency at 4 via semaphore, caches full success for 10s, uses a shorter 2s partialCacheTTL when any sub-call fails, and caches ListNames errors for 5s.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/source/list_connectors.go:15-78\n)\n\nconst (\n\tdefaultListConnectorsCacheTTL        = 10 * time.Second\n\tdefaultListConnectorsPartialCacheTTL = 2 * time.Second\n\tdefaultListConnectorsErrCacheTTL     = 5 * time.Second\n\tdefaultListConnectorsConcurrency     = 4\n)\n\n// ConnectorReader is the read-side port for the Kafka Connect proxy.\n// Single caller (the CMS connectors handler), so it lives next to the\n// query handlers rather than in `ports/`.\n// All return types are defined in connector_types.go (app/query layer)\n// to avoid importing infra from the app layer.\ntype ConnectorReader interface {\n\tListNames(ctx context.Context) ([]string, error)\n\tGetStatus(ctx context.Context, name string) (ConnectorStatusInfo, error)\n\tGetConfig(ctx context.Context, name string) (map[string]string, error)\n\tListPlugins(ctx context.Context) ([]map[string]any, error)\n\tFilterSafeConfig(cfg map[string]string) map[string]string\n}\n\n// ----- ListConnectors ----------------------------------------------\n\n// ListConnectorsQuery is GET /api/v1/system/connectors. Unfiltered.\ntype ListConnectorsQuery struct{}\n\nfunc (q ListConnectorsQuery) Type() string { return \"connectors.list\" }\n\n// ListConnectorsResult contains the per-connector projected views.\ntype ListConnectorsResult struct {\n\tData  []ConnectorView\n\tCount int\n}\n\n// ListConnectorsHandler orchestrates the N+1 fan-out: for each name\n// it pulls /status + /config from the upstream. Per-connector\n// failures are tolerated (legacy behaviour: empty fields, but the\n// connector stays in the response). Singleflight + bounded concurrency +\n// tiered TTL caching (10s full success / 2s partial error / 5s error)\n// shield the VPN link from multi-tab / per-row burst traffic.\ntype ListConnectorsHandler struct {\n\treader          ConnectorReader\n\tcacheTTL        time.Duration\n\tpartialCacheTTL time.Duration\n\terrCacheTTL     time.Duration\n\tsf              singleflight.Group\n\tmu              sync.RWMutex\n\tcached          ListConnectorsResult\n\tcachedUntil     time.Time\n\thasCache        bool\n\tlastErr         error\n\terrUntil        time.Time\n}\n\nfunc NewListConnectorsHandler(r ConnectorReader) *ListConnectorsHandler {\n\treturn &ListConnectorsHandler{\n\t\treader:          r,\n\t\tcacheTTL:        defaultListConnectorsCacheTTL,\n\t\tpartialCacheTTL: defaultListConnectorsPartialCacheTTL,\n\t\terrCacheTTL:     defaultListConnectorsErrCacheTTL,\n\t}\n}\n\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/source/list_connectors.go:205-245\n\t\t\t\tresults <- item{idx: i, kind: \"config\", cfg: c, err: e}\n\t\t\t}()\n\t\t}\n\n\t\tout := make([]ConnectorView, len(names))\n\t\tfor j := 0; j < len(names); j++ {\n\t\t\tout[j].Name = names[j]\n\t\t}\n\t\thadPartialErr := false\n\t\tfor range len(names) * 2 {\n\t\t\tit := <-results\n\t\t\tif it.err != nil {\n\t\t\t\thadPartialErr = true\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tswitch it.kind {\n\t\t\tcase \"status\":\n\t\t\t\tout[it.idx].State = it.status.Connector.State\n\t\t\t\tout[it.idx].Type = it.status.Type\n\t\t\t\tout[it.idx].Tasks = it.status.Tasks\n\t\t\tcase \"config\":\n\t\t\t\tout[it.idx].Connector = it.cfg[\"connector.class\"]\n\t\t\t\tout[it.idx].Config = h.reader.FilterSafeConfig(it.cfg)\n\t\t\t}\n\t\t}\n\t\tif fetchCtx.Err() != nil {\n\t\t\thadPartialErr = true\n\t\t}\n\n\t\tres := ListConnectorsResult{Data: out, Count: len(out)}\n\t\tttl := fullTTL\n\t\tif hadPartialErr {\n\t\t\tttl = partialTTL\n\t\t}\n\n\t\th.mu.Lock()\n\t\th.cached = ListConnectorsResult{\n\t\t\tData:  cloneConnectorViews(out),\n\t\t\tCount: len(out),\n\t\t}\n\t\th.cachedUntil = time.Now().Add(ttl)",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.1571,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5111,
+                "INCORRECT": 0.3991,
+                "UNSUPPORTED": 0.0897
+              },
+              "confidence": 0.1571,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In cdc-cms-service list_connectors.go, ListConnectorsHandler caps fan-out concurrency at 4 via semaphore, caches full success for 10s, uses a shorter 2s partialCacheTTL when any sub-call fails, and caches ListNames errors for 5s.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/source/list_connectors.go:15-78\n)\n\nconst (\n\tdefaultListConnectorsCacheTTL        = 10 * time.Second\n\tdefaultListConnectorsPartialCacheTTL = 2 * time.Second\n\tdefaultListConnectorsErrCacheTTL     = 5 * time.Second\n\tdefaultListConnectorsConcurrency     = 4\n)\n\n// ConnectorReader is the read-side port for the Kafka Connect proxy.\n// Single caller (the CMS connectors handler), so it lives next to the\n// query handlers rather than in `ports/`.\n// All return types are defined in connector_types.go (app/query layer)\n// to avoid importing infra from the app layer.\ntype ConnectorReader interface {\n\tListNames(ctx context.Context) ([]string, error)\n\tGetStatus(ctx context.Context, name string) (ConnectorStatusInfo, error)\n\tGetConfig(ctx context.Context, name string) (map[string]string, error)\n\tListPlugins(ctx context.Context) ([]map[string]any, error)\n\tFilterSafeConfig(cfg map[string]string) map[string]string\n}\n\n// ----- ListConnectors ----------------------------------------------\n\n// ListConnectorsQuery is GET /api/v1/system/connectors. Unfiltered.\ntype ListConnectorsQuery struct{}\n\nfunc (q ListConnectorsQuery) Type() string { return \"connectors.list\" }\n\n// ListConnectorsResult contains the per-connector projected views.\ntype ListConnectorsResult struct {\n\tData  []ConnectorView\n\tCount int\n}\n\n// ListConnectorsHandler orchestrates the N+1 fan-out: for each name\n// it pulls /status + /config from the upstream. Per-connector\n// failures are tolerated (legacy behaviour: empty fields, but the\n// connector stays in the response). Singleflight + bounded concurrency +\n// tiered TTL caching (10s full success / 2s partial error / 5s error)\n// shield the VPN link from multi-tab / per-row burst traffic.\ntype ListConnectorsHandler struct {\n\treader          ConnectorReader\n\tcacheTTL        time.Duration\n\tpartialCacheTTL time.Duration\n\terrCacheTTL     time.Duration\n\tsf              singleflight.Group\n\tmu              sync.RWMutex\n\tcached          ListConnectorsResult\n\tcachedUntil     time.Time\n\thasCache        bool\n\tlastErr         error\n\terrUntil        time.Time\n}\n\nfunc NewListConnectorsHandler(r ConnectorReader) *ListConnectorsHandler {\n\treturn &ListConnectorsHandler{\n\t\treader:          r,\n\t\tcacheTTL:        defaultListConnectorsCacheTTL,\n\t\tpartialCacheTTL: defaultListConnectorsPartialCacheTTL,\n\t\terrCacheTTL:     defaultListConnectorsErrCacheTTL,\n\t}\n}\n\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/source/list_connectors.go:205-245\n\t\t\t\tresults <- item{idx: i, kind: \"config\", cfg: c, err: e}\n\t\t\t}()\n\t\t}\n\n\t\tout := make([]ConnectorView, len(names))\n\t\tfor j := 0; j < len(names); j++ {\n\t\t\tout[j].Name = names[j]\n\t\t}\n\t\thadPartialErr := false\n\t\tfor range len(names) * 2 {\n\t\t\tit := <-results\n\t\t\tif it.err != nil {\n\t\t\t\thadPartialErr = true\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tswitch it.kind {\n\t\t\tcase \"status\":\n\t\t\t\tout[it.idx].State = it.status.Connector.State\n\t\t\t\tout[it.idx].Type = it.status.Type\n\t\t\t\tout[it.idx].Tasks = it.status.Tasks\n\t\t\tcase \"config\":\n\t\t\t\tout[it.idx].Connector = it.cfg[\"connector.class\"]\n\t\t\t\tout[it.idx].Config = h.reader.FilterSafeConfig(it.cfg)\n\t\t\t}\n\t\t}\n\t\tif fetchCtx.Err() != nil {\n\t\t\thadPartialErr = true\n\t\t}\n\n\t\tres := ListConnectorsResult{Data: out, Count: len(out)}\n\t\tttl := fullTTL\n\t\tif hadPartialErr {\n\t\t\tttl = partialTTL\n\t\t}\n\n\t\th.mu.Lock()\n\t\th.cached = ListConnectorsResult{\n\t\t\tData:  cloneConnectorViews(out),\n\t\t\tCount: len(out),\n\t\t}\n\t\th.cachedUntil = time.Now().Add(ttl)",
+          "flow": "ListConnectorsHandler partial short TTL + semaphore + singleflight"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.0051,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.3667,
+                "INCORRECT": 0.3483,
+                "UNSUPPORTED": 0.285
+              },
+              "confidence": 0.0051,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "ListConnectorsHandler partial short TTL + semaphore + singleflight",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/source/list_connectors.go:15-78\n)\n\nconst (\n\tdefaultListConnectorsCacheTTL        = 10 * time.Second\n\tdefaultListConnectorsPartialCacheTTL = 2 * time.Second\n\tdefaultListConnectorsErrCacheTTL     = 5 * time.Second\n\tdefaultListConnectorsConcurrency     = 4\n)\n\n// ConnectorReader is the read-side port for the Kafka Connect proxy.\n// Single caller (the CMS connectors handler), so it lives next to the\n// query handlers rather than in `ports/`.\n// All return types are defined in connector_types.go (app/query layer)\n// to avoid importing infra from the app layer.\ntype ConnectorReader interface {\n\tListNames(ctx context.Context) ([]string, error)\n\tGetStatus(ctx context.Context, name string) (ConnectorStatusInfo, error)\n\tGetConfig(ctx context.Context, name string) (map[string]string, error)\n\tListPlugins(ctx context.Context) ([]map[string]any, error)\n\tFilterSafeConfig(cfg map[string]string) map[string]string\n}\n\n// ----- ListConnectors ----------------------------------------------\n\n// ListConnectorsQuery is GET /api/v1/system/connectors. Unfiltered.\ntype ListConnectorsQuery struct{}\n\nfunc (q ListConnectorsQuery) Type() string { return \"connectors.list\" }\n\n// ListConnectorsResult contains the per-connector projected views.\ntype ListConnectorsResult struct {\n\tData  []ConnectorView\n\tCount int\n}\n\n// ListConnectorsHandler orchestrates the N+1 fan-out: for each name\n// it pulls /status + /config from the upstream. Per-connector\n// failures are tolerated (legacy behaviour: empty fields, but the\n// connector stays in the response). Singleflight + bounded concurrency +\n// tiered TTL caching (10s full success / 2s partial error / 5s error)\n// shield the VPN link from multi-tab / per-row burst traffic.\ntype ListConnectorsHandler struct {\n\treader          ConnectorReader\n\tcacheTTL        time.Duration\n\tpartialCacheTTL time.Duration\n\terrCacheTTL     time.Duration\n\tsf              singleflight.Group\n\tmu              sync.RWMutex\n\tcached          ListConnectorsResult\n\tcachedUntil     time.Time\n\thasCache        bool\n\tlastErr         error\n\terrUntil        time.Time\n}\n\nfunc NewListConnectorsHandler(r ConnectorReader) *ListConnectorsHandler {\n\treturn &ListConnectorsHandler{\n\t\treader:          r,\n\t\tcacheTTL:        defaultListConnectorsCacheTTL,\n\t\tpartialCacheTTL: defaultListConnectorsPartialCacheTTL,\n\t\terrCacheTTL:     defaultListConnectorsErrCacheTTL,\n\t}\n}\n\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/source/list_connectors.go:205-245\n\t\t\t\tresults <- item{idx: i, kind: \"config\", cfg: c, err: e}\n\t\t\t}()\n\t\t}\n\n\t\tout := make([]ConnectorView, len(names))\n\t\tfor j := 0; j < len(names); j++ {\n\t\t\tout[j].Name = names[j]\n\t\t}\n\t\thadPartialErr := false\n\t\tfor range len(names) * 2 {\n\t\t\tit := <-results\n\t\t\tif it.err != nil {\n\t\t\t\thadPartialErr = true\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tswitch it.kind {\n\t\t\tcase \"status\":\n\t\t\t\tout[it.idx].State = it.status.Connector.State\n\t\t\t\tout[it.idx].Type = it.status.Type\n\t\t\t\tout[it.idx].Tasks = it.status.Tasks\n\t\t\tcase \"config\":\n\t\t\t\tout[it.idx].Connector = it.cfg[\"connector.class\"]\n\t\t\t\tout[it.idx].Config = h.reader.FilterSafeConfig(it.cfg)\n\t\t\t}\n\t\t}\n\t\tif fetchCtx.Err() != nil {\n\t\t\thadPartialErr = true\n\t\t}\n\n\t\tres := ListConnectorsResult{Data: out, Count: len(out)}\n\t\tttl := fullTTL\n\t\tif hadPartialErr {\n\t\t\tttl = partialTTL\n\t\t}\n\n\t\th.mu.Lock()\n\t\th.cached = ListConnectorsResult{\n\t\t\tData:  cloneConnectorViews(out),\n\t\t\tCount: len(out),\n\t\t}\n\t\th.cachedUntil = time.Now().Add(ttl)",
+          "claim": "In cdc-cms-service list_connectors.go, ListConnectorsHandler caps fan-out concurrency at 4 via semaphore, caches full success for 10s, uses a shorter 2s partialCacheTTL when any sub-call fails, and caches ListNames errors for 5s."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6184,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9257,
+                "NO": 0.0743
+              },
+              "confidence": 0.6184,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/source/list_connectors.go:15-78\n)\n\nconst (\n\tdefaultListConnectorsCacheTTL        = 10 * time.Second\n\tdefaultListConnectorsPartialCacheTTL = 2 * time.Second\n\tdefaultListConnectorsErrCacheTTL     = 5 * time.Second\n\tdefaultListConnectorsConcurrency     = 4\n)\n\n// ConnectorReader is the read-side port for the Kafka Connect proxy.\n// Single caller (the CMS connectors handler), so it lives next to the\n// query handlers rather than in `ports/`.\n// All return types are defined in connector_types.go (app/query layer)\n// to avoid importing infra from the app layer.\ntype ConnectorReader interface {\n\tListNames(ctx context.Context) ([]string, error)\n\tGetStatus(ctx context.Context, name string) (ConnectorStatusInfo, error)\n\tGetConfig(ctx context.Context, name string) (map[string]string, error)\n\tListPlugins(ctx context.Context) ([]map[string]any, error)\n\tFilterSafeConfig(cfg map[string]string) map[string]string\n}\n\n// ----- ListConnectors ----------------------------------------------\n\n// ListConnectorsQuery is GET /api/v1/system/connectors. Unfiltered.\ntype ListConnectorsQuery struct{}\n\nfunc (q ListConnectorsQuery) Type() string { return \"connectors.list\" }\n\n// ListConnectorsResult contains the per-connector projected views.\ntype ListConnectorsResult struct {\n\tData  []ConnectorView\n\tCount int\n}\n\n// ListConnectorsHandler orchestrates the N+1 fan-out: for each name\n// it pulls /status + /config from the upstream. Per-connector\n// failures are tolerated (legacy behaviour: empty fields, but the\n// connector stays in the response). Singleflight + bounded concurrency +\n// tiered TTL caching (10s full success / 2s partial error / 5s error)\n// shield the VPN link from multi-tab / per-row burst traffic.\ntype ListConnectorsHandler struct {\n\treader          ConnectorReader\n\tcacheTTL        time.Duration\n\tpartialCacheTTL time.Duration\n\terrCacheTTL     time.Duration\n\tsf              singleflight.Group\n\tmu              sync.RWMutex\n\tcached          ListConnectorsResult\n\tcachedUntil     time.Time\n\thasCache        bool\n\tlastErr         error\n\terrUntil        time.Time\n}\n\nfunc NewListConnectorsHandler(r ConnectorReader) *ListConnectorsHandler {\n\treturn &ListConnectorsHandler{\n\t\treader:          r,\n\t\tcacheTTL:        defaultListConnectorsCacheTTL,\n\t\tpartialCacheTTL: defaultListConnectorsPartialCacheTTL,\n\t\terrCacheTTL:     defaultListConnectorsErrCacheTTL,\n\t}\n}\n\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/source/list_connectors.go:205-245\n\t\t\t\tresults <- item{idx: i, kind: \"config\", cfg: c, err: e}\n\t\t\t}()\n\t\t}\n\n\t\tout := make([]ConnectorView, len(names))\n\t\tfor j := 0; j < len(names); j++ {\n\t\t\tout[j].Name = names[j]\n\t\t}\n\t\thadPartialErr := false\n\t\tfor range len(names) * 2 {\n\t\t\tit := <-results\n\t\t\tif it.err != nil {\n\t\t\t\thadPartialErr = true\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tswitch it.kind {\n\t\t\tcase \"status\":\n\t\t\t\tout[it.idx].State = it.status.Connector.State\n\t\t\t\tout[it.idx].Type = it.status.Type\n\t\t\t\tout[it.idx].Tasks = it.status.Tasks\n\t\t\tcase \"config\":\n\t\t\t\tout[it.idx].Connector = it.cfg[\"connector.class\"]\n\t\t\t\tout[it.idx].Config = h.reader.FilterSafeConfig(it.cfg)\n\t\t\t}\n\t\t}\n\t\tif fetchCtx.Err() != nil {\n\t\t\thadPartialErr = true\n\t\t}\n\n\t\tres := ListConnectorsResult{Data: out, Count: len(out)}\n\t\tttl := fullTTL\n\t\tif hadPartialErr {\n\t\t\tttl = partialTTL\n\t\t}\n\n\t\th.mu.Lock()\n\t\th.cached = ListConnectorsResult{\n\t\t\tData:  cloneConnectorViews(out),\n\t\t\tCount: len(out),\n\t\t}\n\t\th.cachedUntil = time.Now().Add(ttl)",
+          "claim": "In cdc-cms-service list_connectors.go, ListConnectorsHandler caps fan-out concurrency at 4 via semaphore, caches full success for 10s, uses a shorter 2s partialCacheTTL when any sub-call fails, and caches ListNames errors for 5s."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-F3-COLL",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "Collector preserves 5s local Interval + independent 30s KafkaConnect throttle",
+    "claim": "In cdc-cms-service system_health_collector.go, NewCollector keeps default cfg.Interval at 5 * time.Second while defaulting KafkaConnectInterval to 30 * time.Second and KafkaConnectMaxBackoff to 5 * time.Minute.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_collector.go:125-145\n\tlogger *zap.Logger,\n) *Collector {\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 5 * time.Second\n\t}\n\tif cfg.ProbeTimeout <= 0 {\n\t\tcfg.ProbeTimeout = 2 * time.Second\n\t}\n\tif cfg.KafkaConnectInterval <= 0 {\n\t\tcfg.KafkaConnectInterval = 30 * time.Second\n\t}\n\tif cfg.KafkaConnectMaxBackoff <= 0 {\n\t\tcfg.KafkaConnectMaxBackoff = 5 * time.Minute\n\t}\n\tif cfg.CacheKey == \"\" {\n\t\tcfg.CacheKey = \"system_health:snapshot\"\n\t}\n\tif cfg.CacheTTL <= 0 {\n\t\tcfg.CacheTTL = 60 * time.Second\n\t}\n\tif cfg.LatencyWindow == \"\" {",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.347,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7229,
+                "INCORRECT": 0.2295,
+                "UNSUPPORTED": 0.0476
+              },
+              "confidence": 0.347,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 468,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In cdc-cms-service system_health_collector.go, NewCollector keeps default cfg.Interval at 5 * time.Second while defaulting KafkaConnectInterval to 30 * time.Second and KafkaConnectMaxBackoff to 5 * time.Minute.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_collector.go:125-145\n\tlogger *zap.Logger,\n) *Collector {\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 5 * time.Second\n\t}\n\tif cfg.ProbeTimeout <= 0 {\n\t\tcfg.ProbeTimeout = 2 * time.Second\n\t}\n\tif cfg.KafkaConnectInterval <= 0 {\n\t\tcfg.KafkaConnectInterval = 30 * time.Second\n\t}\n\tif cfg.KafkaConnectMaxBackoff <= 0 {\n\t\tcfg.KafkaConnectMaxBackoff = 5 * time.Minute\n\t}\n\tif cfg.CacheKey == \"\" {\n\t\tcfg.CacheKey = \"system_health:snapshot\"\n\t}\n\tif cfg.CacheTTL <= 0 {\n\t\tcfg.CacheTTL = 60 * time.Second\n\t}\n\tif cfg.LatencyWindow == \"\" {",
+          "flow": "Collector preserves 5s local Interval + independent 30s KafkaConnect throttle"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.3402,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.215,
+                "INCORRECT": 0.728,
+                "UNSUPPORTED": 0.057
+              },
+              "confidence": 0.3402,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 474,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Collector preserves 5s local Interval + independent 30s KafkaConnect throttle",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_collector.go:125-145\n\tlogger *zap.Logger,\n) *Collector {\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 5 * time.Second\n\t}\n\tif cfg.ProbeTimeout <= 0 {\n\t\tcfg.ProbeTimeout = 2 * time.Second\n\t}\n\tif cfg.KafkaConnectInterval <= 0 {\n\t\tcfg.KafkaConnectInterval = 30 * time.Second\n\t}\n\tif cfg.KafkaConnectMaxBackoff <= 0 {\n\t\tcfg.KafkaConnectMaxBackoff = 5 * time.Minute\n\t}\n\tif cfg.CacheKey == \"\" {\n\t\tcfg.CacheKey = \"system_health:snapshot\"\n\t}\n\tif cfg.CacheTTL <= 0 {\n\t\tcfg.CacheTTL = 60 * time.Second\n\t}\n\tif cfg.LatencyWindow == \"\" {",
+          "claim": "In cdc-cms-service system_health_collector.go, NewCollector keeps default cfg.Interval at 5 * time.Second while defaulting KafkaConnectInterval to 30 * time.Second and KafkaConnectMaxBackoff to 5 * time.Minute."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.0002,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.5092,
+                "NO": 0.4908
+              },
+              "confidence": 0.0002,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 390,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_collector.go:125-145\n\tlogger *zap.Logger,\n) *Collector {\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 5 * time.Second\n\t}\n\tif cfg.ProbeTimeout <= 0 {\n\t\tcfg.ProbeTimeout = 2 * time.Second\n\t}\n\tif cfg.KafkaConnectInterval <= 0 {\n\t\tcfg.KafkaConnectInterval = 30 * time.Second\n\t}\n\tif cfg.KafkaConnectMaxBackoff <= 0 {\n\t\tcfg.KafkaConnectMaxBackoff = 5 * time.Minute\n\t}\n\tif cfg.CacheKey == \"\" {\n\t\tcfg.CacheKey = \"system_health:snapshot\"\n\t}\n\tif cfg.CacheTTL <= 0 {\n\t\tcfg.CacheTTL = 60 * time.Second\n\t}\n\tif cfg.LatencyWindow == \"\" {",
+          "claim": "In cdc-cms-service system_health_collector.go, NewCollector keeps default cfg.Interval at 5 * time.Second while defaulting KafkaConnectInterval to 30 * time.Second and KafkaConnectMaxBackoff to 5 * time.Minute."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-F3-WEB",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "Shared fetchDebeziumConnectors normalizes tasks array",
+    "claim": "In cdc-cms-web src/services/connectorsApi.ts, fetchDebeziumConnectors normalizes every connector item so tasks is always an array.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/services/connectorsApi.ts:18-35\n\nexport const DEBEZIUM_CONNECTORS_QUERY_KEY = ['debezium-connectors'] as const;\n\n/**\n * Shared normalized fetcher for GET /api/v1/system/connectors.\n * Guarantees every item has a non-null `tasks` array so any page sharing the\n * ['debezium-connectors'] React Query cache receives the exact same shape.\n */\nexport async function fetchDebeziumConnectors(): Promise<ConnectorView[]> {\n  const { data: res } = await cmsApi.get<{ data?: ConnectorView[] } | ConnectorView[]>(\n    '/api/v1/system/connectors',\n  );\n  const rawList = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];\n  return rawList.map((c) => ({\n    ...c,\n    tasks: Array.isArray(c?.tasks) ? c.tasks : [],\n  }));\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5971,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8717,
+                "INCORRECT": 0.1059,
+                "UNSUPPORTED": 0.0224
+              },
+              "confidence": 0.5971,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 437,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In cdc-cms-web src/services/connectorsApi.ts, fetchDebeziumConnectors normalizes every connector item so tasks is always an array.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/services/connectorsApi.ts:18-35\n\nexport const DEBEZIUM_CONNECTORS_QUERY_KEY = ['debezium-connectors'] as const;\n\n/**\n * Shared normalized fetcher for GET /api/v1/system/connectors.\n * Guarantees every item has a non-null `tasks` array so any page sharing the\n * ['debezium-connectors'] React Query cache receives the exact same shape.\n */\nexport async function fetchDebeziumConnectors(): Promise<ConnectorView[]> {\n  const { data: res } = await cmsApi.get<{ data?: ConnectorView[] } | ConnectorView[]>(\n    '/api/v1/system/connectors',\n  );\n  const rawList = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];\n  return rawList.map((c) => ({\n    ...c,\n    tasks: Array.isArray(c?.tasks) ? c.tasks : [],\n  }));\n}",
+          "flow": "Shared fetchDebeziumConnectors normalizes tasks array"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3179,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6504,
+                "INCORRECT": 0.3196,
+                "UNSUPPORTED": 0.0299
+              },
+              "confidence": 0.3179,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 443,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Shared fetchDebeziumConnectors normalizes tasks array",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/services/connectorsApi.ts:18-35\n\nexport const DEBEZIUM_CONNECTORS_QUERY_KEY = ['debezium-connectors'] as const;\n\n/**\n * Shared normalized fetcher for GET /api/v1/system/connectors.\n * Guarantees every item has a non-null `tasks` array so any page sharing the\n * ['debezium-connectors'] React Query cache receives the exact same shape.\n */\nexport async function fetchDebeziumConnectors(): Promise<ConnectorView[]> {\n  const { data: res } = await cmsApi.get<{ data?: ConnectorView[] } | ConnectorView[]>(\n    '/api/v1/system/connectors',\n  );\n  const rawList = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];\n  return rawList.map((c) => ({\n    ...c,\n    tasks: Array.isArray(c?.tasks) ? c.tasks : [],\n  }));\n}",
+          "claim": "In cdc-cms-web src/services/connectorsApi.ts, fetchDebeziumConnectors normalizes every connector item so tasks is always an array."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6649,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9381,
+                "NO": 0.0619
+              },
+              "confidence": 0.6649,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 365,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/services/connectorsApi.ts:18-35\n\nexport const DEBEZIUM_CONNECTORS_QUERY_KEY = ['debezium-connectors'] as const;\n\n/**\n * Shared normalized fetcher for GET /api/v1/system/connectors.\n * Guarantees every item has a non-null `tasks` array so any page sharing the\n * ['debezium-connectors'] React Query cache receives the exact same shape.\n */\nexport async function fetchDebeziumConnectors(): Promise<ConnectorView[]> {\n  const { data: res } = await cmsApi.get<{ data?: ConnectorView[] } | ConnectorView[]>(\n    '/api/v1/system/connectors',\n  );\n  const rawList = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];\n  return rawList.map((c) => ({\n    ...c,\n    tasks: Array.isArray(c?.tasks) ? c.tasks : [],\n  }));\n}",
+          "claim": "In cdc-cms-web src/services/connectorsApi.ts, fetchDebeziumConnectors normalizes every connector item so tasks is always an array."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-F5-DSN",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "connection_dsn MySQL & Postgres timeouts",
+    "claim": "In cdc-cms-service connection_dsn.go, BuildMySQLMasterConnectionDSN includes readTimeout=5s and writeTimeout=5s, BuildMasterConnectionDSN appends connect_timeout=5 after sslmode, and EnsurePostgresConnectTimeout selects '?' or '&' safely.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/master/connection_dsn.go:107-125\n// BuildMySQLMasterConnectionDSN formats a go-sql-driver/mysql tcp DSN with bounded dial/read/write timeouts.\nfunc BuildMySQLMasterConnectionDSN(host string, port int, username, password, database string) string {\n\tif port <= 0 {\n\t\tport = 3306\n\t}\n\tif database == \"\" {\n\t\tdatabase = \"mysql\"\n\t}\n\treturn fmt.Sprintf(\"%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=true&loc=UTC&timeout=5s&readTimeout=5s&writeTimeout=5s\",\n\t\tusername,\n\t\tpassword,\n\t\thost,\n\t\tport,\n\t\tdatabase,\n\t)\n}\n\n// BuildClickHouseMasterConnectionDSN formats a ClickHouse native URI DSN.\nfunc BuildClickHouseMasterConnectionDSN(host string, port int, username, password, database string) string {\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/master/connection_dsn.go:208-238\n\t}\n\treturn fmt.Sprintf(\"postgres://%s:%s@%s:%d/%s?sslmode=%s&connect_timeout=5\",\n\t\turl.QueryEscape(username),\n\t\turl.QueryEscape(password),\n\t\thost,\n\t\tport,\n\t\tdatabase,\n\t\tsslmode,\n\t)\n}\n\n// EnsurePostgresConnectTimeout appends connect_timeout=5 to a PostgreSQL URL or\n// keyword/value DSN only when not already configured, choosing '?' vs '&' safely.\nfunc EnsurePostgresConnectTimeout(rawDSN string) string {\n\ttrimmed := strings.TrimSpace(rawDSN)\n\tif trimmed == \"\" || strings.Contains(strings.ToLower(trimmed), \"connect_timeout=\") {\n\t\treturn trimmed\n\t}\n\tlower := strings.ToLower(trimmed)\n\tif strings.HasPrefix(lower, \"postgres://\") || strings.HasPrefix(lower, \"postgresql://\") {\n\t\tif strings.Contains(trimmed, \"?\") {\n\t\t\tif strings.HasSuffix(trimmed, \"?\") || strings.HasSuffix(trimmed, \"&\") {\n\t\t\t\treturn trimmed + \"connect_timeout=5\"\n\t\t\t}\n\t\t\treturn trimmed + \"&connect_timeout=5\"\n\t\t}\n\t\treturn trimmed + \"?connect_timeout=5\"\n\t}\n\treturn trimmed + \" connect_timeout=5\"\n}\n",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6274,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8905,
+                "INCORRECT": 0.08,
+                "UNSUPPORTED": 0.0295
+              },
+              "confidence": 0.6274,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 897,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In cdc-cms-service connection_dsn.go, BuildMySQLMasterConnectionDSN includes readTimeout=5s and writeTimeout=5s, BuildMasterConnectionDSN appends connect_timeout=5 after sslmode, and EnsurePostgresConnectTimeout selects '?' or '&' safely.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/master/connection_dsn.go:107-125\n// BuildMySQLMasterConnectionDSN formats a go-sql-driver/mysql tcp DSN with bounded dial/read/write timeouts.\nfunc BuildMySQLMasterConnectionDSN(host string, port int, username, password, database string) string {\n\tif port <= 0 {\n\t\tport = 3306\n\t}\n\tif database == \"\" {\n\t\tdatabase = \"mysql\"\n\t}\n\treturn fmt.Sprintf(\"%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=true&loc=UTC&timeout=5s&readTimeout=5s&writeTimeout=5s\",\n\t\tusername,\n\t\tpassword,\n\t\thost,\n\t\tport,\n\t\tdatabase,\n\t)\n}\n\n// BuildClickHouseMasterConnectionDSN formats a ClickHouse native URI DSN.\nfunc BuildClickHouseMasterConnectionDSN(host string, port int, username, password, database string) string {\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/master/connection_dsn.go:208-238\n\t}\n\treturn fmt.Sprintf(\"postgres://%s:%s@%s:%d/%s?sslmode=%s&connect_timeout=5\",\n\t\turl.QueryEscape(username),\n\t\turl.QueryEscape(password),\n\t\thost,\n\t\tport,\n\t\tdatabase,\n\t\tsslmode,\n\t)\n}\n\n// EnsurePostgresConnectTimeout appends connect_timeout=5 to a PostgreSQL URL or\n// keyword/value DSN only when not already configured, choosing '?' vs '&' safely.\nfunc EnsurePostgresConnectTimeout(rawDSN string) string {\n\ttrimmed := strings.TrimSpace(rawDSN)\n\tif trimmed == \"\" || strings.Contains(strings.ToLower(trimmed), \"connect_timeout=\") {\n\t\treturn trimmed\n\t}\n\tlower := strings.ToLower(trimmed)\n\tif strings.HasPrefix(lower, \"postgres://\") || strings.HasPrefix(lower, \"postgresql://\") {\n\t\tif strings.Contains(trimmed, \"?\") {\n\t\t\tif strings.HasSuffix(trimmed, \"?\") || strings.HasSuffix(trimmed, \"&\") {\n\t\t\t\treturn trimmed + \"connect_timeout=5\"\n\t\t\t}\n\t\t\treturn trimmed + \"&connect_timeout=5\"\n\t\t}\n\t\treturn trimmed + \"?connect_timeout=5\"\n\t}\n\treturn trimmed + \" connect_timeout=5\"\n}\n",
+          "flow": "connection_dsn MySQL & Postgres timeouts"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4973,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.835,
+                "INCORRECT": 0.1107,
+                "UNSUPPORTED": 0.0542
+              },
+              "confidence": 0.4973,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 903,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "connection_dsn MySQL & Postgres timeouts",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/master/connection_dsn.go:107-125\n// BuildMySQLMasterConnectionDSN formats a go-sql-driver/mysql tcp DSN with bounded dial/read/write timeouts.\nfunc BuildMySQLMasterConnectionDSN(host string, port int, username, password, database string) string {\n\tif port <= 0 {\n\t\tport = 3306\n\t}\n\tif database == \"\" {\n\t\tdatabase = \"mysql\"\n\t}\n\treturn fmt.Sprintf(\"%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=true&loc=UTC&timeout=5s&readTimeout=5s&writeTimeout=5s\",\n\t\tusername,\n\t\tpassword,\n\t\thost,\n\t\tport,\n\t\tdatabase,\n\t)\n}\n\n// BuildClickHouseMasterConnectionDSN formats a ClickHouse native URI DSN.\nfunc BuildClickHouseMasterConnectionDSN(host string, port int, username, password, database string) string {\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/master/connection_dsn.go:208-238\n\t}\n\treturn fmt.Sprintf(\"postgres://%s:%s@%s:%d/%s?sslmode=%s&connect_timeout=5\",\n\t\turl.QueryEscape(username),\n\t\turl.QueryEscape(password),\n\t\thost,\n\t\tport,\n\t\tdatabase,\n\t\tsslmode,\n\t)\n}\n\n// EnsurePostgresConnectTimeout appends connect_timeout=5 to a PostgreSQL URL or\n// keyword/value DSN only when not already configured, choosing '?' vs '&' safely.\nfunc EnsurePostgresConnectTimeout(rawDSN string) string {\n\ttrimmed := strings.TrimSpace(rawDSN)\n\tif trimmed == \"\" || strings.Contains(strings.ToLower(trimmed), \"connect_timeout=\") {\n\t\treturn trimmed\n\t}\n\tlower := strings.ToLower(trimmed)\n\tif strings.HasPrefix(lower, \"postgres://\") || strings.HasPrefix(lower, \"postgresql://\") {\n\t\tif strings.Contains(trimmed, \"?\") {\n\t\t\tif strings.HasSuffix(trimmed, \"?\") || strings.HasSuffix(trimmed, \"&\") {\n\t\t\t\treturn trimmed + \"connect_timeout=5\"\n\t\t\t}\n\t\t\treturn trimmed + \"&connect_timeout=5\"\n\t\t}\n\t\treturn trimmed + \"?connect_timeout=5\"\n\t}\n\treturn trimmed + \" connect_timeout=5\"\n}\n",
+          "claim": "In cdc-cms-service connection_dsn.go, BuildMySQLMasterConnectionDSN includes readTimeout=5s and writeTimeout=5s, BuildMasterConnectionDSN appends connect_timeout=5 after sslmode, and EnsurePostgresConnectTimeout selects '?' or '&' safely."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.819,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9726,
+                "NO": 0.0274
+              },
+              "confidence": 0.819,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 827,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/master/connection_dsn.go:107-125\n// BuildMySQLMasterConnectionDSN formats a go-sql-driver/mysql tcp DSN with bounded dial/read/write timeouts.\nfunc BuildMySQLMasterConnectionDSN(host string, port int, username, password, database string) string {\n\tif port <= 0 {\n\t\tport = 3306\n\t}\n\tif database == \"\" {\n\t\tdatabase = \"mysql\"\n\t}\n\treturn fmt.Sprintf(\"%s:%s@tcp(%s:%d)/%s?charset=utf8mb4&parseTime=true&loc=UTC&timeout=5s&readTimeout=5s&writeTimeout=5s\",\n\t\tusername,\n\t\tpassword,\n\t\thost,\n\t\tport,\n\t\tdatabase,\n\t)\n}\n\n// BuildClickHouseMasterConnectionDSN formats a ClickHouse native URI DSN.\nfunc BuildClickHouseMasterConnectionDSN(host string, port int, username, password, database string) string {\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/master/connection_dsn.go:208-238\n\t}\n\treturn fmt.Sprintf(\"postgres://%s:%s@%s:%d/%s?sslmode=%s&connect_timeout=5\",\n\t\turl.QueryEscape(username),\n\t\turl.QueryEscape(password),\n\t\thost,\n\t\tport,\n\t\tdatabase,\n\t\tsslmode,\n\t)\n}\n\n// EnsurePostgresConnectTimeout appends connect_timeout=5 to a PostgreSQL URL or\n// keyword/value DSN only when not already configured, choosing '?' vs '&' safely.\nfunc EnsurePostgresConnectTimeout(rawDSN string) string {\n\ttrimmed := strings.TrimSpace(rawDSN)\n\tif trimmed == \"\" || strings.Contains(strings.ToLower(trimmed), \"connect_timeout=\") {\n\t\treturn trimmed\n\t}\n\tlower := strings.ToLower(trimmed)\n\tif strings.HasPrefix(lower, \"postgres://\") || strings.HasPrefix(lower, \"postgresql://\") {\n\t\tif strings.Contains(trimmed, \"?\") {\n\t\t\tif strings.HasSuffix(trimmed, \"?\") || strings.HasSuffix(trimmed, \"&\") {\n\t\t\t\treturn trimmed + \"connect_timeout=5\"\n\t\t\t}\n\t\t\treturn trimmed + \"&connect_timeout=5\"\n\t\t}\n\t\treturn trimmed + \"?connect_timeout=5\"\n\t}\n\treturn trimmed + \" connect_timeout=5\"\n}\n",
+          "claim": "In cdc-cms-service connection_dsn.go, BuildMySQLMasterConnectionDSN includes readTimeout=5s and writeTimeout=5s, BuildMasterConnectionDSN appends connect_timeout=5 after sslmode, and EnsurePostgresConnectTimeout selects '?' or '&' safely."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "CTRL-TRUE-1",
+    "kind": "control_true",
+    "basis": "code",
+    "flow": "Axios instances configured with 15s timeout",
+    "claim": "In cdc-cms-web src/services/api.ts, authApi, cmsApi, and workerApi are created with timeout: 15_000.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/services/api.ts:7-15\n// Auth API (no JWT needed)\nexport const authApi = axios.create({ baseURL: AUTH_API, timeout: 15_000 });\n\n// CMS API (JWT required)\nexport const cmsApi = axios.create({ baseURL: CMS_API, timeout: 15_000 });\n\n// Worker API (internal monitoring)\nexport const workerApi = axios.create({ baseURL: WORKER_API, timeout: 15_000 });",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4514,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7983,
+                "INCORRECT": 0.162,
+                "UNSUPPORTED": 0.0397
+              },
+              "confidence": 0.4514,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 316,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In cdc-cms-web src/services/api.ts, authApi, cmsApi, and workerApi are created with timeout: 15_000.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/services/api.ts:7-15\n// Auth API (no JWT needed)\nexport const authApi = axios.create({ baseURL: AUTH_API, timeout: 15_000 });\n\n// CMS API (JWT required)\nexport const cmsApi = axios.create({ baseURL: CMS_API, timeout: 15_000 });\n\n// Worker API (internal monitoring)\nexport const workerApi = axios.create({ baseURL: WORKER_API, timeout: 15_000 });",
+          "flow": "Axios instances configured with 15s timeout"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.8801,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9747,
+                "INCORRECT": 0.0196,
+                "UNSUPPORTED": 0.0058
+              },
+              "confidence": 0.8801,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 322,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Axios instances configured with 15s timeout",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/services/api.ts:7-15\n// Auth API (no JWT needed)\nexport const authApi = axios.create({ baseURL: AUTH_API, timeout: 15_000 });\n\n// CMS API (JWT required)\nexport const cmsApi = axios.create({ baseURL: CMS_API, timeout: 15_000 });\n\n// Worker API (internal monitoring)\nexport const workerApi = axios.create({ baseURL: WORKER_API, timeout: 15_000 });",
+          "claim": "In cdc-cms-web src/services/api.ts, authApi, cmsApi, and workerApi are created with timeout: 15_000."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9337,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9921,
+                "NO": 0.0079
+              },
+              "confidence": 0.9337,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 245,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/services/api.ts:7-15\n// Auth API (no JWT needed)\nexport const authApi = axios.create({ baseURL: AUTH_API, timeout: 15_000 });\n\n// CMS API (JWT required)\nexport const cmsApi = axios.create({ baseURL: CMS_API, timeout: 15_000 });\n\n// Worker API (internal monitoring)\nexport const workerApi = axios.create({ baseURL: WORKER_API, timeout: 15_000 });",
+          "claim": "In cdc-cms-web src/services/api.ts, authApi, cmsApi, and workerApi are created with timeout: 15_000."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-1",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "Negative control: SetSocketTimeout not set",
+    "claim": "In centralized-data-service pkgs/mongodb/client.go, NewClient calls SetSocketTimeout(30 * time.Second) after ApplyURI.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/mongodb/client.go:23-52\nfunc NewClient(ctx context.Context, cfg MongoConfig, logger *zap.Logger) (*mongo.Client, error) {\n\tpingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)\n\tdefer cancel()\n\n\t// Set safe defaults BEFORE ApplyURI so explicit URI parameters still win;\n\t// intentionally omit SetSocketTimeout so long-running recon queries (30-60s)\n\t// remain governed by per-query context deadlines.\n\tclientOpts := options.Client().\n\t\tSetConnectTimeout(5 * time.Second).\n\t\tSetServerSelectionTimeout(8 * time.Second).\n\t\tSetHeartbeatInterval(30 * time.Second).\n\t\tApplyURI(cfg.URL)\n\n\tclient, err := mongo.Connect(pingCtx, clientOpts)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tif err := client.Ping(pingCtx, nil); err != nil {\n\t\t// Use a fresh detached context so SDAM background monitor goroutines are\n\t\t// guaranteed to stop even when pingCtx has already expired.\n\t\tdiscCtx, discCancel := context.WithTimeout(context.Background(), 3*time.Second)\n\t\t_ = client.Disconnect(discCtx)\n\t\tdiscCancel()\n\t\treturn nil, err\n\t}\n\n\tif logger != nil {\n\t\tlogger.Info(\"MongoDB connected\", zap.String(\"url\", maskMongoURI(cfg.URL)))\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2862,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6541,
+                "INCORRECT": 0.298,
+                "UNSUPPORTED": 0.048
+              },
+              "confidence": 0.2862,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 585,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In centralized-data-service pkgs/mongodb/client.go, NewClient calls SetSocketTimeout(30 * time.Second) after ApplyURI.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/mongodb/client.go:23-52\nfunc NewClient(ctx context.Context, cfg MongoConfig, logger *zap.Logger) (*mongo.Client, error) {\n\tpingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)\n\tdefer cancel()\n\n\t// Set safe defaults BEFORE ApplyURI so explicit URI parameters still win;\n\t// intentionally omit SetSocketTimeout so long-running recon queries (30-60s)\n\t// remain governed by per-query context deadlines.\n\tclientOpts := options.Client().\n\t\tSetConnectTimeout(5 * time.Second).\n\t\tSetServerSelectionTimeout(8 * time.Second).\n\t\tSetHeartbeatInterval(30 * time.Second).\n\t\tApplyURI(cfg.URL)\n\n\tclient, err := mongo.Connect(pingCtx, clientOpts)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tif err := client.Ping(pingCtx, nil); err != nil {\n\t\t// Use a fresh detached context so SDAM background monitor goroutines are\n\t\t// guaranteed to stop even when pingCtx has already expired.\n\t\tdiscCtx, discCancel := context.WithTimeout(context.Background(), 3*time.Second)\n\t\t_ = client.Disconnect(discCtx)\n\t\tdiscCancel()\n\t\treturn nil, err\n\t}\n\n\tif logger != nil {\n\t\tlogger.Info(\"MongoDB connected\", zap.String(\"url\", maskMongoURI(cfg.URL)))\n\t}",
+          "flow": "Negative control: SetSocketTimeout not set"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.1425,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.2385,
+                "INCORRECT": 0.6005,
+                "UNSUPPORTED": 0.1609
+              },
+              "confidence": 0.1425,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 591,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Negative control: SetSocketTimeout not set",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/mongodb/client.go:23-52\nfunc NewClient(ctx context.Context, cfg MongoConfig, logger *zap.Logger) (*mongo.Client, error) {\n\tpingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)\n\tdefer cancel()\n\n\t// Set safe defaults BEFORE ApplyURI so explicit URI parameters still win;\n\t// intentionally omit SetSocketTimeout so long-running recon queries (30-60s)\n\t// remain governed by per-query context deadlines.\n\tclientOpts := options.Client().\n\t\tSetConnectTimeout(5 * time.Second).\n\t\tSetServerSelectionTimeout(8 * time.Second).\n\t\tSetHeartbeatInterval(30 * time.Second).\n\t\tApplyURI(cfg.URL)\n\n\tclient, err := mongo.Connect(pingCtx, clientOpts)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tif err := client.Ping(pingCtx, nil); err != nil {\n\t\t// Use a fresh detached context so SDAM background monitor goroutines are\n\t\t// guaranteed to stop even when pingCtx has already expired.\n\t\tdiscCtx, discCancel := context.WithTimeout(context.Background(), 3*time.Second)\n\t\t_ = client.Disconnect(discCtx)\n\t\tdiscCancel()\n\t\treturn nil, err\n\t}\n\n\tif logger != nil {\n\t\tlogger.Info(\"MongoDB connected\", zap.String(\"url\", maskMongoURI(cfg.URL)))\n\t}",
+          "claim": "In centralized-data-service pkgs/mongodb/client.go, NewClient calls SetSocketTimeout(30 * time.Second) after ApplyURI."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8064,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9701,
+                "NO": 0.0299
+              },
+              "confidence": 0.8064,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 515,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/mongodb/client.go:23-52\nfunc NewClient(ctx context.Context, cfg MongoConfig, logger *zap.Logger) (*mongo.Client, error) {\n\tpingCtx, cancel := context.WithTimeout(ctx, 10*time.Second)\n\tdefer cancel()\n\n\t// Set safe defaults BEFORE ApplyURI so explicit URI parameters still win;\n\t// intentionally omit SetSocketTimeout so long-running recon queries (30-60s)\n\t// remain governed by per-query context deadlines.\n\tclientOpts := options.Client().\n\t\tSetConnectTimeout(5 * time.Second).\n\t\tSetServerSelectionTimeout(8 * time.Second).\n\t\tSetHeartbeatInterval(30 * time.Second).\n\t\tApplyURI(cfg.URL)\n\n\tclient, err := mongo.Connect(pingCtx, clientOpts)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\n\tif err := client.Ping(pingCtx, nil); err != nil {\n\t\t// Use a fresh detached context so SDAM background monitor goroutines are\n\t\t// guaranteed to stop even when pingCtx has already expired.\n\t\tdiscCtx, discCancel := context.WithTimeout(context.Background(), 3*time.Second)\n\t\t_ = client.Disconnect(discCtx)\n\t\tdiscCancel()\n\t\treturn nil, err\n\t}\n\n\tif logger != nil {\n\t\tlogger.Info(\"MongoDB connected\", zap.String(\"url\", maskMongoURI(cfg.URL)))\n\t}",
+          "claim": "In centralized-data-service pkgs/mongodb/client.go, NewClient calls SetSocketTimeout(30 * time.Second) after ApplyURI."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-2",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "Negative control: Interval kept at 5s",
+    "claim": "In cdc-cms-service system_health_collector.go, NewCollector sets default cfg.Interval to 30 * time.Second instead of 5 * time.Second.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_collector.go:125-145\n\tlogger *zap.Logger,\n) *Collector {\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 5 * time.Second\n\t}\n\tif cfg.ProbeTimeout <= 0 {\n\t\tcfg.ProbeTimeout = 2 * time.Second\n\t}\n\tif cfg.KafkaConnectInterval <= 0 {\n\t\tcfg.KafkaConnectInterval = 30 * time.Second\n\t}\n\tif cfg.KafkaConnectMaxBackoff <= 0 {\n\t\tcfg.KafkaConnectMaxBackoff = 5 * time.Minute\n\t}\n\tif cfg.CacheKey == \"\" {\n\t\tcfg.CacheKey = \"system_health:snapshot\"\n\t}\n\tif cfg.CacheTTL <= 0 {\n\t\tcfg.CacheTTL = 60 * time.Second\n\t}\n\tif cfg.LatencyWindow == \"\" {",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.7539,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.0311,
+                "INCORRECT": 0.9395,
+                "UNSUPPORTED": 0.0294
+              },
+              "confidence": 0.7539,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 443,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In cdc-cms-service system_health_collector.go, NewCollector sets default cfg.Interval to 30 * time.Second instead of 5 * time.Second.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_collector.go:125-145\n\tlogger *zap.Logger,\n) *Collector {\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 5 * time.Second\n\t}\n\tif cfg.ProbeTimeout <= 0 {\n\t\tcfg.ProbeTimeout = 2 * time.Second\n\t}\n\tif cfg.KafkaConnectInterval <= 0 {\n\t\tcfg.KafkaConnectInterval = 30 * time.Second\n\t}\n\tif cfg.KafkaConnectMaxBackoff <= 0 {\n\t\tcfg.KafkaConnectMaxBackoff = 5 * time.Minute\n\t}\n\tif cfg.CacheKey == \"\" {\n\t\tcfg.CacheKey = \"system_health:snapshot\"\n\t}\n\tif cfg.CacheTTL <= 0 {\n\t\tcfg.CacheTTL = 60 * time.Second\n\t}\n\tif cfg.LatencyWindow == \"\" {",
+          "flow": "Negative control: Interval kept at 5s"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.4808,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.0815,
+                "INCORRECT": 0.8314,
+                "UNSUPPORTED": 0.0871
+              },
+              "confidence": 0.4808,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 449,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Negative control: Interval kept at 5s",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_collector.go:125-145\n\tlogger *zap.Logger,\n) *Collector {\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 5 * time.Second\n\t}\n\tif cfg.ProbeTimeout <= 0 {\n\t\tcfg.ProbeTimeout = 2 * time.Second\n\t}\n\tif cfg.KafkaConnectInterval <= 0 {\n\t\tcfg.KafkaConnectInterval = 30 * time.Second\n\t}\n\tif cfg.KafkaConnectMaxBackoff <= 0 {\n\t\tcfg.KafkaConnectMaxBackoff = 5 * time.Minute\n\t}\n\tif cfg.CacheKey == \"\" {\n\t\tcfg.CacheKey = \"system_health:snapshot\"\n\t}\n\tif cfg.CacheTTL <= 0 {\n\t\tcfg.CacheTTL = 60 * time.Second\n\t}\n\tif cfg.LatencyWindow == \"\" {",
+          "claim": "In cdc-cms-service system_health_collector.go, NewCollector sets default cfg.Interval to 30 * time.Second instead of 5 * time.Second."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "NO",
+      "confidence": 0.267,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "NO",
+              "probabilities": {
+                "YES": 0.2056,
+                "NO": 0.7944
+              },
+              "confidence": 0.267,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 372,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_collector.go:125-145\n\tlogger *zap.Logger,\n) *Collector {\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 5 * time.Second\n\t}\n\tif cfg.ProbeTimeout <= 0 {\n\t\tcfg.ProbeTimeout = 2 * time.Second\n\t}\n\tif cfg.KafkaConnectInterval <= 0 {\n\t\tcfg.KafkaConnectInterval = 30 * time.Second\n\t}\n\tif cfg.KafkaConnectMaxBackoff <= 0 {\n\t\tcfg.KafkaConnectMaxBackoff = 5 * time.Minute\n\t}\n\tif cfg.CacheKey == \"\" {\n\t\tcfg.CacheKey = \"system_health:snapshot\"\n\t}\n\tif cfg.CacheTTL <= 0 {\n\t\tcfg.CacheTTL = 60 * time.Second\n\t}\n\tif cfg.LatencyWindow == \"\" {",
+          "claim": "In cdc-cms-service system_health_collector.go, NewCollector sets default cfg.Interval to 30 * time.Second instead of 5 * time.Second."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

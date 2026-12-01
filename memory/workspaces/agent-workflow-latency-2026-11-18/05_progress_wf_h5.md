@@ -1,0 +1,2 @@
+- [2026-11-18T14:24:30+07:00] [Agent:Claude Opus 5.5] START wf_h5: User APPROVE fix H5 chặn nhầm heredoc ghi file; giữ chặn heredoc chảy vào trình thông dịch. Restore-point agy_guard.py.bak trước khi sửa.
+- [2026-11-18T14:30:51+07:00] [Agent:Claude Opus 5.5] DONE wf_h5: H5 bỏ thân heredoc ghi file trước khi so DENY_CMD; giữ chặn khi head/phần còn lại có thực thi. RED EV-20261118T142820-cf45, GREEN EV-20261118T142820-80fa, replay+mutant EV-20261118T142820-48d9, DG3 PASS (UNVALIDATED).

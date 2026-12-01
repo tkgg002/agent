@@ -1,0 +1,2505 @@
+[
+  {
+    "id": "C-REQ-1",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Tiếp nhận 5 ràng buộc Production cho ConnectionManager",
+    "claim": "01_requirements_conn_mgr_lock_free.md quy định dùng sf.DoChan với context.WithoutCancel, negative backoff 20s phân loại lỗi, dọn backoff và sf.Forget khi InvalidatePool/Close, đóng kết nối dư ngoài lock và rà soát đồng bộ các pool anh em.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/01_requirements_conn_mgr_lock_free.md:13-21\n\n## 2. Yêu cầu chức năng & 5 Ràng buộc từ Nhận định Kiến trúc\n- **R1 (Chống hủy chéo `context` trong `singleflight`):** Dùng `sf.DoChan` + `select <-ctx.Done()` ở lớp caller; bên trong `DoChan` tách ngữ cảnh hủy bằng `context.WithTimeout(context.WithoutCancel(ctx), m.dialTimeout)` để giữ OTel trace/span gốc trên SigNoz nhưng không chết lây khi 1 caller timeout sớm.\n- **R2 (Negative Backoff phân loại lỗi & minh bạch log SigNoz):** Chỉ lưu negative backoff (`20s`, trong ngưỡng `15–30s`) cho lỗi hạ tầng/cấu hình thật (dial timeout, connection refused, lỗi truy vấn `connection_registry`, thiếu URI MongoDB); TUYỆT ĐỐI KHÔNG cache lỗi `ctx.Err()` từ caller, KHÔNG cache lỗi xác định kiểu engine mismatch (`mongodb` gọi `GetMasterDB`), KHÔNG cache `ErrConnectionManagerClosed`. Message trả từ cache backoff phải rõ ràng: `in dial backoff (<rem> remaining): <err>`.\n- **R3 (Xóa Backoff + `sf.Forget` + Chặn Stale Re-Poison khi `InvalidatePool`/`Close`):** Mọi `InvalidatePool(key)` (được gọi qua NATS `connection.config.changed` tại `server_config_reload.go:65`) và `Close()` phải xóa backoff, gọi `sf.Forget(...)`, và chặn hoàn toàn dial đang bay dở (in-flight) ghi ngược lỗi/pool cũ vào cache.\n- **R4 (Đóng kết nối dư an toàn khi đua ghi cache hoặc Shutdown):** Re-check pool + backoff dưới `RLock()` trong `DoChan`; đóng kết nối mới mở ở **ngoài lock** khi `closed`, generation đổi, hoặc `existing != nil` — tuyệt đối không rò rỉ socket Postgres/MongoDB.\n- **R5 (Rà soát đồng bộ toàn bộ `connection_manager.go` & các pool anh em + xác minh `default_master` vs `default`):**\n  - Xác minh `default_master` có bị tạo 2 pool trùng với `default` không.\n  - Giữ nguyên gọi `GetMasterDB` theo từng batch trong `transmuter.go` (chi phí vài nanosecond `RLock`, giữ an toàn xoay pool động).",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.9921630738195689,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.9921630738195689,
+            "probabilities": {
+              "CORRECT": 0.9921630738195689,
+              "INCORRECT": 0.0006816911090220739,
+              "UNSUPPORTED": 0.007155235071408985
+            },
+            "probs": {
+              "CORRECT": 0.9921630738195689,
+              "INCORRECT": 0.0006816911090220739,
+              "UNSUPPORTED": 0.007155235071408985
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.9921630738195689,
+              "probabilities": {
+                "CORRECT": 0.9921630738195689,
+                "INCORRECT": 0.0006816911090220739,
+                "UNSUPPORTED": 0.007155235071408985
+              },
+              "probs": {
+                "CORRECT": 0.9921630738195689,
+                "INCORRECT": 0.0006816911090220739,
+                "UNSUPPORTED": 0.007155235071408985
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 820
+        },
+        "latency_ms": 1216.77,
+        "usage": {
+          "input_tokens": 820,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "01_requirements_conn_mgr_lock_free.md quy định dùng sf.DoChan với context.WithoutCancel, negative backoff 20s phân loại lỗi, dọn backoff và sf.Forget khi InvalidatePool/Close, đóng kết nối dư ngoài lock và rà soát đồng bộ các pool anh em.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/01_requirements_conn_mgr_lock_free.md:13-21\n\n## 2. Yêu cầu chức năng & 5 Ràng buộc từ Nhận định Kiến trúc\n- **R1 (Chống hủy chéo `context` trong `singleflight`):** Dùng `sf.DoChan` + `select <-ctx.Done()` ở lớp caller; bên trong `DoChan` tách ngữ cảnh hủy bằng `context.WithTimeout(context.WithoutCancel(ctx), m.dialTimeout)` để giữ OTel trace/span gốc trên SigNoz nhưng không chết lây khi 1 caller timeout sớm.\n- **R2 (Negative Backoff phân loại lỗi & minh bạch log SigNoz):** Chỉ lưu negative backoff (`20s`, trong ngưỡng `15–30s`) cho lỗi hạ tầng/cấu hình thật (dial timeout, connection refused, lỗi truy vấn `connection_registry`, thiếu URI MongoDB); TUYỆT ĐỐI KHÔNG cache lỗi `ctx.Err()` từ caller, KHÔNG cache lỗi xác định kiểu engine mismatch (`mongodb` gọi `GetMasterDB`), KHÔNG cache `ErrConnectionManagerClosed`. Message trả từ cache backoff phải rõ ràng: `in dial backoff (<rem> remaining): <err>`.\n- **R3 (Xóa Backoff + `sf.Forget` + Chặn Stale Re-Poison khi `InvalidatePool`/`Close`):** Mọi `InvalidatePool(key)` (được gọi qua NATS `connection.config.changed` tại `server_config_reload.go:65`) và `Close()` phải xóa backoff, gọi `sf.Forget(...)`, và chặn hoàn toàn dial đang bay dở (in-flight) ghi ngược lỗi/pool cũ vào cache.\n- **R4 (Đóng kết nối dư an toàn khi đua ghi cache hoặc Shutdown):** Re-check pool + backoff dưới `RLock()` trong `DoChan`; đóng kết nối mới mở ở **ngoài lock** khi `closed`, generation đổi, hoặc `existing != nil` — tuyệt đối không rò rỉ socket Postgres/MongoDB.\n- **R5 (Rà soát đồng bộ toàn bộ `connection_manager.go` & các pool anh em + xác minh `default_master` vs `default`):**\n  - Xác minh `default_master` có bị tạo 2 pool trùng với `default` không.\n  - Giữ nguyên gọi `GetMasterDB` theo từng batch trong `transmuter.go` (chi phí vài nanosecond `RLock`, giữ an toàn xoay pool động).",
+          "flow": "Tiếp nhận 5 ràng buộc Production cho ConnectionManager"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.35976283234306816,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.35976283234306816,
+            "probabilities": {
+              "CORRECT": 0.35976283234306816,
+              "INCORRECT": 0.29131250971321876,
+              "UNSUPPORTED": 0.3489246579437131
+            },
+            "probs": {
+              "CORRECT": 0.35976283234306816,
+              "INCORRECT": 0.29131250971321876,
+              "UNSUPPORTED": 0.3489246579437131
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "INCORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.35976283234306816,
+              "probabilities": {
+                "CORRECT": 0.35976283234306816,
+                "INCORRECT": 0.29131250971321876,
+                "UNSUPPORTED": 0.3489246579437131
+              },
+              "probs": {
+                "CORRECT": 0.35976283234306816,
+                "INCORRECT": 0.29131250971321876,
+                "UNSUPPORTED": 0.3489246579437131
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "INCORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 802
+        },
+        "latency_ms": 2085.61,
+        "usage": {
+          "input_tokens": 802,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Tiếp nhận 5 ràng buộc Production cho ConnectionManager",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/01_requirements_conn_mgr_lock_free.md:13-21\n\n## 2. Yêu cầu chức năng & 5 Ràng buộc từ Nhận định Kiến trúc\n- **R1 (Chống hủy chéo `context` trong `singleflight`):** Dùng `sf.DoChan` + `select <-ctx.Done()` ở lớp caller; bên trong `DoChan` tách ngữ cảnh hủy bằng `context.WithTimeout(context.WithoutCancel(ctx), m.dialTimeout)` để giữ OTel trace/span gốc trên SigNoz nhưng không chết lây khi 1 caller timeout sớm.\n- **R2 (Negative Backoff phân loại lỗi & minh bạch log SigNoz):** Chỉ lưu negative backoff (`20s`, trong ngưỡng `15–30s`) cho lỗi hạ tầng/cấu hình thật (dial timeout, connection refused, lỗi truy vấn `connection_registry`, thiếu URI MongoDB); TUYỆT ĐỐI KHÔNG cache lỗi `ctx.Err()` từ caller, KHÔNG cache lỗi xác định kiểu engine mismatch (`mongodb` gọi `GetMasterDB`), KHÔNG cache `ErrConnectionManagerClosed`. Message trả từ cache backoff phải rõ ràng: `in dial backoff (<rem> remaining): <err>`.\n- **R3 (Xóa Backoff + `sf.Forget` + Chặn Stale Re-Poison khi `InvalidatePool`/`Close`):** Mọi `InvalidatePool(key)` (được gọi qua NATS `connection.config.changed` tại `server_config_reload.go:65`) và `Close()` phải xóa backoff, gọi `sf.Forget(...)`, và chặn hoàn toàn dial đang bay dở (in-flight) ghi ngược lỗi/pool cũ vào cache.\n- **R4 (Đóng kết nối dư an toàn khi đua ghi cache hoặc Shutdown):** Re-check pool + backoff dưới `RLock()` trong `DoChan`; đóng kết nối mới mở ở **ngoài lock** khi `closed`, generation đổi, hoặc `existing != nil` — tuyệt đối không rò rỉ socket Postgres/MongoDB.\n- **R5 (Rà soát đồng bộ toàn bộ `connection_manager.go` & các pool anh em + xác minh `default_master` vs `default`):**\n  - Xác minh `default_master` có bị tạo 2 pool trùng với `default` không.\n  - Giữ nguyên gọi `GetMasterDB` theo từng batch trong `transmuter.go` (chi phí vài nanosecond `RLock`, giữ an toàn xoay pool động).",
+          "claim": "01_requirements_conn_mgr_lock_free.md quy định dùng sf.DoChan với context.WithoutCancel, negative backoff 20s phân loại lỗi, dọn backoff và sf.Forget khi InvalidatePool/Close, đóng kết nối dư ngoài lock và rà soát đồng bộ các pool anh em."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7081856875027567,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.7081856875027567,
+            "probabilities": {
+              "YES": 0.7081856875027567,
+              "NO": 0.2918143124972433
+            },
+            "probs": {
+              "YES": 0.7081856875027567,
+              "NO": 0.2918143124972433
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES",
+              "NO"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.7081856875027567,
+              "probabilities": {
+                "YES": 0.7081856875027567,
+                "NO": 0.2918143124972433
+              },
+              "probs": {
+                "YES": 0.7081856875027567,
+                "NO": 0.2918143124972433
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES",
+                "NO"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 703
+        },
+        "latency_ms": 1624.15,
+        "usage": {
+          "input_tokens": 703,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/01_requirements_conn_mgr_lock_free.md:13-21\n\n## 2. Yêu cầu chức năng & 5 Ràng buộc từ Nhận định Kiến trúc\n- **R1 (Chống hủy chéo `context` trong `singleflight`):** Dùng `sf.DoChan` + `select <-ctx.Done()` ở lớp caller; bên trong `DoChan` tách ngữ cảnh hủy bằng `context.WithTimeout(context.WithoutCancel(ctx), m.dialTimeout)` để giữ OTel trace/span gốc trên SigNoz nhưng không chết lây khi 1 caller timeout sớm.\n- **R2 (Negative Backoff phân loại lỗi & minh bạch log SigNoz):** Chỉ lưu negative backoff (`20s`, trong ngưỡng `15–30s`) cho lỗi hạ tầng/cấu hình thật (dial timeout, connection refused, lỗi truy vấn `connection_registry`, thiếu URI MongoDB); TUYỆT ĐỐI KHÔNG cache lỗi `ctx.Err()` từ caller, KHÔNG cache lỗi xác định kiểu engine mismatch (`mongodb` gọi `GetMasterDB`), KHÔNG cache `ErrConnectionManagerClosed`. Message trả từ cache backoff phải rõ ràng: `in dial backoff (<rem> remaining): <err>`.\n- **R3 (Xóa Backoff + `sf.Forget` + Chặn Stale Re-Poison khi `InvalidatePool`/`Close`):** Mọi `InvalidatePool(key)` (được gọi qua NATS `connection.config.changed` tại `server_config_reload.go:65`) và `Close()` phải xóa backoff, gọi `sf.Forget(...)`, và chặn hoàn toàn dial đang bay dở (in-flight) ghi ngược lỗi/pool cũ vào cache.\n- **R4 (Đóng kết nối dư an toàn khi đua ghi cache hoặc Shutdown):** Re-check pool + backoff dưới `RLock()` trong `DoChan`; đóng kết nối mới mở ở **ngoài lock** khi `closed`, generation đổi, hoặc `existing != nil` — tuyệt đối không rò rỉ socket Postgres/MongoDB.\n- **R5 (Rà soát đồng bộ toàn bộ `connection_manager.go` & các pool anh em + xác minh `default_master` vs `default`):**\n  - Xác minh `default_master` có bị tạo 2 pool trùng với `default` không.\n  - Giữ nguyên gọi `GetMasterDB` theo từng batch trong `transmuter.go` (chi phí vài nanosecond `RLock`, giữ an toàn xoay pool động).",
+          "claim": "01_requirements_conn_mgr_lock_free.md quy định dùng sf.DoChan với context.WithoutCancel, negative backoff 20s phân loại lỗi, dọn backoff và sf.Forget khi InvalidatePool/Close, đóng kết nối dư ngoài lock và rà soát đồng bộ các pool anh em."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "C-REALITY-1",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Cache default_master trong GetMasterDB",
+    "claim": "Khi dsn rỗng và foundActiveMasterRecord bằng true, GetMasterDB lưu trực tiếp destDB lấy từ RoleDestination vào m.masterDBPool[key] nên default_master dùng chung pool với default.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:395-401\n\tif dsn == \"\" {\n\t\tdestDB, err := m.reg.GetDB(database.RoleDestination)\n\t\tif foundActiveMasterRecord && err == nil && destDB != nil {\n\t\t\tm.masterDBPool[key] = destDB\n\t\t\treturn destDB, nil\n\t\t}\n\t\tif !foundActiveMasterRecord && m.logger != nil {",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5589384557991312,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.5589384557991312,
+            "probabilities": {
+              "CORRECT": 0.5589384557991312,
+              "INCORRECT": 0.18100208155437675,
+              "UNSUPPORTED": 0.26005946264649205
+            },
+            "probs": {
+              "CORRECT": 0.5589384557991312,
+              "INCORRECT": 0.18100208155437675,
+              "UNSUPPORTED": 0.26005946264649205
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.5589384557991312,
+              "probabilities": {
+                "CORRECT": 0.5589384557991312,
+                "INCORRECT": 0.18100208155437675,
+                "UNSUPPORTED": 0.26005946264649205
+              },
+              "probs": {
+                "CORRECT": 0.5589384557991312,
+                "INCORRECT": 0.18100208155437675,
+                "UNSUPPORTED": 0.26005946264649205
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 362
+        },
+        "latency_ms": 1090.18,
+        "usage": {
+          "input_tokens": 362,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "Khi dsn rỗng và foundActiveMasterRecord bằng true, GetMasterDB lưu trực tiếp destDB lấy từ RoleDestination vào m.masterDBPool[key] nên default_master dùng chung pool với default.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:395-401\n\tif dsn == \"\" {\n\t\tdestDB, err := m.reg.GetDB(database.RoleDestination)\n\t\tif foundActiveMasterRecord && err == nil && destDB != nil {\n\t\t\tm.masterDBPool[key] = destDB\n\t\t\treturn destDB, nil\n\t\t}\n\t\tif !foundActiveMasterRecord && m.logger != nil {",
+          "flow": "Cache default_master trong GetMasterDB"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.510447922861775,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.510447922861775,
+            "probabilities": {
+              "CORRECT": 0.510447922861775,
+              "INCORRECT": 0.16464963542999136,
+              "UNSUPPORTED": 0.3249024417082337
+            },
+            "probs": {
+              "CORRECT": 0.510447922861775,
+              "INCORRECT": 0.16464963542999136,
+              "UNSUPPORTED": 0.3249024417082337
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.510447922861775,
+              "probabilities": {
+                "CORRECT": 0.510447922861775,
+                "INCORRECT": 0.16464963542999136,
+                "UNSUPPORTED": 0.3249024417082337
+              },
+              "probs": {
+                "CORRECT": 0.510447922861775,
+                "INCORRECT": 0.16464963542999136,
+                "UNSUPPORTED": 0.3249024417082337
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 344
+        },
+        "latency_ms": 893.63,
+        "usage": {
+          "input_tokens": 344,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Cache default_master trong GetMasterDB",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:395-401\n\tif dsn == \"\" {\n\t\tdestDB, err := m.reg.GetDB(database.RoleDestination)\n\t\tif foundActiveMasterRecord && err == nil && destDB != nil {\n\t\t\tm.masterDBPool[key] = destDB\n\t\t\treturn destDB, nil\n\t\t}\n\t\tif !foundActiveMasterRecord && m.logger != nil {",
+          "claim": "Khi dsn rỗng và foundActiveMasterRecord bằng true, GetMasterDB lưu trực tiếp destDB lấy từ RoleDestination vào m.masterDBPool[key] nên default_master dùng chung pool với default."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.855074187117611,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.855074187117611,
+            "probabilities": {
+              "YES": 0.855074187117611,
+              "NO": 0.14492581288238912
+            },
+            "probs": {
+              "YES": 0.855074187117611,
+              "NO": 0.14492581288238912
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.855074187117611,
+              "probabilities": {
+                "YES": 0.855074187117611,
+                "NO": 0.14492581288238912
+              },
+              "probs": {
+                "YES": 0.855074187117611,
+                "NO": 0.14492581288238912
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 249
+        },
+        "latency_ms": 614.96,
+        "usage": {
+          "input_tokens": 249,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:395-401\n\tif dsn == \"\" {\n\t\tdestDB, err := m.reg.GetDB(database.RoleDestination)\n\t\tif foundActiveMasterRecord && err == nil && destDB != nil {\n\t\t\tm.masterDBPool[key] = destDB\n\t\t\treturn destDB, nil\n\t\t}\n\t\tif !foundActiveMasterRecord && m.logger != nil {",
+          "claim": "Khi dsn rỗng và foundActiveMasterRecord bằng true, GetMasterDB lưu trực tiếp destDB lấy từ RoleDestination vào m.masterDBPool[key] nên default_master dùng chung pool với default."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "C-REALITY-2",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Lock bảo vệ m.closed và dual-cache eviction trong connection_manager_lifecycle.go",
+    "claim": "InvalidatePool xóa m.masterDBPool[key] và gọi m.reg.EvictRole(master:+key) dưới m.masterPoolMu.Lock, còn Close đặt m.closed = true dưới m.mu.Lock.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:30-44\n\tm.masterPoolMu.Lock()\n\tdb, hasDB := m.masterDBPool[key]\n\tdelete(m.masterDBPool, key)\n\n\tvar regDB *gorm.DB\n\tif m.reg != nil {\n\t\tregDB = m.reg.EvictRole(\"master:\" + key)\n\t}\n\n\tmc, hasMongo := m.masterMongoPool[key]\n\tdelete(m.masterMongoPool, key)\n\tdelete(m.masterMongoDBs, key)\n\tdelete(m.masterEngines, key)\n\tm.masterPoolMu.Unlock()\n\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:116-123\nfunc (m *ConnectionManager) Close() {\n\tm.mu.Lock()\n\tm.closed = true\n\tif m.stopCh != nil {\n\t\tm.stopOnce.Do(func() { close(m.stopCh) })\n\t}\n\tm.mu.Unlock()\n\tm.wg.Wait()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.8891420900812215,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.8891420900812215,
+            "probabilities": {
+              "CORRECT": 0.8891420900812215,
+              "INCORRECT": 0.029186878283348948,
+              "UNSUPPORTED": 0.08167103163542963
+            },
+            "probs": {
+              "CORRECT": 0.8891420900812215,
+              "INCORRECT": 0.029186878283348948,
+              "UNSUPPORTED": 0.08167103163542963
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.8891420900812215,
+              "probabilities": {
+                "CORRECT": 0.8891420900812215,
+                "INCORRECT": 0.029186878283348948,
+                "UNSUPPORTED": 0.08167103163542963
+              },
+              "probs": {
+                "CORRECT": 0.8891420900812215,
+                "INCORRECT": 0.029186878283348948,
+                "UNSUPPORTED": 0.08167103163542963
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 509
+        },
+        "latency_ms": 677.51,
+        "usage": {
+          "input_tokens": 509,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "InvalidatePool xóa m.masterDBPool[key] và gọi m.reg.EvictRole(master:+key) dưới m.masterPoolMu.Lock, còn Close đặt m.closed = true dưới m.mu.Lock.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:30-44\n\tm.masterPoolMu.Lock()\n\tdb, hasDB := m.masterDBPool[key]\n\tdelete(m.masterDBPool, key)\n\n\tvar regDB *gorm.DB\n\tif m.reg != nil {\n\t\tregDB = m.reg.EvictRole(\"master:\" + key)\n\t}\n\n\tmc, hasMongo := m.masterMongoPool[key]\n\tdelete(m.masterMongoPool, key)\n\tdelete(m.masterMongoDBs, key)\n\tdelete(m.masterEngines, key)\n\tm.masterPoolMu.Unlock()\n\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:116-123\nfunc (m *ConnectionManager) Close() {\n\tm.mu.Lock()\n\tm.closed = true\n\tif m.stopCh != nil {\n\t\tm.stopOnce.Do(func() { close(m.stopCh) })\n\t}\n\tm.mu.Unlock()\n\tm.wg.Wait()",
+          "flow": "Lock bảo vệ m.closed và dual-cache eviction trong connection_manager_lifecycle.go"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4571357245481865,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.4571357245481865,
+            "probabilities": {
+              "CORRECT": 0.4571357245481865,
+              "INCORRECT": 0.22032383818212908,
+              "UNSUPPORTED": 0.32254043726968445
+            },
+            "probs": {
+              "CORRECT": 0.4571357245481865,
+              "INCORRECT": 0.22032383818212908,
+              "UNSUPPORTED": 0.32254043726968445
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": true,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.4571357245481865,
+              "probabilities": {
+                "CORRECT": 0.4571357245481865,
+                "INCORRECT": 0.22032383818212908,
+                "UNSUPPORTED": 0.32254043726968445
+              },
+              "probs": {
+                "CORRECT": 0.4571357245481865,
+                "INCORRECT": 0.22032383818212908,
+                "UNSUPPORTED": 0.32254043726968445
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": true,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 491
+        },
+        "latency_ms": 770.22,
+        "usage": {
+          "input_tokens": 491,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Lock bảo vệ m.closed và dual-cache eviction trong connection_manager_lifecycle.go",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:30-44\n\tm.masterPoolMu.Lock()\n\tdb, hasDB := m.masterDBPool[key]\n\tdelete(m.masterDBPool, key)\n\n\tvar regDB *gorm.DB\n\tif m.reg != nil {\n\t\tregDB = m.reg.EvictRole(\"master:\" + key)\n\t}\n\n\tmc, hasMongo := m.masterMongoPool[key]\n\tdelete(m.masterMongoPool, key)\n\tdelete(m.masterMongoDBs, key)\n\tdelete(m.masterEngines, key)\n\tm.masterPoolMu.Unlock()\n\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:116-123\nfunc (m *ConnectionManager) Close() {\n\tm.mu.Lock()\n\tm.closed = true\n\tif m.stopCh != nil {\n\t\tm.stopOnce.Do(func() { close(m.stopCh) })\n\t}\n\tm.mu.Unlock()\n\tm.wg.Wait()",
+          "claim": "InvalidatePool xóa m.masterDBPool[key] và gọi m.reg.EvictRole(master:+key) dưới m.masterPoolMu.Lock, còn Close đặt m.closed = true dưới m.mu.Lock."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8684120781834979,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.8684120781834979,
+            "probabilities": {
+              "YES": 0.8684120781834979,
+              "NO": 0.13158792181650208
+            },
+            "probs": {
+              "YES": 0.8684120781834979,
+              "NO": 0.13158792181650208
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.8684120781834979,
+              "probabilities": {
+                "YES": 0.8684120781834979,
+                "NO": 0.13158792181650208
+              },
+              "probs": {
+                "YES": 0.8684120781834979,
+                "NO": 0.13158792181650208
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 388
+        },
+        "latency_ms": 848.69,
+        "usage": {
+          "input_tokens": 388,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:30-44\n\tm.masterPoolMu.Lock()\n\tdb, hasDB := m.masterDBPool[key]\n\tdelete(m.masterDBPool, key)\n\n\tvar regDB *gorm.DB\n\tif m.reg != nil {\n\t\tregDB = m.reg.EvictRole(\"master:\" + key)\n\t}\n\n\tmc, hasMongo := m.masterMongoPool[key]\n\tdelete(m.masterMongoPool, key)\n\tdelete(m.masterMongoDBs, key)\n\tdelete(m.masterEngines, key)\n\tm.masterPoolMu.Unlock()\n\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:116-123\nfunc (m *ConnectionManager) Close() {\n\tm.mu.Lock()\n\tm.closed = true\n\tif m.stopCh != nil {\n\t\tm.stopOnce.Do(func() { close(m.stopCh) })\n\t}\n\tm.mu.Unlock()\n\tm.wg.Wait()",
+          "claim": "InvalidatePool xóa m.masterDBPool[key] và gọi m.reg.EvictRole(master:+key) dưới m.masterPoolMu.Lock, còn Close đặt m.closed = true dưới m.mu.Lock."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "C-CONTRA-1",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Chữ ký và cơ chế cache nội bộ của OpenGormWithEngine",
+    "claim": "Hàm OpenGormWithEngine chỉ nhận 3 tham số chuỗi (dsn, role, engineType), không nhận context.Context, và tự lưu db vào r.gormDBs[role] hoặc trả về existing ở dòng 70-74.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-37\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:68-76\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif existing, ok := r.gormDBs[role]; ok && existing != nil {\n\t\t_ = sqlDB.Close()\n\t\treturn existing, nil\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "UNSUPPORTED",
+      "confidence": 0.3718254224568003,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "UNSUPPORTED",
+            "confidence": 0.3718254224568003,
+            "probabilities": {
+              "CORRECT": 0.3513152957432464,
+              "INCORRECT": 0.2768592817999534,
+              "UNSUPPORTED": 0.3718254224568003
+            },
+            "probs": {
+              "CORRECT": 0.3513152957432464,
+              "INCORRECT": 0.2768592817999534,
+              "UNSUPPORTED": 0.3718254224568003
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "UNSUPPORTED",
+              "confidence": 0.3718254224568003,
+              "probabilities": {
+                "CORRECT": 0.3513152957432464,
+                "INCORRECT": 0.2768592817999534,
+                "UNSUPPORTED": 0.3718254224568003
+              },
+              "probs": {
+                "CORRECT": 0.3513152957432464,
+                "INCORRECT": 0.2768592817999534,
+                "UNSUPPORTED": 0.3718254224568003
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 488
+        },
+        "latency_ms": 850.78,
+        "usage": {
+          "input_tokens": 488,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "Hàm OpenGormWithEngine chỉ nhận 3 tham số chuỗi (dsn, role, engineType), không nhận context.Context, và tự lưu db vào r.gormDBs[role] hoặc trả về existing ở dòng 70-74.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-37\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:68-76\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif existing, ok := r.gormDBs[role]; ok && existing != nil {\n\t\t_ = sqlDB.Close()\n\t\treturn existing, nil\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "flow": "Chữ ký và cơ chế cache nội bộ của OpenGormWithEngine"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.40749863927766633,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.40749863927766633,
+            "probabilities": {
+              "CORRECT": 0.40749863927766633,
+              "INCORRECT": 0.25965250742208307,
+              "UNSUPPORTED": 0.33284885330025044
+            },
+            "probs": {
+              "CORRECT": 0.40749863927766633,
+              "INCORRECT": 0.25965250742208307,
+              "UNSUPPORTED": 0.33284885330025044
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": true,
+            "prediction_set": [
+              "CORRECT",
+              "INCORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.40749863927766633,
+              "probabilities": {
+                "CORRECT": 0.40749863927766633,
+                "INCORRECT": 0.25965250742208307,
+                "UNSUPPORTED": 0.33284885330025044
+              },
+              "probs": {
+                "CORRECT": 0.40749863927766633,
+                "INCORRECT": 0.25965250742208307,
+                "UNSUPPORTED": 0.33284885330025044
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": true,
+              "prediction_set": [
+                "CORRECT",
+                "INCORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 470
+        },
+        "latency_ms": 822.31,
+        "usage": {
+          "input_tokens": 470,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Chữ ký và cơ chế cache nội bộ của OpenGormWithEngine",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-37\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:68-76\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif existing, ok := r.gormDBs[role]; ok && existing != nil {\n\t\t_ = sqlDB.Close()\n\t\treturn existing, nil\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "claim": "Hàm OpenGormWithEngine chỉ nhận 3 tham số chuỗi (dsn, role, engineType), không nhận context.Context, và tự lưu db vào r.gormDBs[role] hoặc trả về existing ở dòng 70-74."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8491638469264766,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.8491638469264766,
+            "probabilities": {
+              "YES": 0.8491638469264766,
+              "NO": 0.1508361530735234
+            },
+            "probs": {
+              "YES": 0.8491638469264766,
+              "NO": 0.1508361530735234
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.8491638469264766,
+              "probabilities": {
+                "YES": 0.8491638469264766,
+                "NO": 0.1508361530735234
+              },
+              "probs": {
+                "YES": 0.8491638469264766,
+                "NO": 0.1508361530735234
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 367
+        },
+        "latency_ms": 778.27,
+        "usage": {
+          "input_tokens": 367,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-37\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:68-76\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif existing, ok := r.gormDBs[role]; ok && existing != nil {\n\t\t_ = sqlDB.Close()\n\t\treturn existing, nil\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "claim": "Hàm OpenGormWithEngine chỉ nhận 3 tham số chuỗi (dsn, role, engineType), không nhận context.Context, và tự lưu db vào r.gormDBs[role] hoặc trả về existing ở dòng 70-74."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "C-CONTRA-2",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Chuẩn hóa DSN PostgreSQL trong normalizeMasterSQLDSN",
+    "claim": "Trong normalizeMasterSQLDSN, nhánh default trả thẳng trimmed mà không chèn connect_timeout cho PostgreSQL, trong khi clickhouse chèn dial_timeout=5s&read_timeout=30s.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.6873486974822047,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "INCORRECT",
+            "confidence": 0.6873486974822047,
+            "probabilities": {
+              "CORRECT": 0.11463793382305139,
+              "INCORRECT": 0.6873486974822047,
+              "UNSUPPORTED": 0.19801336869474392
+            },
+            "probs": {
+              "CORRECT": 0.11463793382305139,
+              "INCORRECT": 0.6873486974822047,
+              "UNSUPPORTED": 0.19801336869474392
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "confidence": 0.6873486974822047,
+              "probabilities": {
+                "CORRECT": 0.11463793382305139,
+                "INCORRECT": 0.6873486974822047,
+                "UNSUPPORTED": 0.19801336869474392
+              },
+              "probs": {
+                "CORRECT": 0.11463793382305139,
+                "INCORRECT": 0.6873486974822047,
+                "UNSUPPORTED": 0.19801336869474392
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 443
+        },
+        "latency_ms": 739.01,
+        "usage": {
+          "input_tokens": 443,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "Trong normalizeMasterSQLDSN, nhánh default trả thẳng trimmed mà không chèn connect_timeout cho PostgreSQL, trong khi clickhouse chèn dial_timeout=5s&read_timeout=30s.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "flow": "Chuẩn hóa DSN PostgreSQL trong normalizeMasterSQLDSN"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.44701234730863704,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.44701234730863704,
+            "probabilities": {
+              "CORRECT": 0.44701234730863704,
+              "INCORRECT": 0.1687082042660418,
+              "UNSUPPORTED": 0.3842794484253213
+            },
+            "probs": {
+              "CORRECT": 0.44701234730863704,
+              "INCORRECT": 0.1687082042660418,
+              "UNSUPPORTED": 0.3842794484253213
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.44701234730863704,
+              "probabilities": {
+                "CORRECT": 0.44701234730863704,
+                "INCORRECT": 0.1687082042660418,
+                "UNSUPPORTED": 0.3842794484253213
+              },
+              "probs": {
+                "CORRECT": 0.44701234730863704,
+                "INCORRECT": 0.1687082042660418,
+                "UNSUPPORTED": 0.3842794484253213
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 425
+        },
+        "latency_ms": 707.45,
+        "usage": {
+          "input_tokens": 425,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Chuẩn hóa DSN PostgreSQL trong normalizeMasterSQLDSN",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "claim": "Trong normalizeMasterSQLDSN, nhánh default trả thẳng trimmed mà không chèn connect_timeout cho PostgreSQL, trong khi clickhouse chèn dial_timeout=5s&read_timeout=30s."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7474370055304698,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.7474370055304698,
+            "probabilities": {
+              "YES": 0.7474370055304698,
+              "NO": 0.2525629944695303
+            },
+            "probs": {
+              "YES": 0.7474370055304698,
+              "NO": 0.2525629944695303
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.7474370055304698,
+              "probabilities": {
+                "YES": 0.7474370055304698,
+                "NO": 0.2525629944695303
+              },
+              "probs": {
+                "YES": 0.7474370055304698,
+                "NO": 0.2525629944695303
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 325
+        },
+        "latency_ms": 709.46,
+        "usage": {
+          "input_tokens": 325,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "claim": "Trong normalizeMasterSQLDSN, nhánh default trả thẳng trimmed mà không chèn connect_timeout cho PostgreSQL, trong khi clickhouse chèn dial_timeout=5s&read_timeout=30s."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "C-CONTRA-3",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Giữ write lock xuyên qua I/O mạng tại GetMasterMongoClient và database.Registry.GetDB",
+    "claim": "GetMasterMongoClient giữ m.masterPoolMu.Lock trong khi gọi resolveMasterMongoURI và mongo.Connect, đồng thời Registry.GetDB giữ r.mu.Lock trong khi gọi r.openGorm.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-181\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:80-92\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\treturn db, nil\n\t}\n\n\tdb, err := r.openGorm(dsn, role)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"multi.GetDB(%s): %w\", role, err)\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.9246225958349027,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.9246225958349027,
+            "probabilities": {
+              "CORRECT": 0.9246225958349027,
+              "INCORRECT": 0.004466493328555803,
+              "UNSUPPORTED": 0.07091091083654145
+            },
+            "probs": {
+              "CORRECT": 0.9246225958349027,
+              "INCORRECT": 0.004466493328555803,
+              "UNSUPPORTED": 0.07091091083654145
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.9246225958349027,
+              "probabilities": {
+                "CORRECT": 0.9246225958349027,
+                "INCORRECT": 0.004466493328555803,
+                "UNSUPPORTED": 0.07091091083654145
+              },
+              "probs": {
+                "CORRECT": 0.9246225958349027,
+                "INCORRECT": 0.004466493328555803,
+                "UNSUPPORTED": 0.07091091083654145
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 598
+        },
+        "latency_ms": 811.7,
+        "usage": {
+          "input_tokens": 598,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "GetMasterMongoClient giữ m.masterPoolMu.Lock trong khi gọi resolveMasterMongoURI và mongo.Connect, đồng thời Registry.GetDB giữ r.mu.Lock trong khi gọi r.openGorm.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-181\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:80-92\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\treturn db, nil\n\t}\n\n\tdb, err := r.openGorm(dsn, role)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"multi.GetDB(%s): %w\", role, err)\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "flow": "Giữ write lock xuyên qua I/O mạng tại GetMasterMongoClient và database.Registry.GetDB"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.5004637928115863,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.5004637928115863,
+            "probabilities": {
+              "CORRECT": 0.5004637928115863,
+              "INCORRECT": 0.22181448627401762,
+              "UNSUPPORTED": 0.2777217209143961
+            },
+            "probs": {
+              "CORRECT": 0.5004637928115863,
+              "INCORRECT": 0.22181448627401762,
+              "UNSUPPORTED": 0.2777217209143961
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": true,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.5004637928115863,
+              "probabilities": {
+                "CORRECT": 0.5004637928115863,
+                "INCORRECT": 0.22181448627401762,
+                "UNSUPPORTED": 0.2777217209143961
+              },
+              "probs": {
+                "CORRECT": 0.5004637928115863,
+                "INCORRECT": 0.22181448627401762,
+                "UNSUPPORTED": 0.2777217209143961
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": true,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 580
+        },
+        "latency_ms": 910.77,
+        "usage": {
+          "input_tokens": 580,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Giữ write lock xuyên qua I/O mạng tại GetMasterMongoClient và database.Registry.GetDB",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-181\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:80-92\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\treturn db, nil\n\t}\n\n\tdb, err := r.openGorm(dsn, role)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"multi.GetDB(%s): %w\", role, err)\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "claim": "GetMasterMongoClient giữ m.masterPoolMu.Lock trong khi gọi resolveMasterMongoURI và mongo.Connect, đồng thời Registry.GetDB giữ r.mu.Lock trong khi gọi r.openGorm."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8726789443974906,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.8726789443974906,
+            "probabilities": {
+              "YES": 0.8726789443974906,
+              "NO": 0.12732105560250945
+            },
+            "probs": {
+              "YES": 0.8726789443974906,
+              "NO": 0.12732105560250945
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.8726789443974906,
+              "probabilities": {
+                "YES": 0.8726789443974906,
+                "NO": 0.12732105560250945
+              },
+              "probs": {
+                "YES": 0.8726789443974906,
+                "NO": 0.12732105560250945
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 473
+        },
+        "latency_ms": 985.79,
+        "usage": {
+          "input_tokens": 473,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-181\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:80-92\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\treturn db, nil\n\t}\n\n\tdb, err := r.openGorm(dsn, role)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"multi.GetDB(%s): %w\", role, err)\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "claim": "GetMasterMongoClient giữ m.masterPoolMu.Lock trong khi gọi resolveMasterMongoURI và mongo.Connect, đồng thời Registry.GetDB giữ r.mu.Lock trong khi gọi r.openGorm."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "C-REALITY-3",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Giữ write lock xuyên qua GetMasterDB tại ReconCore.GetMasterAgent",
+    "claim": "ReconCore.GetMasterAgent gọi rc.masterAgentsMu.Lock rồi defer Unlock trước khi gọi rc.connMgr.GetMasterDB và rc.connMgr.GetMasterMongoClient.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_engine.go:189-222\n\trc.masterAgentsMu.Lock()\n\tdefer rc.masterAgentsMu.Unlock()\n\tif agent, ok := rc.masterAgents[connectionKey]; ok && agent != nil {\n\t\treturn agent, nil\n\t}\n\n\tif rc.connMgr == nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"connection manager not configured in reconCore\")\n\t}\n\n\tif rc.connMgr.IsMongoMasterConnection(ctx, connectionKey) {\n\t\tmClient, errM := rc.connMgr.GetMasterMongoClient(ctx, connectionKey)\n\t\tif errM != nil {\n\t\t\treturn nil, fmt.Errorf(\"failed to get master mongo client for %s: %w\", connectionKey, errM)\n\t\t}\n\t\tdbName := rc.connMgr.ResolveMasterMongoDatabase(ctx, connectionKey, \"\")\n\t\tagent := NewReconDestMongoAgent(mClient, dbName, ReconDestAgentConfig{}, rc.logger)\n\t\tif rc.masterAgents == nil {\n\t\t\trc.masterAgents = make(map[string]*ReconDestAgent)\n\t\t}\n\t\trc.masterAgents[connectionKey] = agent\n\t\treturn agent, nil\n\t}\n\n\ttargetDB, err := rc.connMgr.GetMasterDB(ctx, connectionKey)\n\tif err != nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"failed to get master db for %s: %w\", connectionKey, err)\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.4578307968637071,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "INCORRECT",
+            "confidence": 0.4578307968637071,
+            "probabilities": {
+              "CORRECT": 0.23889194380544604,
+              "INCORRECT": 0.4578307968637071,
+              "UNSUPPORTED": 0.30327725933084687
+            },
+            "probs": {
+              "CORRECT": 0.23889194380544604,
+              "INCORRECT": 0.4578307968637071,
+              "UNSUPPORTED": 0.30327725933084687
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "confidence": 0.4578307968637071,
+              "probabilities": {
+                "CORRECT": 0.23889194380544604,
+                "INCORRECT": 0.4578307968637071,
+                "UNSUPPORTED": 0.30327725933084687
+              },
+              "probs": {
+                "CORRECT": 0.23889194380544604,
+                "INCORRECT": 0.4578307968637071,
+                "UNSUPPORTED": 0.30327725933084687
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 643
+        },
+        "latency_ms": 1004.48,
+        "usage": {
+          "input_tokens": 643,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "ReconCore.GetMasterAgent gọi rc.masterAgentsMu.Lock rồi defer Unlock trước khi gọi rc.connMgr.GetMasterDB và rc.connMgr.GetMasterMongoClient.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_engine.go:189-222\n\trc.masterAgentsMu.Lock()\n\tdefer rc.masterAgentsMu.Unlock()\n\tif agent, ok := rc.masterAgents[connectionKey]; ok && agent != nil {\n\t\treturn agent, nil\n\t}\n\n\tif rc.connMgr == nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"connection manager not configured in reconCore\")\n\t}\n\n\tif rc.connMgr.IsMongoMasterConnection(ctx, connectionKey) {\n\t\tmClient, errM := rc.connMgr.GetMasterMongoClient(ctx, connectionKey)\n\t\tif errM != nil {\n\t\t\treturn nil, fmt.Errorf(\"failed to get master mongo client for %s: %w\", connectionKey, errM)\n\t\t}\n\t\tdbName := rc.connMgr.ResolveMasterMongoDatabase(ctx, connectionKey, \"\")\n\t\tagent := NewReconDestMongoAgent(mClient, dbName, ReconDestAgentConfig{}, rc.logger)\n\t\tif rc.masterAgents == nil {\n\t\t\trc.masterAgents = make(map[string]*ReconDestAgent)\n\t\t}\n\t\trc.masterAgents[connectionKey] = agent\n\t\treturn agent, nil\n\t}\n\n\ttargetDB, err := rc.connMgr.GetMasterDB(ctx, connectionKey)\n\tif err != nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"failed to get master db for %s: %w\", connectionKey, err)\n\t}",
+          "flow": "Giữ write lock xuyên qua GetMasterDB tại ReconCore.GetMasterAgent"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.5097640739400343,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.5097640739400343,
+            "probabilities": {
+              "CORRECT": 0.5097640739400343,
+              "INCORRECT": 0.23144906227824164,
+              "UNSUPPORTED": 0.25878686378172405
+            },
+            "probs": {
+              "CORRECT": 0.5097640739400343,
+              "INCORRECT": 0.23144906227824164,
+              "UNSUPPORTED": 0.25878686378172405
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": true,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.5097640739400343,
+              "probabilities": {
+                "CORRECT": 0.5097640739400343,
+                "INCORRECT": 0.23144906227824164,
+                "UNSUPPORTED": 0.25878686378172405
+              },
+              "probs": {
+                "CORRECT": 0.5097640739400343,
+                "INCORRECT": 0.23144906227824164,
+                "UNSUPPORTED": 0.25878686378172405
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": true,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 625
+        },
+        "latency_ms": 1031.22,
+        "usage": {
+          "input_tokens": 625,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Giữ write lock xuyên qua GetMasterDB tại ReconCore.GetMasterAgent",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_engine.go:189-222\n\trc.masterAgentsMu.Lock()\n\tdefer rc.masterAgentsMu.Unlock()\n\tif agent, ok := rc.masterAgents[connectionKey]; ok && agent != nil {\n\t\treturn agent, nil\n\t}\n\n\tif rc.connMgr == nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"connection manager not configured in reconCore\")\n\t}\n\n\tif rc.connMgr.IsMongoMasterConnection(ctx, connectionKey) {\n\t\tmClient, errM := rc.connMgr.GetMasterMongoClient(ctx, connectionKey)\n\t\tif errM != nil {\n\t\t\treturn nil, fmt.Errorf(\"failed to get master mongo client for %s: %w\", connectionKey, errM)\n\t\t}\n\t\tdbName := rc.connMgr.ResolveMasterMongoDatabase(ctx, connectionKey, \"\")\n\t\tagent := NewReconDestMongoAgent(mClient, dbName, ReconDestAgentConfig{}, rc.logger)\n\t\tif rc.masterAgents == nil {\n\t\t\trc.masterAgents = make(map[string]*ReconDestAgent)\n\t\t}\n\t\trc.masterAgents[connectionKey] = agent\n\t\treturn agent, nil\n\t}\n\n\ttargetDB, err := rc.connMgr.GetMasterDB(ctx, connectionKey)\n\tif err != nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"failed to get master db for %s: %w\", connectionKey, err)\n\t}",
+          "claim": "ReconCore.GetMasterAgent gọi rc.masterAgentsMu.Lock rồi defer Unlock trước khi gọi rc.connMgr.GetMasterDB và rc.connMgr.GetMasterMongoClient."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8824513857987735,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.8824513857987735,
+            "probabilities": {
+              "YES": 0.8824513857987735,
+              "NO": 0.11754861420122645
+            },
+            "probs": {
+              "YES": 0.8824513857987735,
+              "NO": 0.11754861420122645
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.8824513857987735,
+              "probabilities": {
+                "YES": 0.8824513857987735,
+                "NO": 0.11754861420122645
+              },
+              "probs": {
+                "YES": 0.8824513857987735,
+                "NO": 0.11754861420122645
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 522
+        },
+        "latency_ms": 1065.33,
+        "usage": {
+          "input_tokens": 522,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_engine.go:189-222\n\trc.masterAgentsMu.Lock()\n\tdefer rc.masterAgentsMu.Unlock()\n\tif agent, ok := rc.masterAgents[connectionKey]; ok && agent != nil {\n\t\treturn agent, nil\n\t}\n\n\tif rc.connMgr == nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"connection manager not configured in reconCore\")\n\t}\n\n\tif rc.connMgr.IsMongoMasterConnection(ctx, connectionKey) {\n\t\tmClient, errM := rc.connMgr.GetMasterMongoClient(ctx, connectionKey)\n\t\tif errM != nil {\n\t\t\treturn nil, fmt.Errorf(\"failed to get master mongo client for %s: %w\", connectionKey, errM)\n\t\t}\n\t\tdbName := rc.connMgr.ResolveMasterMongoDatabase(ctx, connectionKey, \"\")\n\t\tagent := NewReconDestMongoAgent(mClient, dbName, ReconDestAgentConfig{}, rc.logger)\n\t\tif rc.masterAgents == nil {\n\t\t\trc.masterAgents = make(map[string]*ReconDestAgent)\n\t\t}\n\t\trc.masterAgents[connectionKey] = agent\n\t\treturn agent, nil\n\t}\n\n\ttargetDB, err := rc.connMgr.GetMasterDB(ctx, connectionKey)\n\tif err != nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"failed to get master db for %s: %w\", connectionKey, err)\n\t}",
+          "claim": "ReconCore.GetMasterAgent gọi rc.masterAgentsMu.Lock rồi defer Unlock trước khi gọi rc.connMgr.GetMasterDB và rc.connMgr.GetMasterMongoClient."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "CTRL-TRUE-1",
+    "kind": "control_true",
+    "basis": "code",
+    "flow": "Đăng ký NATS subject connection.config.changed",
+    "claim": "Khi nhận message trên subject connection.config.changed, server_config_reload gọi connectionManager.InvalidatePool(connKey).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_config_reload.go:59-67\n\tsubscribe(\"connection.config.changed\", func(msg *nats.Msg) {\n\t\tconnKey := strings.TrimSpace(string(msg.Data))\n\t\tif connKey == \"\" {\n\t\t\treturn\n\t\t}\n\t\tif connectionManager != nil {\n\t\t\tconnectionManager.InvalidatePool(connKey)\n\t\t}\n\t\tif reconCore != nil {",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7112999457580014,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.7112999457580014,
+            "probabilities": {
+              "CORRECT": 0.7112999457580014,
+              "INCORRECT": 0.07170294770155802,
+              "UNSUPPORTED": 0.21699710654044052
+            },
+            "probs": {
+              "CORRECT": 0.7112999457580014,
+              "INCORRECT": 0.07170294770155802,
+              "UNSUPPORTED": 0.21699710654044052
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.7112999457580014,
+              "probabilities": {
+                "CORRECT": 0.7112999457580014,
+                "INCORRECT": 0.07170294770155802,
+                "UNSUPPORTED": 0.21699710654044052
+              },
+              "probs": {
+                "CORRECT": 0.7112999457580014,
+                "INCORRECT": 0.07170294770155802,
+                "UNSUPPORTED": 0.21699710654044052
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 340
+        },
+        "latency_ms": 903.94,
+        "usage": {
+          "input_tokens": 340,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "Khi nhận message trên subject connection.config.changed, server_config_reload gọi connectionManager.InvalidatePool(connKey).",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_config_reload.go:59-67\n\tsubscribe(\"connection.config.changed\", func(msg *nats.Msg) {\n\t\tconnKey := strings.TrimSpace(string(msg.Data))\n\t\tif connKey == \"\" {\n\t\t\treturn\n\t\t}\n\t\tif connectionManager != nil {\n\t\t\tconnectionManager.InvalidatePool(connKey)\n\t\t}\n\t\tif reconCore != nil {",
+          "flow": "Đăng ký NATS subject connection.config.changed"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.6490643314393798,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.6490643314393798,
+            "probabilities": {
+              "CORRECT": 0.6490643314393798,
+              "INCORRECT": 0.09295888283910937,
+              "UNSUPPORTED": 0.2579767857215109
+            },
+            "probs": {
+              "CORRECT": 0.6490643314393798,
+              "INCORRECT": 0.09295888283910937,
+              "UNSUPPORTED": 0.2579767857215109
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.6490643314393798,
+              "probabilities": {
+                "CORRECT": 0.6490643314393798,
+                "INCORRECT": 0.09295888283910937,
+                "UNSUPPORTED": 0.2579767857215109
+              },
+              "probs": {
+                "CORRECT": 0.6490643314393798,
+                "INCORRECT": 0.09295888283910937,
+                "UNSUPPORTED": 0.2579767857215109
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 321
+        },
+        "latency_ms": 747.91,
+        "usage": {
+          "input_tokens": 321,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Đăng ký NATS subject connection.config.changed",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_config_reload.go:59-67\n\tsubscribe(\"connection.config.changed\", func(msg *nats.Msg) {\n\t\tconnKey := strings.TrimSpace(string(msg.Data))\n\t\tif connKey == \"\" {\n\t\t\treturn\n\t\t}\n\t\tif connectionManager != nil {\n\t\t\tconnectionManager.InvalidatePool(connKey)\n\t\t}\n\t\tif reconCore != nil {",
+          "claim": "Khi nhận message trên subject connection.config.changed, server_config_reload gọi connectionManager.InvalidatePool(connKey)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8795623665074672,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.8795623665074672,
+            "probabilities": {
+              "YES": 0.8795623665074672,
+              "NO": 0.12043763349253289
+            },
+            "probs": {
+              "YES": 0.8795623665074672,
+              "NO": 0.12043763349253289
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.8795623665074672,
+              "probabilities": {
+                "YES": 0.8795623665074672,
+                "NO": 0.12043763349253289
+              },
+              "probs": {
+                "YES": 0.8795623665074672,
+                "NO": 0.12043763349253289
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 225
+        },
+        "latency_ms": 568.71,
+        "usage": {
+          "input_tokens": 225,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_config_reload.go:59-67\n\tsubscribe(\"connection.config.changed\", func(msg *nats.Msg) {\n\t\tconnKey := strings.TrimSpace(string(msg.Data))\n\t\tif connKey == \"\" {\n\t\t\treturn\n\t\t}\n\t\tif connectionManager != nil {\n\t\t\tconnectionManager.InvalidatePool(connKey)\n\t\t}\n\t\tif reconCore != nil {",
+          "claim": "Khi nhận message trên subject connection.config.changed, server_config_reload gọi connectionManager.InvalidatePool(connKey)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-1",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "Kiểm tra mặc định dial_timeout trong normalizeMasterSQLDSN",
+    "claim": "Trong normalizeMasterSQLDSN, nhánh clickhouse gán dial_timeout=120s&read_timeout=600s và nhánh default gán connect_timeout=99.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.4422556012976689,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "INCORRECT",
+            "confidence": 0.4422556012976689,
+            "probabilities": {
+              "CORRECT": 0.14289147769630248,
+              "INCORRECT": 0.4422556012976689,
+              "UNSUPPORTED": 0.41485292100602866
+            },
+            "probs": {
+              "CORRECT": 0.14289147769630248,
+              "INCORRECT": 0.4422556012976689,
+              "UNSUPPORTED": 0.41485292100602866
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "confidence": 0.4422556012976689,
+              "probabilities": {
+                "CORRECT": 0.14289147769630248,
+                "INCORRECT": 0.4422556012976689,
+                "UNSUPPORTED": 0.41485292100602866
+              },
+              "probs": {
+                "CORRECT": 0.14289147769630248,
+                "INCORRECT": 0.4422556012976689,
+                "UNSUPPORTED": 0.41485292100602866
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 442
+        },
+        "latency_ms": 612.16,
+        "usage": {
+          "input_tokens": 442,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "Trong normalizeMasterSQLDSN, nhánh clickhouse gán dial_timeout=120s&read_timeout=600s và nhánh default gán connect_timeout=99.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "flow": "Kiểm tra mặc định dial_timeout trong normalizeMasterSQLDSN"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "UNSUPPORTED",
+      "confidence": 0.4203418251840597,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "UNSUPPORTED",
+            "confidence": 0.4203418251840597,
+            "probabilities": {
+              "CORRECT": 0.3704374898066371,
+              "INCORRECT": 0.2092206850093032,
+              "UNSUPPORTED": 0.4203418251840597
+            },
+            "probs": {
+              "CORRECT": 0.3704374898066371,
+              "INCORRECT": 0.2092206850093032,
+              "UNSUPPORTED": 0.4203418251840597
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "UNSUPPORTED",
+              "confidence": 0.4203418251840597,
+              "probabilities": {
+                "CORRECT": 0.3704374898066371,
+                "INCORRECT": 0.2092206850093032,
+                "UNSUPPORTED": 0.4203418251840597
+              },
+              "probs": {
+                "CORRECT": 0.3704374898066371,
+                "INCORRECT": 0.2092206850093032,
+                "UNSUPPORTED": 0.4203418251840597
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 424
+        },
+        "latency_ms": 643.28,
+        "usage": {
+          "input_tokens": 424,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Kiểm tra mặc định dial_timeout trong normalizeMasterSQLDSN",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "claim": "Trong normalizeMasterSQLDSN, nhánh clickhouse gán dial_timeout=120s&read_timeout=600s và nhánh default gán connect_timeout=99."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7721849809356488,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.7721849809356488,
+            "probabilities": {
+              "YES": 0.7721849809356488,
+              "NO": 0.22781501906435123
+            },
+            "probs": {
+              "YES": 0.7721849809356488,
+              "NO": 0.22781501906435123
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.7721849809356488,
+              "probabilities": {
+                "YES": 0.7721849809356488,
+                "NO": 0.22781501906435123
+              },
+              "probs": {
+                "YES": 0.7721849809356488,
+                "NO": 0.22781501906435123
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 323
+        },
+        "latency_ms": 699.89,
+        "usage": {
+          "input_tokens": 323,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "claim": "Trong normalizeMasterSQLDSN, nhánh clickhouse gán dial_timeout=120s&read_timeout=600s và nhánh default gán connect_timeout=99."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-2",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "Kiểm tra hằng số role trong pkgs/database/multi.go",
+    "claim": "Trong pkgs/database/multi.go, hằng số RoleControlPlane được gán bằng chuỗi oracle và RoleDestination được gán bằng chuỗi redis.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:19-23\nconst RoleControlPlane = \"cdc\"\nconst RoleSystem = RoleControlPlane\nconst RoleShadow = \"shadow\"\nconst RoleDestination = \"dest\"",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.9653226620695676,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.9653226620695676,
+            "probabilities": {
+              "CORRECT": 0.9653226620695676,
+              "INCORRECT": 0.010218026495110362,
+              "UNSUPPORTED": 0.02445931143532206
+            },
+            "probs": {
+              "CORRECT": 0.9653226620695676,
+              "INCORRECT": 0.010218026495110362,
+              "UNSUPPORTED": 0.02445931143532206
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.9653226620695676,
+              "probabilities": {
+                "CORRECT": 0.9653226620695676,
+                "INCORRECT": 0.010218026495110362,
+                "UNSUPPORTED": 0.02445931143532206
+              },
+              "probs": {
+                "CORRECT": 0.9653226620695676,
+                "INCORRECT": 0.010218026495110362,
+                "UNSUPPORTED": 0.02445931143532206
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 303
+        },
+        "latency_ms": 623.2,
+        "usage": {
+          "input_tokens": 303,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "Trong pkgs/database/multi.go, hằng số RoleControlPlane được gán bằng chuỗi oracle và RoleDestination được gán bằng chuỗi redis.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:19-23\nconst RoleControlPlane = \"cdc\"\nconst RoleSystem = RoleControlPlane\nconst RoleShadow = \"shadow\"\nconst RoleDestination = \"dest\"",
+          "flow": "Kiểm tra hằng số role trong pkgs/database/multi.go"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4058844580543297,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.4058844580543297,
+            "probabilities": {
+              "CORRECT": 0.4058844580543297,
+              "INCORRECT": 0.2560308547189084,
+              "UNSUPPORTED": 0.3380846872267619
+            },
+            "probs": {
+              "CORRECT": 0.4058844580543297,
+              "INCORRECT": 0.2560308547189084,
+              "UNSUPPORTED": 0.3380846872267619
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.4058844580543297,
+              "probabilities": {
+                "CORRECT": 0.4058844580543297,
+                "INCORRECT": 0.2560308547189084,
+                "UNSUPPORTED": 0.3380846872267619
+              },
+              "probs": {
+                "CORRECT": 0.4058844580543297,
+                "INCORRECT": 0.2560308547189084,
+                "UNSUPPORTED": 0.3380846872267619
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 285
+        },
+        "latency_ms": 551.84,
+        "usage": {
+          "input_tokens": 285,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Kiểm tra hằng số role trong pkgs/database/multi.go",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:19-23\nconst RoleControlPlane = \"cdc\"\nconst RoleSystem = RoleControlPlane\nconst RoleShadow = \"shadow\"\nconst RoleDestination = \"dest\"",
+          "claim": "Trong pkgs/database/multi.go, hằng số RoleControlPlane được gán bằng chuỗi oracle và RoleDestination được gán bằng chuỗi redis."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8971747260842112,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.8971747260842112,
+            "probabilities": {
+              "YES": 0.8971747260842112,
+              "NO": 0.1028252739157888
+            },
+            "probs": {
+              "YES": 0.8971747260842112,
+              "NO": 0.1028252739157888
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.8971747260842112,
+              "probabilities": {
+                "YES": 0.8971747260842112,
+                "NO": 0.1028252739157888
+              },
+              "probs": {
+                "YES": 0.8971747260842112,
+                "NO": 0.1028252739157888
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 184
+        },
+        "latency_ms": 480.23,
+        "usage": {
+          "input_tokens": 184,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:19-23\nconst RoleControlPlane = \"cdc\"\nconst RoleSystem = RoleControlPlane\nconst RoleShadow = \"shadow\"\nconst RoleDestination = \"dest\"",
+          "claim": "Trong pkgs/database/multi.go, hằng số RoleControlPlane được gán bằng chuỗi oracle và RoleDestination được gán bằng chuỗi redis."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

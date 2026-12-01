@@ -12,5 +12,8 @@ Toàn bộ các luồng công việc cốt lõi đã được nâng cấp và ch
 8. [`session-wrapup`](../skills/session-wrapup/SKILL.md) — Quy trình đóng phiên `S6 CLOSE`, đối soát bài học và chạy Linter `verify_governance.py`.
 9. [`laya-router`](../skills/laya-router/SKILL.md) — Mô hình quyết định `/laya_router` (`DG1`, `DG2`, `DG3` — Mode A Claim & Mode B Agentic Debate).
 10. [`audit-propose-only`](../skills/audit-propose-only/SKILL.md) — Quy trình Audit/Rà soát chỉ đọc (Read-Only) + kiểm định `DG3`.
+11. [`brd-jira-review`](../skills/brd-jira-review/SKILL.md) — Review/Audit/Hệ thống hoá BRD từ Jira (Propose-Only, `B0→B6`, lint 0-token + trace check).
+12. [`attack_security`](../skills/attack_security/SKILL.md) — Kiểm toán bảo mật mã nguồn Fintech theo góc nhìn đối kháng (Read-Only, Report-Only, cấm mã khai thác; `A0→A6`, xuất kịch bản tấn công & `FINDING-ID`).
+13. [`review_security`](../skills/review_security/SKILL.md) — Thẩm định False Positive & thiết kế bản vá gốc rễ bám sát `FINDING-ID` từ `attack_security` (Propose-Only; `R0→R6`, 5 trục Blast Radius + Verification Gate).
 
 Các file `.md` thế hệ cũ (96 file) được lưu trữ nguyên vẹn tại [`_archive/`](./_archive/).

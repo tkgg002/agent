@@ -1,0 +1,177 @@
+{
+  "mode": "claim",
+  "stage": "dg2",
+  "workspace": "TransmuteBatchConfig20261126",
+  "ts": "20261126T121145",
+  "engine_url": "http://127.0.0.1:8222/v1/predict",
+  "engine_mode": "auto",
+  "trusted_rounds": [
+    "r2"
+  ],
+  "raw_file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/06_laya_raw_dg1_20261126T121145.json",
+  "claims": [
+    {
+      "id": "S-RC-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "Code Demo GetMasterDB chỉ giữ m.masterPoolMu.RLock trong fast path và chạy m.openMasterDB hoàn toàn ngoài lock bên trong m.masterSF.DoChan với dialCtx tạo từ context.WithoutCancel(ctx).",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/09_tasks_solution_conn_mgr_lock_free.md:74-135 xác nhận GetMasterDB chỉ giữ RLock trong fast path và gọi openMasterDB ngoài lock bên trong m.masterSF.DoChan dùng context.WithoutCancel(ctx).",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "INCORRECT",
+          "confidence": 0.7094
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.4781
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8326
+        }
+      }
+    },
+    {
+      "id": "S-FIX-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "Code Demo tách OpenDetachedGormWithEngine không ghi r.gormDBs, chỉ đăng ký RegisterRole và xóa backoff dưới m.masterPoolMu.Lock khi chưa closed và m.masterKeyGen[key] == startGen, đồng thời loại trừ context.Canceled và errMasterMongoEngineMismatch khỏi backoff.",
+      "decision": "ACCEPT",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.4219
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.5003
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8025
+        }
+      }
+    },
+    {
+      "id": "S-IMPACT-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "InvalidatePool tăng m.masterKeyGen[key], xóa masterDialBackoff cho cả sql và mongo rồi gọi m.masterSF.Forget; Close đặt m.closed.Store(true) và gọi m.wg.Wait trước khi đóng các pool khác sharedDestDB.",
+      "decision": "ACCEPT",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.8854
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.5081
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8901
+        }
+      }
+    },
+    {
+      "id": "S-PATTERN-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "ensurePostgresConnectTimeout gắn connect_timeout=5 cho PostgreSQL DSN chưa có connect_timeout, còn Registry.GetDB chạy r.openGorm ngoài r.mu.Lock bên trong r.sf.Do và đóng duplicate ngoài lock.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/09_tasks_solution_conn_mgr_lock_free.md:424-475 xác nhận ensurePostgresConnectTimeout gắn connect_timeout=5 và Registry.GetDB chạy r.openGorm ngoài r.mu.Lock trong r.sf.Do, đóng duplicate ngoài lock.",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.6468
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.4534
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.7433
+        }
+      }
+    },
+    {
+      "id": "D-BEHAV-1",
+      "kind": "demo",
+      "basis": "code",
+      "claim": "Trong Code Demo GetMasterDB, nhánh backoff trả lỗi chứa cụm từ in dial backoff (%s remaining) và nhánh select thoát ngay khi ctx.Done đóng mà không chờ singleflight hoàn tất.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/09_tasks_solution_conn_mgr_lock_free.md:89-95 và 203-211 xác nhận format lỗi in dial backoff (%s remaining) và select thoát sớm trên ctx.Done.",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "UNSUPPORTED",
+          "confidence": 0.5604
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.4871
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8553
+        }
+      }
+    },
+    {
+      "id": "D-EDGE-1",
+      "kind": "demo",
+      "basis": "code",
+      "claim": "Trong Code Demo GetMasterDB, chỉ gán toClose = db khi owned bằng true để không bao giờ đóng sharedDestDB, và fast path vẫn trả lỗi errMasterMongoEngineMismatch khi masterEngines[key] là mongodb.",
+      "decision": "ACCEPT",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "INCORRECT",
+          "confidence": 0.4281
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.525
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8381
+        }
+      }
+    },
+    {
+      "id": "D-API-1",
+      "kind": "demo",
+      "basis": "code",
+      "claim": "OpenGormWithEngine giữ nguyên 3 tham số chuỗi (dsn, role, engineType) và gọi lại OpenDetachedGormWithEngine; kế hoạch test dùng net.Listen tcp thật ngủ 350ms qua ConnectionOverrides mà không gắn trường mock vào ConnectionManager.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/09_tasks_solution_conn_mgr_lock_free.md:365-376 và 485-492 xác nhận giữ nguyên chữ ký OpenGormWithEngine và dùng net.Listen tcp thật ngủ 350ms qua ConnectionOverrides.",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "INCORRECT",
+          "confidence": 0.7348
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.3694
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.7034
+        }
+      }
+    }
+  ],
+  "gate": "PASS",
+  "summary_file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/06_laya_summary_dg1_20261126T121145.json"
+}

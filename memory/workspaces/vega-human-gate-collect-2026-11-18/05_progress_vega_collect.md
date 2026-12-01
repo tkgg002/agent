@@ -1,0 +1,3 @@
+- [2026-11-18T16:30:00+07:00] [Agent:Claude Sonnet 5.5] START khảo sát nguồn nhãn cho F5; chưa sửa code. Đang chờ User APPROVE thiết kế trong 09_tasks_solution_vega_collect.md.
+- [2026-11-18T16:50:00+07:00] [Agent:Claude Sonnet 5.5] User giao: làm cơ chế thu thập HUMAN_GATE chạy tự động cùng core agent (hook/tooling) và luôn liệt kê file thay đổi. Coi là APPROVE thực thi. START.
+- [2026-11-18T17:15:00+07:00] [Agent:Claude Sonnet 5.5] S4 DONE: vega_collect.py (vegaml-service), tooling/vega_collect_trigger.py, móc stop trong hooks/agy/agy_guard.py + hooks/claude/claude_hook_adapter.py (backup .bak_20261118T1700/.bak_20261118T1710). Chạy thật: 147 mẫu mới gửi, feedback 586->733; chạy lại dry-run = 0 mới (idempotent). Chưa fit.

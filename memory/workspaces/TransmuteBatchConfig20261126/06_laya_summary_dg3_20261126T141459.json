@@ -1,0 +1,153 @@
+{
+  "mode": "claim",
+  "stage": "dg3",
+  "workspace": "TransmuteBatchConfig20261126",
+  "ts": "20261126T141459",
+  "engine_url": "http://127.0.0.1:8200/v1/predict",
+  "engine_mode": "auto",
+  "trusted_rounds": [
+    "r2"
+  ],
+  "raw_file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/06_laya_raw_dg3_20261126T141459.json",
+  "claims": [
+    {
+      "id": "V-LOCK-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "GetMasterDB chạy resolveMasterSQLDSN và OpenDetachedGormWithEngine ngoài m.masterPoolMu bên trong m.masterDialGroup.DoChan với context.WithoutCancel(baseCtx), dùng retireGormPoolGracefully cho prevRegDB và thoát sớm khi baseCtx.Done đóng.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:596-625 và 753-768 xác nhận GetMasterDB chạy ngoài lock trong DoChan dùng context.WithoutCancel(baseCtx), gọi retireGormPoolGracefully cho prevRegDB và select <-baseCtx.Done().",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.626
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.2365
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.705
+        }
+      }
+    },
+    {
+      "id": "V-BACKOFF-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "Fast path GetMasterDB trả lỗi bọc chuỗi in dial backoff (%s remaining) khi masterDialFail còn hạn, còn shouldCacheMasterDialFailure loại trừ ErrConnectionManagerClosed, errMasterMongoEngineMismatch, errMasterDialInvalidated và context.Canceled.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:113-123 và 582-590 xác nhận shouldCacheMasterDialFailure loại trừ ErrConnectionManagerClosed/errMasterMongoEngineMismatch/errMasterDialInvalidated/context.Canceled và fast path trả in dial backoff (%s remaining).",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.1787
+        },
+        "r2": {
+          "choice": "INCORRECT",
+          "confidence": 0.4033
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8146
+        }
+      }
+    },
+    {
+      "id": "V-LIFECYCLE-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "InvalidatePool tăng m.masterInvalidationGen[key], xóa masterDialFail/masterMongoDialFail và Forget; Close đặt m.closed.Store(true) và gọi m.wg.Wait; ResolveMasterEngineType kiểm tra !m.closed.Load() và genBefore trước khi ghi cache.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:32-57, 128-136 và connection_manager.go:169-210 xác nhận InvalidatePool, Close (wg.Wait) và ResolveMasterEngineType kiểm tra !m.closed.Load() và genBefore.",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.5674
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.3299
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8245
+        }
+      }
+    },
+    {
+      "id": "V-DETACHED-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "OpenDetachedGormWithEngine gọi closeDetachedGorm(db) khi gorm.Open lỗi, openGorm gọi closeDetachedGorm(db) khi RegisterQueryMetrics lỗi, và RegisterRole bỏ qua RoleControlPlane, RoleShadow, RoleDestination.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:48-59 và pkgs/database/multi.go:255-270, 366-372 xác nhận closeDetachedGorm khi gorm.Open và RegisterQueryMetrics lỗi, RegisterRole từ chối static roles.",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.68
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.349
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.6458
+        }
+      }
+    },
+    {
+      "id": "V-MONGO-RECON-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "GetMasterMongoClient chạy resolveMasterMongoURI và mongo.Connect ngoài m.masterPoolMu qua DoChan; Registry.GetDB dùng r.sf.Do; ReconCore.GetMasterAgent cũng tách dial ra ngoài RWMutex.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:266-292, pkgs/database/multi.go:83-108 và internal/service/recon/recon_engine.go:206-232 xác nhận toàn bộ pool anh em tách dial khỏi RWMutex.",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.3688
+        },
+        "r2": {
+          "choice": "INCORRECT",
+          "confidence": 0.0822
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.6183
+        }
+      }
+    },
+    {
+      "id": "V-TEST-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "TestConnectionManager_DeadDB350msDoesNotBlock50DefaultMasterGoroutines mở net.Listen tcp thật giữ 350ms qua ConnectionOverrides và xác nhận 50 goroutines gọi default_master hoàn tất dưới 5ms; live proxy dùng net.JoinHostPort qua go vet.",
+      "decision": "FLAG",
+      "resolved": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_concurrency_test.go:26-125 và 283-289 xác nhận test dùng net.Listen tcp thật 350ms, 50 goroutines default_master dưới 5ms và net.JoinHostPort pass go vet (EV-20261126T141354-6ab7).",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.5434
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.2469
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.6891
+        }
+      }
+    }
+  ],
+  "gate": "PASS"
+}

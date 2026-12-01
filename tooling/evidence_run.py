@@ -20,12 +20,19 @@ import secrets
 import shlex
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import List, Optional
 
 AGENT_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_WS_ROOT = AGENT_ROOT / "memory" / "workspaces"
 KINDS = ("unit", "integration", "runtime")
+SHELL_MISUSE_CODES = {2, 126, 127}
+SCRATCH_ROOTS = tuple(
+    Path(p).expanduser()
+    for p in os.environ.get("AGY_SCRATCH_ROOTS", str(Path.home() / ".gemini" / "antigravity" / "brain")).split(os.pathsep)
+    if p
+)
 SRC_SUFFIXES = (".py", ".go", ".ts", ".tsx", ".js", ".jsx", ".rs", ".java", ".kt", ".sql", ".sh", ".json", ".toml", ".yaml", ".yml")
 # Lệnh test runner không được khai báo là bằng chứng runtime.
 TEST_RUNNER_RE = re.compile(
@@ -64,7 +71,31 @@ def source_fingerprint(cwd: Path) -> str:
     return h.hexdigest()
 
 
-def run(ws: str, kind: str, cmd: List[str], cwd: Path, ws_root: Path = DEFAULT_WS_ROOT) -> int:
+def _is_ephemeral_tmp(cwd: Path) -> bool:
+    try:
+        tmp_roots = {Path(tempfile.gettempdir()).resolve(), Path("/tmp").resolve()}
+        resolved = cwd.resolve()
+    except OSError:
+        return False
+    return any(resolved == r or r in resolved.parents for r in tmp_roots)
+
+
+def _is_scratch_dir(cwd: Path) -> bool:
+    try:
+        resolved = cwd.resolve()
+    except OSError:
+        return False
+    return any(resolved == r or r in resolved.parents for r in (x.resolve() for x in SCRATCH_ROOTS))
+
+
+def run(
+    ws: str,
+    kind: str,
+    cmd: List[str],
+    cwd: Path,
+    ws_root: Path = DEFAULT_WS_ROOT,
+    expect_fail: bool = False,
+) -> int:
     cmd_str = " ".join(cmd) if len(cmd) > 1 else (cmd[0] if cmd else "")
     if kind not in KINDS or not cmd_str.strip():
         print("INVALID_INPUT: cần --kind unit|integration|runtime và lệnh sau --", file=sys.stderr)
@@ -91,7 +122,14 @@ def run(ws: str, kind: str, cmd: List[str], cwd: Path, ws_root: Path = DEFAULT_W
         "stdout_sha256": hashlib.sha256(out.encode("utf-8")).hexdigest(),
         "src_fingerprint": source_fingerprint(cwd),
     }
-    if proc.returncode != 0:
+    isolated_tmp = _is_ephemeral_tmp(cwd) and not _is_ephemeral_tmp(ws_dir)
+    if (
+        proc.returncode != 0
+        and not expect_fail
+        and proc.returncode not in SHELL_MISUSE_CODES
+        and not isolated_tmp
+        and not _is_scratch_dir(cwd)
+    ):
         # Flywheel: a real FAIL after the gate ACCEPTed -> hard negatives for VegaML (fail-soft, exit code unchanged).
         try:
             from hard_negative_feedback import feed_runtime_fail
@@ -118,8 +156,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--kind", required=True, choices=KINDS)
     ap.add_argument("--cwd", default=os.getcwd())
     ap.add_argument("--ws-root", default=str(DEFAULT_WS_ROOT))
+    ap.add_argument("--expect-fail", action="store_true", help="RED test chủ đích kỳ vọng exit != 0 (không gửi hard-negative)")
     a = ap.parse_args(argv[:i])
-    return run(a.workspace, a.kind, argv[i + 1 :], Path(a.cwd), Path(a.ws_root))
+    return run(a.workspace, a.kind, argv[i + 1 :], Path(a.cwd), Path(a.ws_root), expect_fail=a.expect_fail)
 
 
 if __name__ == "__main__":

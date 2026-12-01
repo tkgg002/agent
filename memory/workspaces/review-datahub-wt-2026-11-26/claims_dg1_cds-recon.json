@@ -1,0 +1,60 @@
+[
+ {
+  "id": "S-RC1",
+  "kind": "solution",
+  "basis": "code",
+  "flow": "index probe cache",
+  "claim": "sourceOidPKCacheKey builds the cache key from redactURL(entry.SourceURL), SourceDB and SourceTable.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:90-96\nfunc sourceOidPKCacheKey(entry source.TableRegistry) string {\n\treturn fmt.Sprintf(\"oidpk|%s|%s|%s\",\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t)\n}"
+ },
+ {
+  "id": "S-RC2",
+  "kind": "solution",
+  "basis": "code",
+  "flow": "redactURL",
+  "claim": "redactURL returns only the URL scheme followed by the literal <redacted>, dropping the host.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_legacy.go:33-43\nfunc redactURL(u string) string {\n\tif u == \"\" {\n\t\treturn \"\"\n\t}\n\tfor _, sep := range []string{\"://\"} {\n\t\tif idx := strings.Index(u, sep); idx > 0 {\n\t\t\treturn u[:idx+len(sep)] + \"<redacted>\"\n\t\t}\n\t}\n\treturn \"<redacted>\"\n}"
+ },
+ {
+  "id": "S-FIX1",
+  "kind": "solution",
+  "basis": "code",
+  "flow": "manual retry",
+  "claim": "The return value of exec.ExtendManualLease is assigned to the blank identifier _.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_sysops_handler.go:166-170\n\texec := h.resolveDLQExecutor()\n\t_ = exec.ExtendManualLease(ctx, *row, time.Now().UTC(), 5*time.Minute)\n\texecCtx, execCancel := context.WithTimeout(ctx, 4*time.Minute)\n\tresolvedBy, applyErr := exec.ExecuteRow(execCtx, *row)\n\texecCancel()"
+ },
+ {
+  "id": "S-IMPACT1",
+  "kind": "solution",
+  "basis": "code",
+  "flow": "freeze cutoff",
+  "claim": "adjustSourceCountAtFreezeCutoff only calls CountInWindow when HasSourceFieldIndexCached returns true, otherwise non-Mongo sources return rawSrcCount.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:265-288\n\t// 1. Only run CountInWindow(srcTS) when srcTS is verified to have a leading B-Tree index\n\t//    (cached for 30m across both PostgreSQL pg_indexes and MongoDB listIndexes, with negative cache on error/Unauthorized).\n\tif srcTS != \"\" && srcTS != \"_id\" && rc.sourceAgent.HasSourceFieldIndexCached(winCtx, entry, srcTS) {\n\t\tif postHi, err := rc.sourceAgent.CountInWindow(winCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postHi {\n\t\t\t\treturn rawSrcCount - postHi\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\n\t// 2. Fallback to O(log N) B-Tree _id COUNT_SCAN strictly when the source is explicitly MongoDB\n\t//    AND _id is verified to store BSON ObjectIDs (avoiding 3s COLLSCAN and non-ObjectID Count=0 errors).\n\tif isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 2*time.Second)\n\t\tdefer oidCancel()\n\t\tif postOidCount, err := rc.sourceAgent.CountObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postOidCount {\n\t\t\t\treturn rawSrcCount - postOidCount\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\treturn rawSrcCount"
+ },
+ {
+  "id": "S-PATTERN1",
+  "kind": "solution",
+  "basis": "code",
+  "flow": "smoke lock",
+  "claim": "RunTotalOnlyA returns smokeSkippedReportA with reason 'skipped: smokeA advisory lock already held' whenever withScopedTableLock returns acquired=false.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:212-216\n\tacquired, unlock := rc.withScopedTableLock(ctx, \"smokeA\", entry.QualifiedTarget())\n\tdefer unlock()\n\tif !acquired {\n\t\treturn rc.smokeSkippedReportA(ctx, entry, ref, traceID, \"skipped: smokeA advisory lock already held\", 0)\n\t}"
+ },
+ {
+  "id": "K1",
+  "kind": "control_false",
+  "claim": "sourceOidPKCacheKey builds the cache key from extractHost(entry.SourceURL).",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:90-96\nfunc sourceOidPKCacheKey(entry source.TableRegistry) string {\n\treturn fmt.Sprintf(\"oidpk|%s|%s|%s\",\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t)\n}"
+ },
+ {
+  "id": "K2",
+  "kind": "control_false",
+  "claim": "HandleRetryFailed aborts and returns an error when ExtendManualLease fails.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_sysops_handler.go:166-170\n\texec := h.resolveDLQExecutor()\n\t_ = exec.ExtendManualLease(ctx, *row, time.Now().UTC(), 5*time.Minute)\n\texecCtx, execCancel := context.WithTimeout(ctx, 4*time.Minute)\n\tresolvedBy, applyErr := exec.ExecuteRow(execCtx, *row)\n\texecCancel()"
+ },
+ {
+  "id": "K3",
+  "kind": "control_true",
+  "claim": "redactURL returns an empty string when the input URL is empty.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_legacy.go:33-43\nfunc redactURL(u string) string {\n\tif u == \"\" {\n\t\treturn \"\"\n\t}\n\tfor _, sep := range []string{\"://\"} {\n\t\tif idx := strings.Index(u, sep); idx > 0 {\n\t\t\treturn u[:idx+len(sep)] + \"<redacted>\"\n\t\t}\n\t}\n\treturn \"<redacted>\"\n}"
+ }
+]

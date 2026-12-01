@@ -1,0 +1,120 @@
+diff --git a/integrate-services/v2/ops/order-trans-route.ts b/integrate-services/v2/ops/order-trans-route.ts
+new file mode 100644
+index 00000000..d852ca93
+--- /dev/null
++++ b/integrate-services/v2/ops/order-trans-route.ts
+@@ -0,0 +1,43 @@
++import { Context } from "moleculer";
++import { RestRoute } from "../../../mixins/rest-route.mixin";
++import type { OpsScreen } from "./screens";
++
++const ORDERS = "COLLECTION_DISBURSEMENT_ORDERS";
++const COLLECTIONS = "COLLECTION_DISBURSEMENT_COLLECTIONS";
++const DISBURSEMENTS = "COLLECTION_DISBURSEMENT_DISBURSEMENTS";
++
++function screenOf(screens: readonly OpsScreen[], code: string): OpsScreen {
++	const screen = screens.find((s) => s.code === code);
++	if (!screen) throw new Error(`Missing ops screen ${code}`);
++	return screen;
++}
++
++/**
++ * Thu/Chi hộ Đối tác › Danh sách đơn hàng › chi tiết đơn (GP2-5603, PRD UC01.R05 / R06):
++ * GET {orders path}/:_id/transactions — the collection and disbursement transactions of the order.
++ * The rows are chosen with the conditions of the "Giao dịch thu hộ" and "Giao dịch chi hộ" screens,
++ * so both blocks show the same transactions as those screens. The caller's conditions are never used.
++ */
++export function orderTransRouteMixin(screens: readonly OpsScreen[]) {
++	const orders = screenOf(screens, ORDERS);
++	const collections = screenOf(screens, COLLECTIONS);
++	const disbursements = screenOf(screens, DISBURSEMENTS);
++	if (collections.service !== disbursements.service) {
++		throw new Error(`${COLLECTIONS} and ${DISBURSEMENTS} must be read from the same service`);
++	}
++	return RestRoute("GET", `${orders.path}/:_id/transactions`, "opsCollectionDisbursementOrdersTransactions", {
++		authenticate: true,
++		authorization: true,
++		handler(ctx: Context<Record<string, unknown>>) {
++			return ctx.call(
++				`${collections.service}.opsGetOrderTrans`,
++				{
++					billId: ctx.params._id,
++					collectionConditions: collections.conditions,
++					disbursementConditions: disbursements.conditions,
++				},
++				{ meta: ctx.meta },
++			);
++		},
++	});
++}
+diff --git a/integrate-services/v2/start.ts b/integrate-services/v2/start.ts
+index 0980f4b4..68a11dc5 100644
+--- a/integrate-services/v2/start.ts
++++ b/integrate-services/v2/start.ts
+@@ -12,6 +12,7 @@ import {
+ } from "../../middlewares";
+ import { SVC_ENV } from "../../svc-env";
+ import { assertOpsScreens, opsRouteMixins } from "./ops/ops-routes";
++import { orderTransRouteMixin } from "./ops/order-trans-route";
+ import { OPS_SCREENS } from "./ops/screens";
+ 
+ class IntegrateServiceV2 extends Service {
+@@ -36,7 +37,7 @@ class IntegrateServiceV2 extends Service {
+ 					"*": [processMappingMiddleware, processResponseLanguageMiddleware],
+ 				},
+ 			},
+-			mixins: opsRouteMixins(OPS_SCREENS),
++			mixins: [...opsRouteMixins(OPS_SCREENS), orderTransRouteMixin(OPS_SCREENS)],
+ 		});
+ 	}
+ }
+diff --git a/test/ops-order-trans-route.test.cjs b/test/ops-order-trans-route.test.cjs
+new file mode 100644
+index 00000000..742466b9
+--- /dev/null
++++ b/test/ops-order-trans-route.test.cjs
+@@ -0,0 +1,44 @@
++require("ts-node").register({ transpileOnly: true, compilerOptions: { module: "commonjs" } });
++const test = require("node:test");
++const assert = require("node:assert/strict");
++const { orderTransRouteMixin } = require("../integrate-services/v2/ops/order-trans-route.ts");
++const { OPS_SCREENS } = require("../integrate-services/v2/ops/screens.ts");
++
++const COLLECTIONS = OPS_SCREENS.find((screen) => screen.code === "COLLECTION_DISBURSEMENT_COLLECTIONS");
++const DISBURSEMENTS = OPS_SCREENS.find((screen) => screen.code === "COLLECTION_DISBURSEMENT_DISBURSEMENTS");
++
++const ACTION = "opsCollectionDisbursementOrdersTransactions";
++
++test("the order detail gets a GET transactions route behind authentication and authorization", () => {
++	const action = orderTransRouteMixin(OPS_SCREENS).actions[ACTION];
++	assert.deepEqual(action.rest, { path: "/ops/collection-disbursement/orders/:_id/transactions", method: "GET" });
++	assert.equal(action.authenticate, true);
++	assert.equal(action.authorization, true);
++});
++
++test("the route sends the order id as billId and the two screen conditions, never the caller's", async () => {
++	const action = orderTransRouteMixin(OPS_SCREENS).actions[ACTION];
++	const calls = [];
++	const ctx = {
++		params: { _id: "64819", billId: "1", conditions: { all: [] }, collectionConditions: { all: [] } },
++		meta: { user: { userId: "u1" } },
++		call: async (name, params, options) => {
++			calls.push({ name, params, options });
++			return { code: 1, data: { collectionTrans: [], disbursementTrans: [] } };
++		},
++	};
++	await action.handler(ctx);
++	assert.equal(calls.length, 1);
++	assert.equal(calls[0].name, "core-trans-proxy-history-service-v2.opsGetOrderTrans");
++	assert.deepEqual(calls[0].params, {
++		billId: "64819",
++		collectionConditions: COLLECTIONS.conditions,
++		disbursementConditions: DISBURSEMENTS.conditions,
++	});
++	assert.equal(calls[0].options.meta, ctx.meta);
++});
++
++test("a missing screen is refused at start", () => {
++	const withoutDisbursements = OPS_SCREENS.filter((screen) => screen !== DISBURSEMENTS);
++	assert.throws(() => orderTransRouteMixin(withoutDisbursements), /Missing ops screen COLLECTION_DISBURSEMENT_DISBURSEMENTS/);
++});

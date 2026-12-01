@@ -1,0 +1,27 @@
+import { Context } from "moleculer";
+import IAction from "../../IAction";
+import { WEB_CHANNEL } from "../../../constants/registration-channel";
+import {SVC_ENV} from "../../../svc-env";
+
+class MerchantRegistration implements IAction {
+	public readonly setting: object = {
+		authenticate: false,
+		authorization: false,
+	};
+	public readonly handlerObj = {
+		handler(ctx: Context) {
+			const params: any = ctx.params;
+			params.registrationChannel = WEB_CHANNEL;
+			return ctx.call(
+				`${SVC_ENV.get().MERCHANT_SERVICE}.createMerchantRegistration`,
+				params,
+				{ meta: ctx.meta }
+			);
+		},
+	};
+	public getAction(): any {
+		return Object.assign(this.setting, this.handlerObj);
+	}
+}
+
+export = MerchantRegistration;

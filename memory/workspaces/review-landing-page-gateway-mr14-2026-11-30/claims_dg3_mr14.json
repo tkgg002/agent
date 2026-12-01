@@ -1,0 +1,58 @@
+{
+  "claims": [
+    {
+      "id": "DG3-F1",
+      "kind": "claim",
+      "claim": "AuthCreatePin (POST /api/v1/auth/pin/create) has authenticate: false, has no recaptcha setting, and calls auth-service.getCustomerAuthByPhone before verifyOtpSecReq returning ACCOUNT_NOT_FOUND or PIN_ALREADY_SET, allowing unauthenticated phone/PIN enumeration that bypasses checkPhone reCAPTCHA.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/integrate-services/v1/auth/auth.createPin.ts:63-95\n\t\t\t\tconst authResult = await ctx.call<any, any>(\n\t\t\t\t\t`${SVC_ENV.get().AUTH_SERVICE}.getCustomerAuthByPhone`,\n\t\t\t\t\t{ phone: params.phone },\n\t\t\t\t\t{ meta: ctx.meta },\n\t\t\t\t);\n\t\t\t\tif (authResult.code !== RESPONSE_CODES.SUCCESS.CODE) {\n\t\t\t\t\tctx.broker.logger.error(`AuthCreatePin| thất bại ở bước [tra cứu tài khoản]: ${JSON.stringify(authResult)}`);\n\t\t\t\t\treturn authResult;\n\t\t\t\t}\n\t\t\t\tif (!authResult.data) {\n\t\t\t\t\treturn ResponseHelper.resFailed(\n\t\t\t\t\t\tRESPONSE_CODES.VALIDATION.ACCOUNT_NOT_FOUND,\n\t\t\t\t\t\tSTATE.FAILED,\n\t\t\t\t\t\tlangCode,\n\t\t\t\t\t);\n\t\t\t\t}\n\t\t\t\tif (authResult.data.isHavePassword === true) {\n\t\t\t\t\tctx.broker.logger.error(\n\t\t\t\t\t\t`AuthCreatePin| từ chối đặt PIN cho tài khoản đã có PIN | phone=${params.phone}`,\n\t\t\t\t\t);\n\t\t\t\t\treturn ResponseHelper.resFailed(\n\t\t\t\t\t\tRESPONSE_CODES.VALIDATION.PIN_ALREADY_SET,\n\t\t\t\t\t\tSTATE.FAILED,\n\t\t\t\t\t\tlangCode,\n\t\t\t\t\t);\n\t\t\t\t}\n\n\t\t\t\tconst verifyOtpResult = await ctx.call<any, any>(\n\t\t\t\t\t`${SVC_ENV.get().MOBILE_SERVICE}.verifyOtpSecReq`,\n\t\t\t\t\t{ phone: params.phone, otp: params.otp, action: OTP_ACTION.SIGNIN },\n\t\t\t\t\t{ meta: ctx.meta },\n\t\t\t\t);"
+    },
+    {
+      "id": "DG3-F2",
+      "kind": "claim",
+      "claim": "In evaluate(), MISSING_TOKEN and INVALID_PLATFORM checks run before isRecaptchaConfigured(), and an empty RECAPTCHA_SITE_KEY returns REJECTED/PLATFORM_NOT_SUPPORTED (HTTP 403/1120) instead of UNAVAILABLE/NOT_CONFIGURED even though web is the only supported platform and RECAPTCHA_SITE_KEY is optional.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/middlewares/recaptcha.middleware.ts:96-111\nasync function evaluate(ctx: Context<any, any>, expectedAction: string): Promise<IRecaptchaResult> {\n\tconst platform = getHeader(ctx, RECAPTCHA_PLATFORM_HEADER).toLowerCase();\n\tconst token = getHeader(ctx, RECAPTCHA_TOKEN_HEADER);\n\tif (!token) {\n\t\treturn { outcome: RecaptchaOutcome.REJECTED, reason: \"MISSING_TOKEN\", platform };\n\t}\n\tif (!PLATFORMS.includes(platform)) {\n\t\treturn { outcome: RecaptchaOutcome.REJECTED, reason: \"INVALID_PLATFORM\", platform: \"\" };\n\t}\n\tif (!isRecaptchaConfigured()) {\n\t\treturn { outcome: RecaptchaOutcome.UNAVAILABLE, reason: \"NOT_CONFIGURED\", platform };\n\t}\n\tconst siteKey = getRecaptchaSiteKey(platform);\n\tif (!siteKey) {\n\t\treturn { outcome: RecaptchaOutcome.REJECTED, reason: \"PLATFORM_NOT_SUPPORTED\", platform };\n\t}"
+    },
+    {
+      "id": "DG3-F3",
+      "kind": "claim",
+      "claim": "readConfigValue() stores the promise returned by fetchConfigValue() in configCache for 30s (CONFIG_CACHE_TTL_MS) even when fetchConfigValue catches a transient config-service error and returns null, pinning LP_MODE to OFF for 30s after a single transient error.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/middlewares/recaptcha.middleware.ts:45-68\nasync function fetchConfigValue(ctx: Context<any, any>, key: string): Promise<any> {\n\ttry {\n\t\tconst response: any = await ctx.call(\n\t\t\t`${SVC_ENV.get().CONFIG_SERVICE}.getKeyByKeyType`,\n\t\t\t{ key, keyType: RECAPTCHA.CONFIG_KEY_TYPE },\n\t\t\t{ meta: ctx.meta, timeout: RECAPTCHA.CONFIG_TIMEOUT_MS },\n\t\t);\n\t\treturn response?.data?.value ?? null;\n\t} catch (e) {\n\t\tctx.broker.logger.warn(`recaptcha|config error|key=${key}|error=${e?.message}`);\n\t\treturn null;\n\t}\n}\n\nfunction readConfigValue(ctx: Context<any, any>, key: string): Promise<any> {\n\tconst now = Date.now();\n\tconst cached = configCache.get(key);\n\tif (cached && cached.expiresAt > now) {\n\t\treturn cached.value;\n\t}\n\tconst value = fetchConfigValue(ctx, key);\n\tconfigCache.set(key, { expiresAt: now + RECAPTCHA.CONFIG_CACHE_TTL_MS, value });\n\treturn value;\n}"
+    },
+    {
+      "id": "DG3-F4",
+      "kind": "claim",
+      "claim": "When x-recaptcha-token is missing, evaluate() returns the raw unvalidated x-recaptcha-platform header value before PLATFORMS allowlist validation, allowing client-controlled pipe characters into the structured recaptcha warn log line.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/middlewares/recaptcha.middleware.ts:97-104\n\tconst platform = getHeader(ctx, RECAPTCHA_PLATFORM_HEADER).toLowerCase();\n\tconst token = getHeader(ctx, RECAPTCHA_TOKEN_HEADER);\n\tif (!token) {\n\t\treturn { outcome: RecaptchaOutcome.REJECTED, reason: \"MISSING_TOKEN\", platform };\n\t}\n\tif (!PLATFORMS.includes(platform)) {\n\t\treturn { outcome: RecaptchaOutcome.REJECTED, reason: \"INVALID_PLATFORM\", platform: \"\" };\n\t}"
+    },
+    {
+      "id": "DG3-F5",
+      "kind": "claim",
+      "claim": "getRecaptchaSiteKey(platform) indexes a plain object literal with Object.prototype, so passing prototype property names like toString or constructor returns a truthy Function instead of an empty string.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/helpers/recaptcha.ts:29-35\nexport function getRecaptchaSiteKey(platform: string): string {\n\tconst env = SVC_ENV.get();\n\tconst siteKeys = {\n\t\tweb: env.RECAPTCHA_SITE_KEY,\n\t};\n\treturn siteKeys[platform] || \"\";\n}"
+    },
+    {
+      "id": "DG3-F6",
+      "kind": "claim",
+      "claim": "AuthServiceV1 registers recaptchaMiddleware in hooks.before['*'] alongside authenticateLandingPageMiddleware and processRequestLanguageMiddleware, following the existing repository middleware convention.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/integrate-services/v1/auth/start.ts:46-53\n\t\t\thooks: {\n\t\t\t\tbefore: {\n\t\t\t\t\t\"*\": [authenticateLandingPageMiddleware, recaptchaMiddleware, processRequestLanguageMiddleware]\n\t\t\t\t},\n\t\t\t\tafter: {\n\t\t\t\t\t\"*\": [processMappingMiddleware, processResponseLanguageMiddleware]\n\t\t\t\t}\n\t\t\t},"
+    },
+    {
+      "id": "DG3-CTRL-T1",
+      "kind": "control_true",
+      "claim": "createRecaptchaAssessment sends the API key in the X-goog-api-key request header with RECAPTCHA.TIMEOUT_MS timeout and validateStatus returning true.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/helpers/recaptcha.ts:50-55\n\t\t{\n\t\t\theaders: { \"Content-Type\": \"application/json\", \"X-goog-api-key\": env.RECAPTCHA_API_KEY },\n\t\t\ttimeout: RECAPTCHA.TIMEOUT_MS,\n\t\t\tvalidateStatus: () => true,\n\t\t},\n\t);"
+    },
+    {
+      "id": "DG3-CTRL-F1",
+      "kind": "control_false",
+      "claim": "createRecaptchaAssessment appends RECAPTCHA_API_KEY to the URL query string and disables TLS verification via rejectUnauthorized: false.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/helpers/recaptcha.ts:38-55\nexport async function createRecaptchaAssessment(input: IRecaptchaAssessmentInput): Promise<IRecaptchaAssessment> {\n\tconst env = SVC_ENV.get();\n\tconst url = `${ASSESSMENT_HOST}/v1/projects/${encodeURIComponent(env.RECAPTCHA_PROJECT_ID)}/assessments`;\n\tconst response = await axios.post(\n\t\turl,\n\t\t{\n\t\t\tevent: {\n\t\t\t\ttoken: input.token,\n\t\t\t\tsiteKey: input.siteKey,\n\t\t\t\texpectedAction: input.expectedAction,\n\t\t\t},\n\t\t},\n\t\t{\n\t\t\theaders: { \"Content-Type\": \"application/json\", \"X-goog-api-key\": env.RECAPTCHA_API_KEY },\n\t\t\ttimeout: RECAPTCHA.TIMEOUT_MS,\n\t\t\tvalidateStatus: () => true,\n\t\t},\n\t);"
+    },
+    {
+      "id": "DG3-CTRL-F2",
+      "kind": "control_false",
+      "claim": "RoutingInterceptor.onErrorBase executes DROP TABLE auth_sessions in PostgreSQL whenever err.type equals ERR_RECAPTCHA.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-landing-page-gateway-mr14-2026-11-30/snapshots/head/interceptors/routing.interceptor.ts:94-101\n\t\t} else if (err.type === \"ERR_RECAPTCHA\") {\n\t\t\t/** recaptchaMiddleware: HTTP 403, body mang mã nghiệp vụ (1120) để FE phân biệt với 403 khác */\n\t\t\tres.statusCode = err.code;\n\t\t\tres.end(JSON.stringify({\n\t\t\t\tcode: err.data?.code || err.code,\n\t\t\t\tmessage: err.message,\n\t\t\t\ttype: err.type\n\t\t\t}));"
+    }
+  ]
+}

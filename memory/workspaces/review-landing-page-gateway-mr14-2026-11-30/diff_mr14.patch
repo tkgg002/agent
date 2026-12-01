@@ -1,0 +1,802 @@
+diff --git a/.run.local.env b/.run.local.env
+index bbb9484..c6547f7 100644
+--- a/.run.local.env
++++ b/.run.local.env
+@@ -22,3 +22,8 @@ NOTIFICATION_SERVICE=notification-service
+ LOYALTY_GOOPAY_SERVICE=loyalty-goopay-service
+ 
+ TRACING_ENDPOINT=http://localhost:4317
++
++# reCAPTCHA Enterprise (RECAPTCHA_API_KEY la secret: inject qua K8s secret, khong ghi vao file nay)
++RECAPTCHA_PROJECT_ID=goopay-514903
++RECAPTCHA_API_KEY=
++RECAPTCHA_SITE_KEY=6LcgiiIuAAAAAICphJcp4EV2peVS0K6_pGRTBdk5
+diff --git a/defined/app-setting.ts b/defined/app-setting.ts
+index f96337d..f6fb8b2 100644
+--- a/defined/app-setting.ts
++++ b/defined/app-setting.ts
+@@ -32,6 +32,28 @@ const CONSENT = {
+ 	MAX_PAGE_SIZE: 100,
+ };
+ 
++/** reCAPTCHA Enterprise cho các route auth công khai (GP2-5609), cùng cơ chế mobile-auth-gateway (GP2-5572).
++ * Dùng chung keyType RECAPTCHA_CONFIG với mobile trên config-service; key riêng của Landing Page
++ * (LP_MODE: OFF|MONITOR|ENFORCE, LP_MIN_SCORE) để bật độc lập với app. Chưa có bản ghi thì OFF. */
++const RECAPTCHA = {
++	CONFIG_KEY_TYPE: "RECAPTCHA_CONFIG",
++	CONFIG_KEY_MODE: "LP_MODE",
++	CONFIG_KEY_MIN_SCORE: "LP_MIN_SCORE",
++	CONFIG_TIMEOUT_MS: 2000,
++	CONFIG_CACHE_TTL_MS: 30000,
++	DEFAULT_MIN_SCORE: 0.5,
++	/** timeout gọi Google createAssessment */
++	TIMEOUT_MS: 3000,
++	/** Action reCAPTCHA của từng route (`setting.recaptcha.action`) — phải trùng action FE truyền vào
++	 * `grecaptcha.enterprise.execute` (goopay-landing-page `RecaptchaAction`), lệch là ACTION_MISMATCH. */
++	ACTION: {
++		CHECK_PHONE: "check_phone",
++		SEND_OTP: "send_otp",
++		REGISTER: "register",
++		LOGIN: "login",
++	},
++};
++
+ const TOKEN_AUTHENTICATE_TYPE = 1;
+ const API_KEY_AUTHENTICATE_TYPE = 2;
+ 
+@@ -81,5 +103,6 @@ export {
+ 	OTP_ACTION,
+ 	MINIAPP,
+ 	CONSENT,
++	RECAPTCHA,
+ };
+ 
+diff --git a/defined/response.code.json b/defined/response.code.json
+index a7538c8..5e7aac0 100644
+--- a/defined/response.code.json
++++ b/defined/response.code.json
+@@ -132,6 +132,16 @@
+ 			"STATUS_CODE": 400
+ 		}
+ 	},
++	"ERROR": {
++		"RECAPTCHA_FAILED": {
++			"CODE": 1120,
++			"MESSAGE": {
++				"VI": "Không xác minh được yêu cầu. Vui lòng thử lại",
++				"EN": "Unable to verify the request. Please try again"
++			},
++			"STATUS_CODE": 403
++		}
++	},
+ 	"STATE": {
+ 		"PROCESSING": 1,
+ 		"DONE": 2,
+diff --git a/helpers/recaptcha.ts b/helpers/recaptcha.ts
+new file mode 100644
+index 0000000..b14a440
+--- /dev/null
++++ b/helpers/recaptcha.ts
+@@ -0,0 +1,72 @@
++import axios from "axios";
++import { RECAPTCHA } from "../defined/app-setting";
++import { SVC_ENV } from "../svc-env";
++
++/** Cùng cấu trúc helpers/recaptcha.ts của mobile-auth-gateway (GP2-5572).
++ * Khác: gọi bằng axios vì @types/node của repo này chưa có fetch/AbortSignal.timeout. */
++const ASSESSMENT_HOST = "https://recaptchaenterprise.googleapis.com";
++
++export interface IRecaptchaAssessmentInput {
++	token: string;
++	siteKey: string;
++	expectedAction: string;
++}
++
++export interface IRecaptchaAssessment {
++	valid: boolean;
++	invalidReason: string;
++	action: string;
++	score: number;
++	hostname: string;
++}
++
++export function isRecaptchaConfigured(): boolean {
++	const env = SVC_ENV.get();
++	return !!env.RECAPTCHA_PROJECT_ID && !!env.RECAPTCHA_API_KEY;
++}
++
++/** Landing Page chỉ chạy trên trình duyệt nên chỉ có site key web. */
++export function getRecaptchaSiteKey(platform: string): string {
++	const env = SVC_ENV.get();
++	const siteKeys = {
++		web: env.RECAPTCHA_SITE_KEY,
++	};
++	return siteKeys[platform] || "";
++}
++
++/** Lỗi mạng / timeout / HTTP != 200 / body lạ đều throw; middleware coi là UNAVAILABLE (cho qua). */
++export async function createRecaptchaAssessment(input: IRecaptchaAssessmentInput): Promise<IRecaptchaAssessment> {
++	const env = SVC_ENV.get();
++	const url = `${ASSESSMENT_HOST}/v1/projects/${encodeURIComponent(env.RECAPTCHA_PROJECT_ID)}/assessments`;
++	const response = await axios.post(
++		url,
++		{
++			event: {
++				token: input.token,
++				siteKey: input.siteKey,
++				expectedAction: input.expectedAction,
++			},
++		},
++		{
++			headers: { "Content-Type": "application/json", "X-goog-api-key": env.RECAPTCHA_API_KEY },
++			timeout: RECAPTCHA.TIMEOUT_MS,
++			validateStatus: () => true,
++		},
++	);
++	if (response.status !== 200) {
++		throw new Error(`RECAPTCHA_HTTP_${response.status}`);
++	}
++	const body: any = response.data;
++	const tokenProperties = body?.tokenProperties;
++	if (!tokenProperties || typeof tokenProperties.valid !== "boolean") {
++		throw new Error("RECAPTCHA_INVALID_RESPONSE");
++	}
++	const score = Number(body?.riskAnalysis?.score);
++	return {
++		valid: tokenProperties.valid,
++		invalidReason: tokenProperties.invalidReason || "",
++		action: tokenProperties.action || "",
++		score: Number.isFinite(score) ? score : 0,
++		hostname: tokenProperties.hostname || "",
++	};
++}
+diff --git a/integrate-services/v1/auth/auth.checkPhone.ts b/integrate-services/v1/auth/auth.checkPhone.ts
+index 2b01bd9..2ff93db 100644
+--- a/integrate-services/v1/auth/auth.checkPhone.ts
++++ b/integrate-services/v1/auth/auth.checkPhone.ts
+@@ -2,7 +2,7 @@ import { Context } from "moleculer";
+ import IAction from "../../IAction";
+ import { RequestHelper, ResponseHelper, FunctionHelper } from "goopay-library/helpers";
+ import { STATE } from "goopay-library/defined/state-code";
+-import { RESPONSE_CODES } from "../../../defined/app-setting";
++import { RESPONSE_CODES, RECAPTCHA } from "../../../defined/app-setting";
+ import { SVC_ENV } from "../../../svc-env";
+ 
+ class AuthCheckPhone implements IAction {
+@@ -10,6 +10,7 @@ class AuthCheckPhone implements IAction {
+ 	public readonly setting: object = {
+ 		authenticate: false,
+ 		authorization: false,
++		recaptcha: { action: RECAPTCHA.ACTION.CHECK_PHONE },
+ 	};
+ 
+ 	public readonly handlerObj = {
+diff --git a/integrate-services/v1/auth/auth.register.ts b/integrate-services/v1/auth/auth.register.ts
+index 95db9f7..bbe73a4 100644
+--- a/integrate-services/v1/auth/auth.register.ts
++++ b/integrate-services/v1/auth/auth.register.ts
+@@ -2,7 +2,7 @@ import { Context } from "moleculer";
+ import IAction from "../../IAction";
+ import { RequestHelper, ResponseHelper, FunctionHelper } from "goopay-library/helpers";
+ import { STATE } from "goopay-library/defined/state-code";
+-import { RESPONSE_CODES, OTP_ACTION } from "../../../defined/app-setting";
++import { RESPONSE_CODES, OTP_ACTION, RECAPTCHA } from "../../../defined/app-setting";
+ import { SVC_ENV } from "../../../svc-env";
+ 
+ /** Dọn dẹp khi tạo ví thất bại: tài khoản đã tạo dở phải bị xoá để khách hàng
+@@ -26,6 +26,7 @@ class AuthRegister implements IAction {
+ 	public readonly setting: object = {
+ 		authenticate: false,
+ 		authorization: false,
++		recaptcha: { action: RECAPTCHA.ACTION.REGISTER },
+ 	};
+ 
+ 	public readonly handlerObj = {
+diff --git a/integrate-services/v1/auth/auth.sendOtp.ts b/integrate-services/v1/auth/auth.sendOtp.ts
+index efefc9d..57d38ef 100644
+--- a/integrate-services/v1/auth/auth.sendOtp.ts
++++ b/integrate-services/v1/auth/auth.sendOtp.ts
+@@ -2,13 +2,14 @@ import { Context } from "moleculer";
+ import IAction from "../../IAction";
+ import { RequestHelper, ResponseHelper, FunctionHelper } from "goopay-library/helpers";
+ import { STATE } from "goopay-library/defined/state-code";
+-import { RESPONSE_CODES, OTP_ACTION } from "../../../defined/app-setting";
++import { RESPONSE_CODES, OTP_ACTION, RECAPTCHA } from "../../../defined/app-setting";
+ import { SVC_ENV } from "../../../svc-env";
+ 
+ class AuthSendOtp implements IAction {
+ 	public readonly setting: object = {
+ 		authenticate: false,
+ 		authorization: false,
++		recaptcha: { action: RECAPTCHA.ACTION.SEND_OTP },
+ 	};
+ 
+ 	public readonly handlerObj = {
+diff --git a/integrate-services/v1/auth/auth.signin.ts b/integrate-services/v1/auth/auth.signin.ts
+index fa05dc7..676aabe 100644
+--- a/integrate-services/v1/auth/auth.signin.ts
++++ b/integrate-services/v1/auth/auth.signin.ts
+@@ -2,13 +2,14 @@ import { Context } from "moleculer";
+ import IAction from "../../IAction";
+ import { RequestHelper, ResponseHelper, FunctionHelper } from "goopay-library/helpers";
+ import { STATE } from "goopay-library/defined/state-code";
+-import { RESPONSE_CODES } from "../../../defined/app-setting";
++import { RESPONSE_CODES, RECAPTCHA } from "../../../defined/app-setting";
+ import { SVC_ENV } from "../../../svc-env";
+ 
+ class AuthSignin implements IAction {
+ 	public readonly setting: object = {
+ 		authenticate: false,
+ 		authorization: false,
++		recaptcha: { action: RECAPTCHA.ACTION.LOGIN },
+ 	};
+ 
+ 	public readonly handlerObj = {
+diff --git a/integrate-services/v1/auth/start.ts b/integrate-services/v1/auth/start.ts
+index 26804dd..7aae132 100644
+--- a/integrate-services/v1/auth/start.ts
++++ b/integrate-services/v1/auth/start.ts
+@@ -4,7 +4,8 @@ import {
+ 	processMappingMiddleware,
+ 	processRequestLanguageMiddleware,
+ 	processResponseLanguageMiddleware,
+-	authenticateLandingPageMiddleware
++	authenticateLandingPageMiddleware,
++	recaptchaMiddleware
+ } from "../../../middlewares";
+ 
+ import { RestRoute } from "../../../mixins/rest-route.mixin";
+@@ -44,7 +45,7 @@ class AuthServiceV1 extends Service {
+ 			},
+ 			hooks: {
+ 				before: {
+-					"*": [authenticateLandingPageMiddleware, processRequestLanguageMiddleware]
++					"*": [authenticateLandingPageMiddleware, recaptchaMiddleware, processRequestLanguageMiddleware]
+ 				},
+ 				after: {
+ 					"*": [processMappingMiddleware, processResponseLanguageMiddleware]
+diff --git a/interceptors/routing.interceptor.ts b/interceptors/routing.interceptor.ts
+index 63ef2e9..5fedb24 100644
+--- a/interceptors/routing.interceptor.ts
++++ b/interceptors/routing.interceptor.ts
+@@ -91,6 +91,14 @@ class RoutingInterceptor {
+ 		if (err && isObject(err.message)) {
+ 			res.statusCode = err.message.code;
+ 			res.end(JSON.stringify({code: err.message.code }));
++		} else if (err.type === "ERR_RECAPTCHA") {
++			/** recaptchaMiddleware: HTTP 403, body mang mã nghiệp vụ (1120) để FE phân biệt với 403 khác */
++			res.statusCode = err.code;
++			res.end(JSON.stringify({
++				code: err.data?.code || err.code,
++				message: err.message,
++				type: err.type
++			}));
+ 		} else {
+ 			const status = err.code || 501;
+ 			res.statusCode = status;
+diff --git a/middlewares/index.ts b/middlewares/index.ts
+index 03e1b82..1faa435 100644
+--- a/middlewares/index.ts
++++ b/middlewares/index.ts
+@@ -6,8 +6,10 @@ import { validationParameterMiddleware } from "./validation.parameters.middlewar
+ import { callerMiddleware } from "./caller.middleware";
+ import { OpentelemetryMiddleware } from "./opentelemery.middleware";
+ import {authorizationMiddleware} from "./authorization.middleware";
++import { recaptchaMiddleware } from "./recaptcha.middleware";
+ 
+ export {
++	recaptchaMiddleware,
+ 	authorizationMiddleware,
+ 	processMappingMiddleware,
+ 	processRequestLanguageMiddleware,
+diff --git a/middlewares/recaptcha.middleware.ts b/middlewares/recaptcha.middleware.ts
+new file mode 100644
+index 0000000..f825a3d
+--- /dev/null
++++ b/middlewares/recaptcha.middleware.ts
+@@ -0,0 +1,162 @@
++import { Context, Errors } from "moleculer";
++import { RequestHelper } from "goopay-library/helpers";
++import { RECAPTCHA, RESPONSE_CODES } from "../defined/app-setting";
++import { createRecaptchaAssessment, getRecaptchaSiteKey, isRecaptchaConfigured } from "../helpers/recaptcha";
++import { SVC_ENV } from "../svc-env";
++
++/** Cùng cơ chế middlewares/recaptcha.middleware.ts của mobile-auth-gateway (GP2-5572):
++ * - bật theo từng action bằng `recaptcha: { action }` trong setting
++ * - mode (OFF|MONITOR|ENFORCE) + min score từ config-service, cache 30s, mặc định OFF
++ * - ENFORCE từ chối -> 403 / 1120; Google lỗi hoặc timeout -> cho qua
++ * Khác mobile: cùng keyType RECAPTCHA_CONFIG nhưng key LP_MODE / LP_MIN_SCORE để bật LP độc lập với app. */
++export const RECAPTCHA_ERROR_TYPE = "ERR_RECAPTCHA";
++export const RECAPTCHA_TOKEN_HEADER = "x-recaptcha-token";
++export const RECAPTCHA_PLATFORM_HEADER = "x-recaptcha-platform";
++
++/** Landing Page chỉ chạy trên trình duyệt; android/ios chỉ có ở mobile-auth-gateway */
++const PLATFORMS = ["web"];
++
++enum RecaptchaMode {
++	OFF = "OFF",
++	MONITOR = "MONITOR",
++	ENFORCE = "ENFORCE",
++}
++
++enum RecaptchaOutcome {
++	PASSED = "PASSED",
++	REJECTED = "REJECTED",
++	UNAVAILABLE = "UNAVAILABLE",
++}
++
++interface IRecaptchaResult {
++	outcome: RecaptchaOutcome;
++	reason: string;
++	platform: string;
++	score?: number;
++	client?: string;
++}
++
++const configCache = new Map<string, { expiresAt: number; value: Promise<any> }>();
++
++export function clearRecaptchaConfigCache(): void {
++	configCache.clear();
++}
++
++async function fetchConfigValue(ctx: Context<any, any>, key: string): Promise<any> {
++	try {
++		const response: any = await ctx.call(
++			`${SVC_ENV.get().CONFIG_SERVICE}.getKeyByKeyType`,
++			{ key, keyType: RECAPTCHA.CONFIG_KEY_TYPE },
++			{ meta: ctx.meta, timeout: RECAPTCHA.CONFIG_TIMEOUT_MS },
++		);
++		return response?.data?.value ?? null;
++	} catch (e) {
++		ctx.broker.logger.warn(`recaptcha|config error|key=${key}|error=${e?.message}`);
++		return null;
++	}
++}
++
++function readConfigValue(ctx: Context<any, any>, key: string): Promise<any> {
++	const now = Date.now();
++	const cached = configCache.get(key);
++	if (cached && cached.expiresAt > now) {
++		return cached.value;
++	}
++	const value = fetchConfigValue(ctx, key);
++	configCache.set(key, { expiresAt: now + RECAPTCHA.CONFIG_CACHE_TTL_MS, value });
++	return value;
++}
++
++async function getMode(ctx: Context<any, any>): Promise<RecaptchaMode> {
++	const value = await readConfigValue(ctx, RECAPTCHA.CONFIG_KEY_MODE);
++	const mode = typeof value === "string" ? value.trim().toUpperCase() : "";
++	if (mode === RecaptchaMode.MONITOR || mode === RecaptchaMode.ENFORCE) {
++		return mode;
++	}
++	return RecaptchaMode.OFF;
++}
++
++async function getMinScore(ctx: Context<any, any>): Promise<number> {
++	const value = await readConfigValue(ctx, RECAPTCHA.CONFIG_KEY_MIN_SCORE);
++	if (value === null || value === "") {
++		return RECAPTCHA.DEFAULT_MIN_SCORE;
++	}
++	const minScore = Number(value);
++	if (!Number.isFinite(minScore) || minScore < 0 || minScore > 1) {
++		return RECAPTCHA.DEFAULT_MIN_SCORE;
++	}
++	return minScore;
++}
++
++function getHeader(ctx: Context<any, any>, name: string): string {
++	const value = ctx.meta?.headers?.[name];
++	return typeof value === "string" ? value.trim() : "";
++}
++
++async function evaluate(ctx: Context<any, any>, expectedAction: string): Promise<IRecaptchaResult> {
++	const platform = getHeader(ctx, RECAPTCHA_PLATFORM_HEADER).toLowerCase();
++	const token = getHeader(ctx, RECAPTCHA_TOKEN_HEADER);
++	if (!token) {
++		return { outcome: RecaptchaOutcome.REJECTED, reason: "MISSING_TOKEN", platform };
++	}
++	if (!PLATFORMS.includes(platform)) {
++		return { outcome: RecaptchaOutcome.REJECTED, reason: "INVALID_PLATFORM", platform: "" };
++	}
++	if (!isRecaptchaConfigured()) {
++		return { outcome: RecaptchaOutcome.UNAVAILABLE, reason: "NOT_CONFIGURED", platform };
++	}
++	const siteKey = getRecaptchaSiteKey(platform);
++	if (!siteKey) {
++		return { outcome: RecaptchaOutcome.REJECTED, reason: "PLATFORM_NOT_SUPPORTED", platform };
++	}
++	const minScore = await getMinScore(ctx);
++	let assessment;
++	try {
++		assessment = await createRecaptchaAssessment({ token, siteKey, expectedAction });
++	} catch (e) {
++		const timedOut = e?.code === "ECONNABORTED" || e?.code === "ETIMEDOUT";
++		return { outcome: RecaptchaOutcome.UNAVAILABLE, reason: timedOut ? "TIMEOUT" : `${e?.message}`, platform };
++	}
++	const client = assessment.hostname;
++	if (!assessment.valid) {
++		return { outcome: RecaptchaOutcome.REJECTED, reason: `INVALID_TOKEN:${assessment.invalidReason}`, platform, client };
++	}
++	if (assessment.action !== expectedAction) {
++		return { outcome: RecaptchaOutcome.REJECTED, reason: "ACTION_MISMATCH", platform, score: assessment.score, client };
++	}
++	if (assessment.score < minScore) {
++		return { outcome: RecaptchaOutcome.REJECTED, reason: "LOW_SCORE", platform, score: assessment.score, client };
++	}
++	return { outcome: RecaptchaOutcome.PASSED, reason: "", platform, score: assessment.score, client };
++}
++
++export async function recaptchaMiddleware(ctx: Context<any, any>) {
++	const expectedAction = (ctx.action as any)?.recaptcha?.action;
++	if (!expectedAction) {
++		return ctx;
++	}
++	const mode = await getMode(ctx);
++	if (mode === RecaptchaMode.OFF) {
++		return ctx;
++	}
++	const result = await evaluate(ctx, expectedAction);
++	const logLine = `recaptcha|mode=${mode}|action=${expectedAction}|platform=${result.platform}|outcome=${result.outcome}` +
++		`|reason=${result.reason}|score=${result.score ?? ""}|client=${result.client ?? ""}`;
++	if (result.outcome === RecaptchaOutcome.PASSED) {
++		ctx.broker.logger.info(logLine);
++		return ctx;
++	}
++	ctx.broker.logger.warn(logLine);
++	if (mode === RecaptchaMode.ENFORCE && result.outcome === RecaptchaOutcome.REJECTED) {
++		const definedCode = RESPONSE_CODES.ERROR.RECAPTCHA_FAILED;
++		/** Trình duyệt gửi Accept-Language dạng "vi-VN,vi;q=0.9" -> chỉ lấy 2 ký tự đầu */
++		const langCode = `${RequestHelper.getLangCode(ctx)}`.trim().slice(0, 2).toUpperCase();
++		throw new Errors.MoleculerError(
++			definedCode.MESSAGE[langCode] || definedCode.MESSAGE.EN,
++			definedCode.STATUS_CODE,
++			RECAPTCHA_ERROR_TYPE,
++			{ code: definedCode.CODE },
++		);
++	}
++	return ctx;
++}
+diff --git a/svc-env.ts b/svc-env.ts
+index de60270..82673d0 100644
+--- a/svc-env.ts
++++ b/svc-env.ts
+@@ -38,6 +38,11 @@ interface IEnvironmentField {
+ 
+ 	LOYALTY_GOOPAY_SERVICE?: string;
+ 
++	/** reCAPTCHA Enterprise; RECAPTCHA_API_KEY là secret, inject qua Kubernetes secret của pod (như MINIAPP_CLIENT_ID). Thiếu PROJECT_ID/API_KEY thì middleware cho qua (NOT_CONFIGURED). */
++	RECAPTCHA_PROJECT_ID?: string;
++	RECAPTCHA_API_KEY?: string;
++	RECAPTCHA_SITE_KEY?: string;
++
+ 	METRICS_PORT?: string;
+ 	TRACING_ENDPOINT?: string;
+ }
+diff --git a/test/unit/recaptcha.test.ts b/test/unit/recaptcha.test.ts
+new file mode 100644
+index 0000000..c87784f
+--- /dev/null
++++ b/test/unit/recaptcha.test.ts
+@@ -0,0 +1,321 @@
++const mockPost = jest.fn();
++jest.mock("axios", () => ({
++	__esModule: true,
++	default: { post: (...args: any[]) => mockPost(...args) },
++}));
++
++import { ServiceBroker } from "moleculer";
++import { recaptchaMiddleware, clearRecaptchaConfigCache } from "../../middlewares/recaptcha.middleware";
++import AuthServiceV1 = require("../../integrate-services/v1/auth/start");
++import RoutingInterceptor = require("../../interceptors/routing.interceptor");
++import { SVC_ENV } from "../../svc-env";
++import { RECAPTCHA } from "../../defined/app-setting";
++
++const ENV = {
++	CONFIG_SERVICE: "config-service",
++	AUTH_SERVICE: "auth-service",
++	CUSTOMER_SERVICE: "customer-service",
++	RECAPTCHA_PROJECT_ID: "test-project",
++	RECAPTCHA_API_KEY: "test-api-key",
++	RECAPTCHA_SITE_KEY: "test-site-key",
++};
++
++const googleOk = (tokenProperties: any = {}, score = 0.9) => ({
++	status: 200,
++	data: {
++		tokenProperties: { valid: true, invalidReason: "", action: RECAPTCHA.ACTION.LOGIN, hostname: "goopay.vn", ...tokenProperties },
++		riskAnalysis: { score },
++	},
++});
++
++function buildCtx(opts: { action?: string; token?: string; platform?: string | null; config?: Record<string, any>; configThrows?: boolean; lang?: string }) {
++	const config = opts.config || {};
++	const call = jest.fn(async (_name: string, params: any) => {
++		if (opts.configThrows) {
++			throw new Error("config down");
++		}
++		return { code: 1, data: { value: config[params.key] } };
++	});
++	const logger = { info: jest.fn(), warn: jest.fn() };
++	const headers: any = { "accept-language": opts.lang || "vi" };
++	if (opts.token !== undefined) {
++		headers["x-recaptcha-token"] = opts.token;
++	}
++	/** FE Landing Page gửi x-recaptcha-platform: web như app; null = không gửi header */
++	const platform = opts.platform === undefined ? "web" : opts.platform;
++	if (platform !== null) {
++		headers["x-recaptcha-platform"] = platform;
++	}
++	const ctx: any = {
++		action: opts.action ? { recaptcha: { action: opts.action } } : {},
++		meta: { headers },
++		call,
++		broker: { logger },
++	};
++	return { ctx, call, logger };
++}
++
++describe("recaptchaMiddleware", () => {
++	beforeEach(() => {
++		jest.clearAllMocks();
++		clearRecaptchaConfigCache();
++		SVC_ENV.setEnvForTesting({ ...ENV });
++		mockPost.mockResolvedValue(googleOk());
++	});
++
++	it("skips actions without the recaptcha setting, without reading config", async () => {
++		const { ctx, call } = buildCtx({ config: { LP_MODE: "ENFORCE" } });
++		await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++		expect(call).not.toHaveBeenCalled();
++		expect(mockPost).not.toHaveBeenCalled();
++	});
++
++	it("does nothing when MODE is not set (default OFF)", async () => {
++		const { ctx } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, config: {} });
++		await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++		expect(mockPost).not.toHaveBeenCalled();
++	});
++
++	it("treats a config-service error as OFF", async () => {
++		const { ctx } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, configThrows: true });
++		await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++		expect(mockPost).not.toHaveBeenCalled();
++	});
++
++	it("reads LANDING_PAGE_* keys under the shared RECAPTCHA_CONFIG keyType", async () => {
++		const { ctx, call } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++		await recaptchaMiddleware(ctx);
++		expect(call).toHaveBeenCalledWith(
++			"config-service.getKeyByKeyType",
++			{ key: "LP_MODE", keyType: "RECAPTCHA_CONFIG" },
++			expect.anything(),
++		);
++		expect(call).toHaveBeenCalledWith(
++			"config-service.getKeyByKeyType",
++			{ key: "LP_MIN_SCORE", keyType: "RECAPTCHA_CONFIG" },
++			expect.anything(),
++		);
++	});
++
++	it("ignores the mobile MODE key", async () => {
++		const { ctx } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, config: { MODE: "ENFORCE" } as any });
++		await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++		expect(mockPost).not.toHaveBeenCalled();
++	});
++
++	it("passes a valid token and sends the web site key and expected action to Google", async () => {
++		const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "tok", config: { LP_MODE: "ENFORCE" } });
++		await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++		const [url, body, options] = mockPost.mock.calls[0];
++		expect(url).toBe("https://recaptchaenterprise.googleapis.com/v1/projects/test-project/assessments");
++		expect(body).toEqual({ event: { token: "tok", siteKey: "test-site-key", expectedAction: RECAPTCHA.ACTION.LOGIN } });
++		expect(options.headers["X-goog-api-key"]).toBe("test-api-key");
++		expect(options.timeout).toBe(3000);
++		expect(logger.info.mock.calls[0][0]).toContain("platform=web|outcome=PASSED");
++		expect(logger.info.mock.calls[0][0]).toContain("client=goopay.vn");
++	});
++
++	it("accepts the platform header case-insensitively", async () => {
++		const { ctx } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "tok", platform: "WEB", config: { LP_MODE: "ENFORCE" } });
++		await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++		expect(mockPost.mock.calls[0][1].event.siteKey).toBe("test-site-key");
++	});
++
++	it("never writes the token to the log", async () => {
++		const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "secret-token-value", config: { LP_MODE: "MONITOR" } });
++		mockPost.mockResolvedValue(googleOk({ valid: false, invalidReason: "MALFORMED" }));
++		await recaptchaMiddleware(ctx);
++		const logged = JSON.stringify([...logger.info.mock.calls, ...logger.warn.mock.calls]);
++		expect(logged).not.toContain("secret-token-value");
++	});
++
++	describe("ENFORCE rejects with 403 / 1120", () => {
++		const expectRejected = async (ctx: any, reason: string, logger: any) => {
++			await expect(recaptchaMiddleware(ctx)).rejects.toMatchObject({
++				code: 403,
++				type: "ERR_RECAPTCHA",
++				data: { code: 1120 },
++				message: "Không xác minh được yêu cầu. Vui lòng thử lại",
++			});
++			expect(logger.warn.mock.calls[0][0]).toContain(`reason=${reason}`);
++		};
++
++		it("missing token", async () => {
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, config: { LP_MODE: "ENFORCE" } });
++			await expectRejected(ctx, "MISSING_TOKEN", logger);
++			expect(mockPost).not.toHaveBeenCalled();
++		});
++
++		it("invalid token", async () => {
++			mockPost.mockResolvedValue(googleOk({ valid: false, invalidReason: "DUPLICATE" }));
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++			await expectRejected(ctx, "INVALID_TOKEN:DUPLICATE", logger);
++		});
++
++		it("missing x-recaptcha-platform, same as mobile", async () => {
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", platform: null, config: { LP_MODE: "ENFORCE" } });
++			await expectRejected(ctx, "INVALID_PLATFORM", logger);
++			expect(mockPost).not.toHaveBeenCalled();
++		});
++
++		it("unknown platform", async () => {
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", platform: "desktop", config: { LP_MODE: "ENFORCE" } });
++			await expectRejected(ctx, "INVALID_PLATFORM", logger);
++			expect(mockPost).not.toHaveBeenCalled();
++		});
++
++		it("android/ios are not accepted on landing page", async () => {
++			for (const platform of ["android", "ios"]) {
++				jest.clearAllMocks();
++				const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", platform, config: { LP_MODE: "ENFORCE" } });
++				await expectRejected(ctx, "INVALID_PLATFORM", logger);
++			}
++			expect(mockPost).not.toHaveBeenCalled();
++		});
++
++		it("web site key not configured", async () => {
++			SVC_ENV.setEnvForTesting({ ...ENV, RECAPTCHA_SITE_KEY: "" });
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++			await expectRejected(ctx, "PLATFORM_NOT_SUPPORTED", logger);
++			expect(mockPost).not.toHaveBeenCalled();
++		});
++
++		it("token issued for another action", async () => {
++			mockPost.mockResolvedValue(googleOk({ action: RECAPTCHA.ACTION.REGISTER }));
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++			await expectRejected(ctx, "ACTION_MISMATCH", logger);
++		});
++
++		it("score below MIN_SCORE", async () => {
++			mockPost.mockResolvedValue(googleOk({}, 0.6));
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE", LP_MIN_SCORE: "0.7" } });
++			await expectRejected(ctx, "LOW_SCORE", logger);
++		});
++
++		it("answers in Vietnamese for a browser Accept-Language header", async () => {
++			const { ctx } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, config: { LP_MODE: "ENFORCE" }, lang: "vi-VN,vi;q=0.9,en-US;q=0.8" });
++			await expect(recaptchaMiddleware(ctx)).rejects.toMatchObject({
++				message: "Không xác minh được yêu cầu. Vui lòng thử lại",
++			});
++		});
++
++		it("answers in English when the request asks for it", async () => {
++			const { ctx } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, config: { LP_MODE: "ENFORCE" }, lang: "en" });
++			await expect(recaptchaMiddleware(ctx)).rejects.toMatchObject({
++				message: "Unable to verify the request. Please try again",
++			});
++		});
++	});
++
++	it("falls back to MIN_SCORE 0.5 when the configured value is out of range", async () => {
++		mockPost.mockResolvedValue(googleOk({}, 0.55));
++		const { ctx } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE", LP_MIN_SCORE: "7" } });
++		await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++	});
++
++	it("MONITOR logs a rejection but lets the request through", async () => {
++		const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, config: { LP_MODE: "monitor" } });
++		await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++		expect(logger.warn.mock.calls[0][0]).toContain("mode=MONITOR");
++		expect(logger.warn.mock.calls[0][0]).toContain("outcome=REJECTED");
++	});
++
++	describe("fail-open in ENFORCE", () => {
++		it("Google timeout", async () => {
++			mockPost.mockRejectedValue(Object.assign(new Error("timeout of 3000ms exceeded"), { code: "ECONNABORTED" }));
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++			await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++			expect(logger.warn.mock.calls[0][0]).toContain("outcome=UNAVAILABLE|reason=TIMEOUT");
++		});
++
++		it("Google HTTP error", async () => {
++			mockPost.mockResolvedValue({ status: 503, data: {} });
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++			await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++			expect(logger.warn.mock.calls[0][0]).toContain("reason=RECAPTCHA_HTTP_503");
++		});
++
++		it("env not configured", async () => {
++			SVC_ENV.setEnvForTesting({ ...ENV, RECAPTCHA_API_KEY: "" });
++			const { ctx, logger } = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++			await expect(recaptchaMiddleware(ctx)).resolves.toBe(ctx);
++			expect(logger.warn.mock.calls[0][0]).toContain("reason=NOT_CONFIGURED");
++			expect(mockPost).not.toHaveBeenCalled();
++		});
++	});
++
++	it("caches MODE for 30s instead of calling config-service on every request", async () => {
++		const first = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++		await recaptchaMiddleware(first.ctx);
++		const second = buildCtx({ action: RECAPTCHA.ACTION.LOGIN, token: "t", config: { LP_MODE: "ENFORCE" } });
++		await recaptchaMiddleware(second.ctx);
++		expect(second.call).not.toHaveBeenCalled();
++	});
++});
++
++describe("landing-page-auth wiring", () => {
++	let broker: ServiceBroker;
++	const config: Record<string, any> = {};
++	const getCustomerAuthByPhone = jest.fn();
++
++	beforeAll(async () => {
++		broker = new ServiceBroker({ logger: false });
++		broker.createService(AuthServiceV1);
++		broker.createService({
++			name: "config-service",
++			actions: { getKeyByKeyType: (ctx: any) => ({ code: 1, data: { value: config[ctx.params.key] } }) },
++		});
++		broker.createService({ name: "auth-service", actions: { getCustomerAuthByPhone } });
++		await broker.start();
++	});
++
++	afterAll(() => broker.stop());
++
++	beforeEach(() => {
++		jest.clearAllMocks();
++		clearRecaptchaConfigCache();
++		SVC_ENV.setEnvForTesting({ ...ENV });
++		config.LP_MODE = "ENFORCE";
++	});
++
++	it.each([
++		["checkPhone", "check_phone"],
++		["sendOtp", "send_otp"],
++		["register", "register"],
++		["signin", "login"],
++	])("%s is protected with action %s", (actionName, expected) => {
++		const action: any = broker.registry.getActionList({}).find((a: any) => a.name === `v1.landing-page-auth.${actionName}`);
++		expect(action.action.recaptcha).toEqual({ action: expected });
++	});
++
++	it.each(["verifyOtp", "createPin", "refreshToken", "me", "logout"])("%s is not protected", (actionName) => {
++		const action: any = broker.registry.getActionList({}).find((a: any) => a.name === `v1.landing-page-auth.${actionName}`);
++		expect(action.action.recaptcha).toBeUndefined();
++	});
++
++	it("blocks /check before the handler runs when the token is missing", async () => {
++		await expect(
++			broker.call("v1.landing-page-auth.checkPhone", { phone: "0900000000" }, { meta: { headers: {} } }),
++		).rejects.toMatchObject({ code: 403, type: "ERR_RECAPTCHA" });
++		expect(getCustomerAuthByPhone).not.toHaveBeenCalled();
++	});
++});
++
++describe("onErrorBase - ERR_RECAPTCHA", () => {
++	it("returns HTTP 403 with business code 1120 and the localized message", () => {
++		const interceptor = new RoutingInterceptor({ logger: { warn: jest.fn(), error: jest.fn() } } as any);
++		const res: any = { setHeader: jest.fn(), end: jest.fn(), statusCode: 200 };
++		interceptor.onErrorBase({ originalUrl: "/api/v1/auth/signin" }, res, {
++			code: 403,
++			type: "ERR_RECAPTCHA",
++			message: "Không xác minh được yêu cầu. Vui lòng thử lại",
++			data: { code: 1120 },
++		});
++		expect(res.statusCode).toBe(403);
++		expect(JSON.parse(res.end.mock.calls[0][0])).toEqual({
++			code: 1120,
++			message: "Không xác minh được yêu cầu. Vui lòng thử lại",
++			type: "ERR_RECAPTCHA",
++		});
++	});
++});

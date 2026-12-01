@@ -1,0 +1,3 @@
+# 09 Tasks solution — vega_collect (chờ APPROVE)
+Một phương án: batch thu thập hằng ngày 12:15 từ 4 nguồn có luật cứng, dedupe theo state_key với feedback + gold, gửi /v1/systemone/feedback (auto_fit=false), rồi 1 lần /fit (dùng cache). Guard hiện có tự bỏ head xấu. Không đổi --workers (đo workers=3: max 0.8s, 0/12 trên 3s). Không bắt buộc launchd riêng cho Vega.
+Rủi ro đã biết: nhãn FLAG-resolved suy ra CORRECT chưa được người kiểm; state của nó (claim + chuỗi resolved) khác định dạng control (claim+evidence+flow) -> có thể lệch phân phối. Bắt buộc lấy mẫu kiểm tay (T2) trước khi bật nguồn đó.

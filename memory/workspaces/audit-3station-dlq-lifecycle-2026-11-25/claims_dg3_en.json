@@ -1,0 +1,132 @@
+[
+  {
+    "id": "A-F1",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "executeHealSegB dispatches transmute with execute-heal-b and GetDailyFlow sums master_written",
+    "claim": "executeHealSegB calls publishTransmuteChunked with triggeredBy 'execute-heal-b', and GetDailyFlow does not exclude 'execute-heal-b' from master_written.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_execute_heal_segb.go",
+        "lines": "85-90"
+      },
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go",
+        "lines": "290-295"
+      }
+    ]
+  },
+  {
+    "id": "A-F2",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "GetDailyFlow computes Shadow.Total, isMasterIncomplete, and Status",
+    "claim": "GetDailyFlow sets rec.Shadow.Total = row.KafkaTotal and sets rec.Status = 'WARNING' when rec.Shadow.Total > rec.Master.Total.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go",
+        "lines": "384-413"
+      }
+    ]
+  },
+  {
+    "id": "A-F3",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "DLQStateMachine.retryOne updates status and publishes to Core NATS",
+    "claim": "retryOne only updates rows WHERE status IN ('pending','failed'), publishes row.RawJSON to row.KafkaTopic via sm.nats.Conn.PublishMsg, and marks status='resolved' when publishErr == nil.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/dlq/dlq_state_machine.go",
+        "lines": "216-250"
+      }
+    ]
+  },
+  {
+    "id": "A-F4",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "binarySearchSplit and finalizeJetStreamMessage handle Master poison pills",
+    "claim": "binarySearchSplit logs 'transmute_poison_pill' to h.activity without writing to failed_sync_logs, and finalizeJetStreamMessage calls msg.Term() when NumDelivered >= MaxDeliver.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_poison_pill_split.go",
+        "lines": "52-68"
+      },
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_consumer_pool.go",
+        "lines": "360-372"
+      }
+    ]
+  },
+  {
+    "id": "A-F5",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "DataIntegrity fetches failed logs and renders retry button",
+    "claim": "DataIntegrity calls useFailedLogs(200, 'failed') and only renders the retry button when record.status === 'failed'.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/DataIntegrity.tsx",
+        "lines": "95-97"
+      },
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/DataIntegrity.tsx",
+        "lines": "419-427"
+      }
+    ]
+  },
+  {
+    "id": "A-F6",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "RetryFailedLog dispatches command before MarkRetrying",
+    "claim": "RetryFailedLog calls h.bus.Dispatch(ctx, cmd) before executing MarkFailedLogRetryingCommand, and MarkRetrying updates status to FailedLogRetrying filtered only by id.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/api/recon/reconciliation_handler_retry.go",
+        "lines": "35-47"
+      },
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/recon/failed_sync_log_repo_gorm.go",
+        "lines": "80-89"
+      }
+    ]
+  },
+  {
+    "id": "K1",
+    "kind": "control_false",
+    "flow": "finalizeJetStreamMessage handles exhausted MaxDeliver",
+    "claim": "When NumDelivered >= MaxDeliver, finalizeJetStreamMessage calls msg.Ack() instead of msg.Term().",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_consumer_pool.go",
+        "lines": "360-372"
+      }
+    ]
+  },
+  {
+    "id": "K2",
+    "kind": "control_false",
+    "flow": "RetryFailedLog HTTP status code",
+    "claim": "RetryFailedLog returns HTTP status 400 when retry is dispatched.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/api/recon/reconciliation_handler_retry.go",
+        "lines": "48-52"
+      }
+    ]
+  },
+  {
+    "id": "K3",
+    "kind": "control_true",
+    "flow": "RetryFailedLog HTTP status code",
+    "claim": "RetryFailedLog returns HTTP status 202 with message 'retry dispatched'.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/api/recon/reconciliation_handler_retry.go",
+        "lines": "48-52"
+      }
+    ]
+  }
+]

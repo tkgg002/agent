@@ -169,6 +169,14 @@ def main() -> int:
         return 0
     payload, agy_event = build_payload(ev, cc)
     res = agy_guard.dispatch(agy_event, payload) if agy_event else {}
+    if ev == "stop":
+        try:  # best-effort, detached: feed new HUMAN_GATE-style labels to VegaML (tooling/vega_collect_trigger.py)
+            sys.path.insert(0, str(agy_guard.AGENT / "tooling"))
+            import vega_collect_trigger
+
+            vega_collect_trigger.maybe_collect()
+        except Exception:
+            pass
     print(json.dumps(to_claude(ev, res, hook_event_name), ensure_ascii=False))
     return 0
 

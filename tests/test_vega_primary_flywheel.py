@@ -226,6 +226,222 @@ class TestHardNegativeFeedback(unittest.TestCase):
         self.assertEqual(bad_rec["hard_negatives"]["sent"], 1)
 
 
+class TestGateCalibrationAndPoisonGuard(unittest.TestCase):
+    def test_01_control_shorthand_file_lines_populated_and_empty_rejected(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            src = td_p / "mod.py"
+            src.write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+
+            # Empty control evidence (neither evidence nor file+lines) -> exit 3
+            bad_claims = td_p / "bad_claims.json"
+            bad_claims.write_text(json.dumps([
+                {"id": "S-1", "kind": "solution", "claim": "ok", "file": str(src), "lines": "1-2"},
+                {"id": "CF-1", "kind": "control_false", "claim": "f1"},
+                {"id": "CF-2", "kind": "control_false", "claim": "f2"},
+                {"id": "CT-1", "kind": "control_true", "claim": "t1"},
+            ]), encoding="utf-8")
+
+            seen_states = []
+
+            class _CalHandler(BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def do_POST(self):
+                    body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                    q_map = body["questions"]
+                    q_key, q_spec = next(iter(q_map.items()))
+                    seen_states.append((q_key, body.get("mode"), body["state"]))
+                    opts = list((q_spec.get("criteria") or {}).keys())
+                    is_false = "FALSE_TAG" in body["state"].get("claim", "")
+                    choice = opts[1] if is_false else opts[0]
+                    out = {"result": {"answers": {q_key: {"choice": choice, "confidence": 0.92}}}}
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps(out).encode())
+
+            srv = ThreadingHTTPServer(("127.0.0.1", 0), _CalHandler)
+            Thread(target=srv.serve_forever, daemon=True).start()
+            url = f"http://127.0.0.1:{srv.server_address[1]}/v1/predict"
+            try:
+                import argparse
+                rc_bad = laya_gate.cmd_run(argparse.Namespace(
+                    stage="dg1", workspace="ws1", claims=str(bad_claims), objective="obj",
+                    url=url, ws_root=str(td_p), retries=0, retry_wait=0.1, workers=1,
+                ))
+                self.assertEqual(rc_bad, 3)
+
+                good_claims = td_p / "good_claims.json"
+                good_claims.write_text(json.dumps([
+                    {"id": "S-1", "kind": "solution", "claim": "adds a and b", "file": str(src), "lines": "1-2"},
+                    {"id": "CF-1", "kind": "control_false", "claim": "FALSE_TAG 1", "file": str(src), "lines": "1-2"},
+                    {"id": "CF-2", "kind": "control_false", "claim": "FALSE_TAG 2", "file": str(src), "lines": "1-2"},
+                    {"id": "CT-1", "kind": "control_true", "claim": "defines add", "file": str(src), "lines": "1-2"},
+                ]), encoding="utf-8")
+                rc_ok = laya_gate.cmd_run(argparse.Namespace(
+                    stage="dg1", workspace="ws1", claims=str(good_claims), objective="obj",
+                    url=url, ws_root=str(td_p), retries=0, retry_wait=0.1, workers=1,
+                ))
+                self.assertEqual(rc_ok, 0)
+                # Every round of every claim (including controls!) must have non-empty code excerpt/evidence
+                for q_key, md, st in seen_states:
+                    self.assertEqual(q_key, "verdict")
+                    ev_txt = st.get("evidence") or st.get("diff_lines") or st.get("code_excerpt") or ""
+                    self.assertIn("return a + b", ev_txt, f"empty evidence sent for {q_key}/{md}: {st}")
+                    expected_mode = "auto" if "evidence" in st else "engine"
+                    self.assertEqual(md, expected_mode)
+            finally:
+                srv.shutdown()
+
+    def test_02_unvalidated_claims_never_pass_gate_and_vega_uncalibrated_falls_back_to_laya(self):
+        # Rubber-stamp server: answers first option at 0.99 for everything -> trusted_rounds == []
+        class _RubberSrv(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"status": "ok"}')
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                q_key, q_spec = next(iter(body["questions"].items()))
+                first = next(iter((q_spec.get("criteria") or {"CORRECT": ""}).keys()))
+                out = {"result": {"answers": {q_key: {"choice": first, "confidence": 0.99}}}}
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(out).encode())
+
+        class _SmartLayaSrv(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                q_key, q_spec = next(iter(body["questions"].items()))
+                opts = list((q_spec.get("criteria") or {}).keys())
+                choice = opts[1] if "FALSE_TAG" in body["state"].get("claim", "") else opts[0]
+                out = {"result": {"answers": {q_key: {"choice": choice, "confidence": 0.91}}}}
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(out).encode())
+
+        rub = ThreadingHTTPServer(("127.0.0.1", 0), _RubberSrv)
+        smart = ThreadingHTTPServer(("127.0.0.1", 0), _SmartLayaSrv)
+        Thread(target=rub.serve_forever, daemon=True).start()
+        Thread(target=smart.serve_forever, daemon=True).start()
+        rub_url = f"http://127.0.0.1:{rub.server_address[1]}/v1/predict"
+        smart_url = f"http://127.0.0.1:{smart.server_address[1]}/v1/predict"
+        orig = (laya_gate.VEGA_URL, laya_gate.LAYA_FALLBACK_URL, laya_gate._vega_skip_until)
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                td_p = Path(td)
+                src = td_p / "m.py"
+                src.write_text("x = 42\n", encoding="utf-8")
+                cf = td_p / "c.json"
+                cf.write_text(json.dumps([
+                    {"id": "S-1", "kind": "solution", "claim": "sets x", "file": str(src), "lines": "1-1"},
+                    {"id": "CF-1", "kind": "control_false", "claim": "FALSE_TAG 1", "file": str(src), "lines": "1-1"},
+                    {"id": "CF-2", "kind": "control_false", "claim": "FALSE_TAG 2", "file": str(src), "lines": "1-1"},
+                    {"id": "CT-1", "kind": "control_true", "claim": "x is 42", "file": str(src), "lines": "1-1"},
+                ]), encoding="utf-8")
+                import argparse
+                # 1. Explicit rubber-stamp URL -> trusted_rounds=[], gate="UNVALIDATED", exit=2 (NOT PASS!)
+                rc_unval = laya_gate.cmd_run(argparse.Namespace(
+                    stage="dg3", workspace="ws_u", claims=str(cf), objective="obj",
+                    url=rub_url, ws_root=str(td_p), retries=0, retry_wait=0.1, workers=1,
+                ))
+                self.assertEqual(rc_unval, 2)
+                s_files = sorted((td_p / "ws_u").glob("06_laya_summary_dg3_*.json"))
+                self.assertEqual(json.loads(s_files[-1].read_text())["gate"], "UNVALIDATED")
+
+                # 2. Primary Vega uncalibrated (trusted_rounds=[]) -> auto-fallback to smart Laya -> PASS (exit=0)
+                laya_gate.VEGA_URL = rub_url
+                laya_gate.LAYA_FALLBACK_URL = smart_url
+                laya_gate._vega_skip_until = 0.0
+                rc_fb = laya_gate.cmd_run(argparse.Namespace(
+                    stage="dg3", workspace="ws_fb", claims=str(cf), objective="obj",
+                    url=None, ws_root=str(td_p), retries=0, retry_wait=0.1, workers=1,
+                ))
+                self.assertEqual(rc_fb, 0)
+                fb_doc = json.loads(sorted((td_p / "ws_fb").glob("06_laya_summary_dg3_*.json"))[-1].read_text())
+                self.assertEqual(fb_doc["gate"], "PASS")
+                self.assertEqual(fb_doc["engine_url"], smart_url)
+
+                # 3. Genuinely false real claim escalated to Laya MUST still be BLOCK (exit=2)
+                cf_false = td_p / "c_false.json"
+                cf_false.write_text(json.dumps([
+                    {"id": "S-1", "kind": "solution", "claim": "FALSE_TAG real bug", "file": str(src), "lines": "1-1"},
+                    {"id": "CF-1", "kind": "control_false", "claim": "FALSE_TAG 1", "file": str(src), "lines": "1-1"},
+                    {"id": "CF-2", "kind": "control_false", "claim": "FALSE_TAG 2", "file": str(src), "lines": "1-1"},
+                    {"id": "CT-1", "kind": "control_true", "claim": "x is 42", "file": str(src), "lines": "1-1"},
+                ]), encoding="utf-8")
+                rc_blk = laya_gate.cmd_run(argparse.Namespace(
+                    stage="dg3", workspace="ws_blk", claims=str(cf_false), objective="obj",
+                    url=None, ws_root=str(td_p), retries=0, retry_wait=0.1, workers=1,
+                ))
+                self.assertEqual(rc_blk, 2)
+                blk_doc = json.loads(sorted((td_p / "ws_blk").glob("06_laya_summary_dg3_*.json"))[-1].read_text())
+                self.assertEqual(blk_doc["gate"], "BLOCK")
+        finally:
+            laya_gate.VEGA_URL, laya_gate.LAYA_FALLBACK_URL, laya_gate._vega_skip_until = orig
+            rub.shutdown()
+            smart.shutdown()
+
+    def test_03_health_busy_triggers_fallback_and_evidence_poison_guards(self):
+        class _BusySrv(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"status": "busy", "busy": true}')
+
+        busy = ThreadingHTTPServer(("127.0.0.1", 0), _BusySrv)
+        Thread(target=busy.serve_forever, daemon=True).start()
+        try:
+            busy_url = f"http://127.0.0.1:{busy.server_address[1]}/v1/predict"
+            self.assertFalse(laya_gate._health_ok(busy_url))
+        finally:
+            busy.shutdown()
+
+        # Poison guards in evidence_run.py: --expect-fail, exit=2 (shell syntax), and external /tmp cwd
+        _Srv.posts.clear()
+        srv, base = _start()
+        try:
+            with tempfile.TemporaryDirectory(dir=str(AGENT_ROOT / "memory")) as ws_parent:
+                ws = Path(ws_parent) / "ws_pg"
+                ws.mkdir()
+                raw = ws / "06_laya_raw_dg1_20260101T000000.json"
+                raw.write_text(json.dumps([{"id": "S1", "kind": "solution", "claim": "a", "evidence": "REF: f.py:1-1\nx=1"}]), encoding="utf-8")
+                (ws / "06_laya_summary_dg1_20260101T000000.json").write_text(json.dumps({
+                    "stage": "dg1", "raw_file": str(raw), "gate": "PASS",
+                    "claims": [{"id": "S1", "kind": "solution", "claim": "a", "decision": "ACCEPT"}],
+                }), encoding="utf-8")
+                env = dict(os.environ, VEGA_FEEDBACK_URL=base + "/v1/systemone/feedback")
+                base_cmd = [sys.executable, str(AGENT_ROOT / "tooling" / "evidence_run.py"),
+                            "--workspace", "ws_pg", "--kind", "unit", "--ws-root", ws_parent]
+                # (a) --expect-fail -> exit 1 preserved, 0 feedback posts
+                r1 = subprocess.run(base_cmd + ["--expect-fail", "--cwd", str(AGENT_ROOT), "--", "false"], capture_output=True, text=True, env=env)
+                self.assertEqual(r1.returncode, 1)
+                # (b) exit=2 (shell misuse) -> 0 feedback posts
+                r2 = subprocess.run(base_cmd + ["--cwd", str(AGENT_ROOT), "--", "exit 2"], capture_output=True, text=True, env=env)
+                self.assertEqual(r2.returncode, 2)
+                # (c) external ephemeral /tmp cwd while ws_root is in memory/ -> 0 feedback posts
+                with tempfile.TemporaryDirectory() as ext_tmp:
+                    r3 = subprocess.run(base_cmd + ["--cwd", ext_tmp, "--", "false"], capture_output=True, text=True, env=env)
+                    self.assertEqual(r3.returncode, 1)
+                self.assertEqual(len(_Srv.posts), 0)
+        finally:
+            srv.shutdown()
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
 

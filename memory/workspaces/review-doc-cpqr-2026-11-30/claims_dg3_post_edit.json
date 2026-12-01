@@ -1,0 +1,48 @@
+[
+  {
+    "id": "A-POST1",
+    "kind": "audit",
+    "basis": "code",
+    "claim": "Hàng A5 sau khi cập nhật ghi chuẩn PEM trao đổi public key là X.509 / SPKI hay PKCS#1 và lưu ý PKCS#8 chỉ dùng cho private key nội bộ.",
+    "evidence": "REF: /Users/trainguyen/Documents/review/doc-cpqr.ini:11-11\n| **A5** | **Mục 1.5 & Mục 1.7** | **Thiếu chuẩn khóa RSA và phiên bản JDK của code mẫu:** Chỉ nêu thuật toán `SHA256withRSA`, không chốt độ dài khóa tối thiểu (`2048-bit` hay `4096-bit`), padding (`PKCS#1 v1.5` vs `RSA-PSS`) và chuẩn định dạng PEM trao đổi **public key** (`X.509 / SPKI` `-----BEGIN PUBLIC KEY-----` hay `PKCS#1` `-----BEGIN RSA PUBLIC KEY-----`; lưu ý `PKCS#8` chỉ dùng cho private key nội bộ). Đoạn code mẫu Java ở Mục 1.7 dùng `HexFormat.of()` yêu cầu từ **JDK 17 trở lên** nhưng không ghi chú. | Tốn vòng lặp hỗ trợ kỹ thuật khi onboard đối tác gửi sai chuẩn PEM public key, khóa yếu `1024-bit`, hoặc biên dịch lỗi trên nền tảng Java 8/11. |"
+  },
+  {
+    "id": "A-POST2",
+    "kind": "audit",
+    "basis": "code",
+    "claim": "Hàng A7 nằm trọn trên 1 dòng và đã bổ sung 2 hàng mới A8 và A9 cho Nhóm A tổng cộng 09 lỗi.",
+    "evidence": "REF: /Users/trainguyen/Documents/review/doc-cpqr.ini:1-1\n## Nhóm A: 09 Lỗi mâu thuẫn & Khuyết đặc tả trực tiếp trên văn bản `v1.0`\nREF: /Users/trainguyen/Documents/review/doc-cpqr.ini:13-15\n| **A7** | **Mục 1.5, 2.4, Mục 3 (ý 5, ý 10) & Mục 4** | **Khuyết thông số vận hành cho Retry, Hoàn tiền & Bàn giao:** (1) Không ghi thời hạn tối đa được phép gọi `Cancel-or-Refund` sau khi `Charge SUCCESS` (trong ngày `T` hay `T+N`); (2) Không có khuyến nghị chu kỳ polling/backoff và ngưỡng dừng khi hoàn tiền bất đồng bộ trả `PROCESSING`; (3) Không nêu ngưỡng Rate Limit `HTTP 429` (và có trả header `Retry-After` không); (4) Mục 3 (ý 10) ghi thời gian lưu trữ `Query` sẽ thông báo khi cấp thông tin tích hợp, nhưng danh sách bàn giao ở Mục 1.5 lại quên liệt kê mục này. | Đối tác dễ viết vòng lặp polling dày đặc gây nghẽn `HTTP 429`, hoặc gọi hoàn tiền cho giao dịch quá hạn đối soát mà không biết giới hạn ngày. |\n| **A8** | **Mục 1.7 (Bước 2) & Mục 2.2–2.5** | **Công thức `[pre-sign data]` của `GP-SIGN` lặp 3 header đầu & thiếu quy định chữ hoa/thường Hex:** Mục 1.7 (Bước 2) định nghĩa `[pre-sign data] = GP-MERCHANT-CODE + GP-API-KEY + GP-TIMESTAMP + <các trường ở dòng \"Chuỗi ký GP-SIGN\" của API>` và chỉ lưu ý không nối lặp `bodySign`. Tuy nhiên, cả 4 dòng `\"Chuỗi ký GP-SIGN\"` ở Mục 2.2–2.5 **đã bao gồm sẵn** `GP-MERCHANT-CODE + GP-API-KEY + GP-TIMESTAMP +` ở đầu. Đồng thời, tài liệu chỉ ghi kết quả HMAC *\"dạng hex (64 ký tự)\"* mà không chốt bắt buộc **chữ thường (`lowercase`)** hay không phân biệt hoa/thường. | Dev đối tác ghép chuỗi theo đúng công thức Mục 1.7 sẽ nối trùng 2 lần 3 header đầu, hoặc xuất Hex chữ hoa (thường gặp ở C#/Go `%X`) và dính lỗi `401 ERR_AUTH` ngay khi tích hợp. |\n| **A9** | **Mục 1.3 (Bước 3), 2.2–2.5, Mục 3 (ý 3) & Mục 4** | **Mâu thuẫn retry `Resolve`, thiếu `1108`/`2` ở \"Lỗi chung\" & điểm mờ `101`/`3001`/`partnerTransactionId`:** (1) Mục 1.3 (Bước 3) ghi *\"Resolve lỗi, timeout hoặc mã không hợp lệ: không thanh toán\"*, nhưng bảng Mục 4 (mã `1108`, `2`, `HTTP 5xx/timeout`) hướng dẫn *\"API khác: thử lại\"* (`thử lại 01 lần`); (2) Dòng *\"Lỗi chung 401, 422, 429, 3028: xem mục 4\"* ở cả 4 API Mục 2.2–2.5 đều bỏ sót `1108`, `2` (và `5xx/timeout`); (3) Mục 3 (ý 3) xếp mã lỗi cấu hình `101` vào nhóm *\"tạo lệnh mới\"* và quên liệt kê mã `3001` (lệnh đã bị hủy đón đầu); (4) Mục 2.4 chưa định nghĩa xử lý khi gửi `partnerTransactionId` không khớp trong `Cancel-or-Refund` (trả `2404`/`19` hay bỏ qua, khác với `Query` ở Mục 2.5 đã chốt trả `2404`). | Đối tác lúng túng khi cài đặt chính sách retry cho `Resolve`, dễ bỏ sót nhánh xử lý mã `1108`/`2` khi chỉ đọc từng API riêng lẻ, hoặc không rõ hành vi khi truyền `partnerTransactionId` vào `Cancel-or-Refund`. |"
+  },
+  {
+    "id": "A-POST3",
+    "kind": "audit",
+    "basis": "code",
+    "claim": "Hàng A3 đã phân biệt Java/C# crash JSON parser còn Go encoding/json âm thầm gán zero-value 0 làm fail verify data.bodySign.",
+    "evidence": "REF: /Users/trainguyen/Documents/review/doc-cpqr.ini:9-9\n| **A3** | **Mục 2.1 so với Mục 2.2, 2.3, 2.4 & 2.5** | **Khuyết đặc tả Nullability ở cả 4 bảng Response & Điểm mù `NOT_FOUND`:** Bảng Mục 2.1 và 4 bảng Request đều có đủ 3 cột `Bắt buộc / Rỗng / Null`, nhưng cả 4 bảng Response (Mục 2.2–2.5) đều bị lược bỏ 3 cột này. Nặng nhất ở Mục 2.5 (`Query`): khi `transactionStatus = NOT_FOUND` (chỉ có lệnh hủy đón đầu, GooPay chưa từng nhận `Charge`), tài liệu không định nghĩa `transactionTime`, `amount`, `currency` trả về `null` hay số `0`. Ở Mục 2.3, cột diễn giải của `reasonMessage` không ghi có thể `null`, còn ở Mục 2.4 cả `reasonCode` và `reasonMessage` đều không ghi có thể `null` dù sample thực tế trả `null`. | Các ngôn ngữ định kiểu tĩnh khai báo kiểu nguyên thủy không nhận `null` cho `transactionTime` / `amount` sẽ crash JSON parser khi gặp bản ghi `NOT_FOUND` (Java với `FAIL_ON_NULL_FOR_PRIMITIVES`, C# `System.Text.Json`), hoặc âm thầm gán zero-value `0` như Go (`encoding/json`) gây sai dữ liệu và fail bước verify `data.bodySign`. |"
+  },
+  {
+    "id": "A-POST4",
+    "kind": "audit",
+    "basis": "code",
+    "claim": "Câu mở đầu Nhóm B và Nhóm C ghi rõ cần đối chiếu xác nhận với code Backend thực tế.",
+    "evidence": "REF: /Users/trainguyen/Documents/review/doc-cpqr.ini:21-21\nCác điểm này **không phải lỗi mâu thuẫn nội bộ trên văn bản** *(quy tắc đã được mô tả tường minh trong đặc tả `v1.0`; cần đối chiếu xác nhận với code Backend thực tế)*, nhưng cơ chế hoạt động tạo ra bẫy kỹ thuật sát thương cao nếu không đóng khung cảnh báo đậm cho đội Dev đối tác:\nREF: /Users/trainguyen/Documents/review/doc-cpqr.ini:40-40\nĐây là các đánh đổi thiết kế (design trade-offs) thể hiện trực tiếp trên đặc tả `v1.0` *(cần đối chiếu với bản triển khai Backend thực tế)* mà đội Backend, Dữ liệu và Vận hành của GooPay cần kiểm soát ở tầng hạ tầng và quy trình nội bộ:"
+  },
+  {
+    "id": "A-CTRL-T1",
+    "kind": "control_true",
+    "claim": "Mục 2.3 quy định trường currency có giá trị cố định là VND.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_v1.0.md:252-252\n| [Body]  currency   | String [3]   | Có   | Không   | Không   | Giá trị cố định VND.   |"
+  },
+  {
+    "id": "A-CTRL-F1",
+    "kind": "control_false",
+    "claim": "Mục 2.3 quy định trường currency có giá trị cố định là USD.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_v1.0.md:252-252\n| [Body]  currency   | String [3]   | Có   | Không   | Không   | Giá trị cố định VND.   |"
+  },
+  {
+    "id": "A-CTRL-F2",
+    "kind": "control_false",
+    "claim": "Mục 1.6 quy định GP-TIMESTAMP có 10 chữ số theo giây và cho phép lệch tối đa 60 phút.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_v1.0.md:107-107\nGP-TIMESTAMP: thời điểm gọi request, epoch timestamp đến mili giây (13 chữ số, ví dụ: 1795575605000). Lệch quá 5 phút so với giờ GooPay thì request bị từ chối."
+  }
+]

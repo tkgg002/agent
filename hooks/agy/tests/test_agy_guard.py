@@ -1062,6 +1062,147 @@ class TestAgyGuard(unittest.TestCase):
         self.assertIn(agy_guard.VERBATIM_USER_AUDIT_PROMPT, res_stop_2.get("reason", ""))
         self.assertEqual((self.state_dir / "c31.0.stop").read_text(encoding="utf-8"), "2")
 
+    # 32. active_ws: chuỗi lệnh `find -not -path '*/memory/workspaces/*'` không được coi là workspace
+    def test_32_active_ws_ignores_glob_in_command(self) -> None:
+        cmd = f"find . -not -path '*{self.ws_root}/*' -not -path '*/.git/*'"
+        st = [{"tool_calls": [{"name": "run_command", "args": {"CommandLine": cmd}}]}]
+        self.assertIsNone(agy_guard.active_ws(st, self.ws_root))
+
+    # 33. active_ws: match rác phía trước không che match workspace có thật phía sau
+    def test_33_active_ws_returns_existing_workspace(self) -> None:
+        (self.ws_root / "real-ws").mkdir()
+        cmd = f"ls '{self.ws_root}/*' && cat {self.ws_root}/real-ws/05_progress_x.md"
+        st = [{"tool_calls": [{"name": "run_command", "args": {"CommandLine": cmd}}]}]
+        self.assertEqual(agy_guard.active_ws(st, self.ws_root), "real-ws")
+
+    # 34. active_ws: tên slug hợp lệ nhưng thư mục không tồn tại -> None
+    def test_34_active_ws_nonexistent_slug_none(self) -> None:
+        st = [{"tool_calls": [{"name": "read_file", "args": {"Path": f"{self.ws_root}/ghost-ws/01_r.md"}}]}]
+        self.assertIsNone(agy_guard.active_ws(st, self.ws_root))
+
+    # 35. is_src: script trong thư mục scratch của agent không phải source; file dự án vẫn là source
+    def test_35_is_src_excludes_scratch_roots(self) -> None:
+        old = agy_guard.SCRATCH_ROOTS
+        agy_guard.SCRATCH_ROOTS = (self.tmp / "brain",)
+        try:
+            self.assertFalse(agy_guard.is_src(str(self.tmp / "brain" / "conv" / "scratch" / "a.py")))
+            self.assertTrue(agy_guard.is_src(str(self.tmp / "app" / "a.py")))
+        finally:
+            agy_guard.SCRATCH_ROOTS = old
+
+    # 36. src_edits: write bị deny (status ERROR) không tính; DONE tính; không khớp số kết quả -> vẫn tính
+    def test_36_src_edits_skips_failed_write(self) -> None:
+        f = str(self.tmp / "app" / "a.go")
+        call = {"tool_calls": [{"name": "write_file", "args": {"Path": f}}]}
+        self.assertEqual(agy_guard.src_edits([call, {"type": "GENERIC", "status": "ERROR"}]), [])
+        self.assertEqual(agy_guard.src_edits([call, {"type": "GENERIC", "status": "DONE"}]), [(0, f)])
+        self.assertEqual(agy_guard.src_edits([call]), [(0, f)])
+
+    # 37. H7: turn chỉ đọc workspace (ls/grep) không chạy verify_governance
+    def test_37_h7_read_only_workspace_turn_not_linted(self) -> None:
+        ws_dir = self.ws_root / "feat-ro"
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "xem giúp workspace"},
+                {"tool_calls": [{"name": "run_command", "args": {"CommandLine": f"ls {ws_dir}/ && grep -n x {ws_dir}/05_progress_a.md"}}]},
+            ]
+        )
+        res = agy_guard.handle_stop(
+            {"conversationId": "c37", "transcriptPath": tr},
+            mem_root=self.mem_root, ws_root=self.ws_root, state_dir=self.state_dir, run_linter=True,
+        )
+        self.assertEqual(res, {})
+        self.assertFalse(agy_guard.wrote_workspace([{"tool_calls": [{"name": "run_command", "args": {"CommandLine": f"ls {ws_dir}/"}}]}]))
+        self.assertFalse(agy_guard.wrote_workspace([{"tool_calls": [{"name": "run_command", "args": {"CommandLine": f"grep -n x {ws_dir}/a.md 2>&1 >/dev/null"}}]}]))
+        self.assertTrue(agy_guard.wrote_workspace([{"tool_calls": [{"name": "run_command", "args": {"CommandLine": f"echo x >> {ws_dir}/05_progress_a.md"}}]}]))
+
+    # 38. H7: close_task.py check/finalize thay cho git diff + DG3 + 05_progress; lý do chặn có CLOSE_HINT
+    def test_38_h7_accepts_close_task_and_shows_hint(self) -> None:
+        ws_dir = self.ws_root / "feat-ct"
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        (ws_dir / "06_laya_summary_dg3_t.json").write_text(json.dumps({"gate": "PASS"}), encoding="utf-8")
+        src_file = self.tmp / "app" / "svc.go"
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "approve"},
+                {"tool_calls": [{"name": "replace_file_content", "args": {"TargetFile": str(src_file)}}]},
+                {"tool_calls": [{"name": "run_command", "args": {"CommandLine": f"python3 tooling/close_task.py check --workspace feat-ct --claims {ws_dir}/c.json --test 'go test ./...'"}}]},
+                {"tool_calls": [{"name": "run_command", "args": {"CommandLine": "python3 tooling/close_task.py finalize --workspace feat-ct --suffix x --note ok"}}]},
+            ]
+        )
+        res = agy_guard.handle_stop(
+            {"conversationId": "c38", "transcriptPath": tr},
+            mem_root=self.mem_root, ws_root=self.ws_root, state_dir=self.state_dir, run_linter=False,
+        )
+        reason = res.get("reason", "")
+        self.assertEqual(res.get("decision"), "continue")  # vẫn thiếu audit_report
+        self.assertIn("audit_report", reason)
+        self.assertNotIn("DG3: chưa chạy lại", reason)
+        self.assertNotIn("05_progress: chưa append", reason)
+        self.assertIn("close_task.py finalize --workspace feat-ct", reason)
+
+    # 39. H4: APPROVE trong USER_INPUT mở turn có ghi 09 (+DG1 PASS) -> ask (không force_ask)
+    def test_39_h4_same_turn_approve_accepted(self) -> None:
+        ws_dir = self.ws_root / "feat-x"
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        (ws_dir / "06_laya_summary_dg1_test.json").write_text(json.dumps({"gate": "PASS"}), encoding="utf-8")
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "approve sửa lỗi X"},
+                {
+                    "tool_calls": [
+                        {"name": "write_to_file", "args": {"TargetFile": str(ws_dir / "05_progress_x.md")}},
+                        {"name": "write_to_file", "args": {"TargetFile": str(ws_dir / "09_tasks_solution_x.md")}},
+                    ]
+                },
+            ]
+        )
+        res = agy_guard.handle_pre_write(
+            {
+                "transcriptPath": tr,
+                "toolCall": {"name": "replace_file_content", "args": {"TargetFile": str(self.tmp / "app" / "service.go"), "ReplacementContent": "package main"}},
+            },
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+        )
+        self.assertEqual(res["decision"], "ask")
+
+    # 40. approval_scan_start: task thường lùi về USER_INPUT mở turn; clean-room chỉ sau 09
+    def test_40_approval_scan_start_clean_room_strict(self) -> None:
+        st = [{"type": "USER_INPUT"}, {"tool_calls": []}, {"tool_calls": []}]
+        self.assertEqual(agy_guard.approval_scan_start(st, 2, clean_room=False), 0)
+        self.assertEqual(agy_guard.approval_scan_start(st, 2, clean_room=True), 3)
+        self.assertEqual(agy_guard.approval_scan_start(st, -1, clean_room=False), 0)
+
+    def _h5(self, cmd: str) -> dict:
+        return agy_guard.handle_pre_command({"toolCall": {"name": "run_command", "args": {"CommandLine": cmd}}})
+
+    # 41. H5: lệnh cấm chỉ nằm trong thân heredoc GHI RA FILE -> không chặn
+    def test_41_h5_file_heredoc_body_not_denied(self) -> None:
+        cmd = "cat > ws/01_req.md <<'EOF'\n- giữ cổng H5: cấm git push, git reset --hard\nEOF\necho done"
+        self.assertEqual(self._h5(cmd)["decision"], "ask")
+        self.assertEqual(self._h5("tee -a ws/05.md <<EOF\ngit push origin main\nEOF")["decision"], "ask")
+        # T8: phần đuôi có $(date) (không thực thi file vừa ghi) vẫn được bỏ thân heredoc
+        self.assertEqual(self._h5('cat > ws/a.md <<EOF\ngit push\nEOF\necho "- [$(date +%F)] START" >> ws/05.md')["decision"], "ask")
+
+    # 42. H5: vẫn chặn lệnh cấm ngoài heredoc / heredoc chảy vào trình thông dịch
+    def test_42_h5_exec_heredocs_still_denied(self) -> None:
+        for cmd in (
+            "git push origin main",
+            "bash <<EOF\ngit push origin main\nEOF",
+            "cat <<EOF | sh\ngit push origin main\nEOF",
+            "cat > f.md <<EOF\nx\nEOF\ngit push origin main",
+            "cat > f.md <<EOF && git push origin main\nx\nEOF",
+            'bash -c "$(cat > /tmp/x <<EOF\ngit push origin main\nEOF\n)"',
+            "tee >(bash) <<EOF\ngit push origin main\nEOF",
+            "cat > f.txt <<EOF\ngit push origin main\nEOF\nbash f.txt",
+            "cat > run <<EOF\ngit push origin main\nEOF\nchmod +x run && ./run",
+            "cat > f.txt <<EOF\ngit push origin main\nEOF\n. f.txt",
+        ):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(self._h5(cmd)["decision"], "deny")
+
 
 if __name__ == "__main__":
     unittest.main()

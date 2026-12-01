@@ -1,0 +1,192 @@
+{
+  "claims": [
+    {
+      "id": "F-01-SCHEMA-COL",
+      "kind": "claim",
+      "claim": "buildDisbursementWhere directly queries core.cd_flow, core.merchant_trans_id, core.connector_code, core.sender_party_type, and core.sender_merchant_id on public.transaction_history without checking whether those columns exist.",
+      "flow": "PartnerDisbursementTransPgModel.findPage / count -> buildDisbursementWhere",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/models/trans-his-pg/partner-disbursement-trans-pg.model.ts",
+          "lines": "84-110"
+        }
+      ]
+    },
+    {
+      "id": "F-02-PAYER-CODE",
+      "kind": "claim",
+      "claim": "toPayerMerchantFilter looks up params.payerCode only as a merchantCode in MerchantModel, and addMerchantFilters sets payerMerchantIds to an empty array when lookup.payerMerchantId is null.",
+      "flow": "PartnerDisbursementTransExport.findMerchantIds -> addMerchantFilters -> buildDisbursementWhere",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans.export.ts",
+          "lines": "22-25"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "53-53"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "119-130"
+        }
+      ]
+    },
+    {
+      "id": "F-03-DATE-RANGE",
+      "kind": "claim",
+      "claim": "ExceedDateRangeValidator.validate checks dateTo.diff(dateFr, 'days') <= MAX_DAYS_EXPORT without verifying dateTo >= dateFr, and buildCriteria passes params.dateFr and params.dateTo directly into new Date().",
+      "flow": "PartnerDisbursementTransExportPure.validate & getConfig -> buildCriteria",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts",
+          "lines": "18-30"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "132-140"
+        }
+      ]
+    },
+    {
+      "id": "F-04-SHEET-NAME",
+      "kind": "claim",
+      "claim": "FILE_NAME_SUFFIX.en is '_Partner_Disbursement_Transactions' and getConfig prepends DD-MM-YYYY to form fileName.en, which BaseExportProcessor passes directly as sheetName to FileGenerator.",
+      "flow": "getConfig -> BaseExportProcessor.execute -> new FileGenerator(jobId, sheetName, ...)",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.defined.ts",
+          "lines": "22-32"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "154-161"
+        },
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/logics/processors/BaseExportProcessor.ts",
+          "lines": "178-179"
+        }
+      ]
+    },
+    {
+      "id": "F-05-FORMULA-INJ",
+      "kind": "claim",
+      "claim": "transformRow outputs merchantTransId, merchantEmail, payer.code, maskName(payer.name), connector, and transactionType without formula-prefix sanitization, and maskWord keeps the first character of a multi-character word intact.",
+      "flow": "PartnerDisbursementTransExport.transformRow -> PartnerDisbursementTransExportPure.transformRow",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "55-69"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "166-184"
+        }
+      ]
+    },
+    {
+      "id": "F-06-CHUNK-TOTAL",
+      "kind": "claim",
+      "claim": "GetAllPartnerDisbursementTransExportHandler counts rows using transReader.count(criteria) without transactionType while filtering items by transactionType in memory, and getConfig does not specify a custom chunkSize.",
+      "flow": "GetAllPartnerDisbursementTransExportHandler.readPage -> toItems",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts",
+          "lines": "55-82"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts",
+          "lines": "100-111"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "151-164"
+        }
+      ]
+    },
+    {
+      "id": "F-07-LOCKFILE",
+      "kind": "claim",
+      "claim": "package.json declares @goopay/goopay-library at ^1.6.7 whereas yarn.lock in the repository still resolves @goopay/goopay-library to version 1.1.9.",
+      "flow": "Dependency lockfile consistency check",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/package.json",
+          "lines": "42-45"
+        },
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/yarn.lock",
+          "lines": "250-256"
+        }
+      ]
+    },
+    {
+      "id": "F-08-NUM-CAST",
+      "kind": "claim",
+      "claim": "isNumericText only checks !Number.isNaN(Number(text)) before converting billId via String(Number(billId)), toAmount returns Number(String(value)) without finite validation, and addCodeFilters splits params.status without trimming items.",
+      "flow": "billIdSql, toAmount, and addCodeFilters input coercion",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/models/trans-his-pg/partner-disbursement-trans-pg.model.ts",
+          "lines": "67-82"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "79-84"
+        },
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "104-108"
+        }
+      ]
+    },
+    {
+      "id": "F-09-DOUBLE-VAL",
+      "kind": "claim",
+      "claim": "PartnerDisbursementTransExport calls PartnerDisbursementTransExportPure.validate both in validate() during request enqueue and again in buildConfig() during worker execution.",
+      "flow": "PartnerDisbursementTransExport.validate & getConfig -> buildConfig",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/logics/export/trans-his/partner-disbursement-trans.export.ts",
+          "lines": "35-60"
+        }
+      ]
+    },
+    {
+      "id": "CTRL-TRUE-DG3",
+      "kind": "control_true",
+      "claim": "PaymentBillReader.findDisbursementBills queries paymentBills with { _id: { $in: billIds } }, selects DISBURSEMENT_BILL_FIELDS, and calls lean().exec().",
+      "flow": "PaymentBillReader.findDisbursementBills",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/models/payment-bill/payment-bill.reader.ts",
+          "lines": "23-29"
+        }
+      ]
+    },
+    {
+      "id": "CTRL-FALSE-DG3-1",
+      "kind": "control_false",
+      "claim": "PaymentBillReader.findDisbursementBills deletes matching bills using deleteMany instead of reading them with find.",
+      "flow": "PaymentBillReader.findDisbursementBills",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/models/payment-bill/payment-bill.reader.ts",
+          "lines": "23-29"
+        }
+      ]
+    },
+    {
+      "id": "CTRL-FALSE-DG3-2",
+      "kind": "control_false",
+      "claim": "PartnerDisbursementTransPgModel uses SQL OFFSET pagination instead of keyset cursor pagination on (core.created_at, core.id).",
+      "flow": "PartnerDisbursementTransPgModel.findPage -> buildPageSql",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/.gemini/antigravity/brain/cc382cb9-8cd7-4bc7-9681-bbe032cacb32/scratch/head-0a71749/models/trans-his-pg/partner-disbursement-trans-pg.model.ts",
+          "lines": "112-122"
+        }
+      ]
+    }
+  ]
+}

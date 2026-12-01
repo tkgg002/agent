@@ -1,0 +1,84 @@
+[
+  {
+    "id": "A-FIX-1",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F1-masking",
+    "claim": "MaskJSONPayload stamps _dlq_masked = true on masked map payloads in masking_service.go.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/governance/masking_service.go:168-179\n\t}\n\tbindingID := ms.resolveBindingID(bindingKey)\n\tmask := ms.resolveMaskMap(bindingID)\n\tmasked := ms.maskAnyRecursive(bindingID, parsed, mask, \"\")\n\tif m, ok := masked.(map[string]interface{}); ok {\n\t\tif _, hasAfter := m[\"after\"]; hasAfter || m[\"before\"] != nil {\n\t\t\tm[\"_dlq_masked\"] = true\n\t\t}\n\t}\n\tout, err := json.Marshal(masked)\n\tif err != nil {\n\t\tms.logWarn(\"marshal masked payload failed\", zap.Int64(\"bindingID\", bindingID), zap.Error(err))"
+  },
+  {
+    "id": "A-FIX-2",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F1-F4-dlq-executor",
+    "claim": "DLQExecutor computes preMasked as !refetchedFromSource && envelopePreMasked before calling mapShadowPayload.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:358-368\n\t}\n\n\t// F1 (B-SEC-02): Only skip masking when payload is not refetched AND came pre-masked\n\t// (either already mapped by batch_buffer_dlq or envelope explicitly marked _dlq_masked=true).\n\tpreMasked := !refetchedFromSource && envelopePreMasked\n\tmappedCols, rawJSONStr, pgPKField, mapErr := e.mapShadowPayload(ctx, bindingID, tableName, pkField, payload, isDelete, preMasked)\n\tif mapErr != nil {\n\t\treturn \"\", mapErr\n\t}\n\thash := utils.CalculateHash(payload)\n"
+  },
+  {
+    "id": "A-FIX-3",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F2-dlq-shutdown",
+    "claim": "dlq_worker calls exec.ReleaseInterruptedLease when errors.Is(applyErr, errDLQReplayInterrupted) is true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:374-386\n\t\treturn\n\t}\n\n\tif errors.Is(applyErr, errDLQReplayInterrupted) {\n\t\tnextAt := doneAt.Add(15 * time.Second)\n\t\tif relErr := exec.ReleaseInterruptedLease(ctx, r, nextAt, applyErr.Error()); relErr != nil && w.logger != nil {\n\t\t\tw.logger.Warn(\"dlq worker: release interrupted lease failed\", zap.Uint64(\"id\", r.ID), zap.Error(relErr))\n\t\t}\n\t\tw.totalRetrying.Add(1)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"interrupted\").Inc()\n\t\tif w.logger != nil {\n\t\t\tw.logger.Info(\"dlq retry interrupted (shutdown/pause); released lease without burning retry_count\",\n\t\t\t\tzap.Uint64(\"id\", r.ID), zap.String(\"table\", r.TargetTable), zap.Error(applyErr))"
+  },
+  {
+    "id": "A-FIX-4",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F5-dlq-lease-cas",
+    "claim": "FailedSyncLogRepo.ExtendManualLease returns (bool, error) and guards WHERE with status <> 'resolved'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/shadow/failed_sync_log_repo.go:179-197\nfunc (r *FailedSyncLogRepo) ExtendManualLease(ctx context.Context, row shadowmodel.FailedSyncLog, now time.Time, lease time.Duration) (bool, error) {\n\tif r == nil || r.db == nil {\n\t\treturn false, fmt.Errorf(\"failed sync log repo database not configured\")\n\t}\n\tif lease <= 0 {\n\t\tlease = 5 * time.Minute\n\t}\n\twhereTime, args := \"\", []any{now, now.Add(lease), row.ID}\n\tif !row.CreatedAt.IsZero() {\n\t\twhereTime = \" AND created_at = ?\"\n\t\targs = append(args, row.CreatedAt)\n\t}\n\tres := r.db.WithContext(ctx).Exec(\n\t\t`UPDATE cdc_system.failed_sync_logs SET status = 'retrying', last_retry_at = ?, next_retry_at = ? WHERE id = ?`+whereTime+` AND status IN ('pending', 'failed', 'retrying', 'dead_letter') AND status <> 'resolved'`,\n\t\targs...,\n\t)\n\treturn res.RowsAffected > 0, res.Error\n}\n"
+  },
+  {
+    "id": "A-FIX-5",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F7-run-epoch-fencing",
+    "claim": "CDS TransmuteJobRepo.TouchHeartbeat updates updated_at for PENDING and RUNNING jobs while fencing by [run_epoch=N] without pause_requested = false.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/transmute_job_repo.go:418-439\n\t}\n\treturn result.PauseRequested || result.Status == \"USER_PAUSED\"\n}\n\n// TouchHeartbeat refreshes updated_at for a live worker even while pause_requested=true\n// so ClaimRecoverableJobs only sweeps genuinely dead workers (>45s without heartbeat) to USER_PAUSED (F7 / B-LOG-01).\n// Fenced by [run_epoch=N] when present so a stale pre-Resume worker cannot keep a newer epoch alive.\nfunc (r *TransmuteJobRepo) TouchHeartbeat(ctx context.Context, jobID string) error {\n\tif jobID == \"\" {\n\t\treturn nil\n\t}\n\tif expectedEpoch, hasEpoch := RunEpochFromContext(ctx); hasEpoch && expectedEpoch > 0 {\n\t\treturn r.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.transmute_jobs SET updated_at = NOW() WHERE job_id = ? AND cancel_requested = false AND status IN ('PENDING', 'RUNNING') AND error_message LIKE ?`,\n\t\t\tjobID, fmt.Sprintf(\"%%[run_epoch=%d]%%\", expectedEpoch),\n\t\t).Error\n\t}\n\treturn r.db.WithContext(ctx).Exec(\n\t\t`UPDATE cdc_system.transmute_jobs SET updated_at = NOW() WHERE job_id = ? AND cancel_requested = false AND status IN ('PENDING', 'RUNNING') AND (error_message IS NULL OR error_message NOT LIKE '%[run_epoch=%')`,\n\t\tjobID,\n\t).Error\n}"
+  },
+  {
+    "id": "A-FIX-6",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F8-watermark-barrier",
+    "claim": "kafka_consumer.go calls kc.eventHandler.RecordFailedOffset(msg.Topic, msg.Partition, msg.Offset) when kc.writeDLQ returns an error.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/kafka_consumer.go:521-531\n\t\t\tif procErr != nil {\n\t\t\t\tif dlqErr := kc.writeDLQ(ctx, msg, procErr); dlqErr != nil {\n\t\t\t\t\tmetrics.DLQWriteFail.Inc()\n\t\t\t\t\tif kc.eventHandler != nil {\n\t\t\t\t\t\tkc.eventHandler.RecordFailedOffset(msg.Topic, msg.Partition, msg.Offset)\n\t\t\t\t\t}\n\t\t\t\t\tif kc.dlqCircuitBreaker != nil {\n\t\t\t\t\t\tkc.dlqCircuitBreaker.RecordDLQWrite(ctx)\n\t\t\t\t\t}\n\t\t\t\t\tdlqErrType := classifyKafkaErr(dlqErr)\n\t\t\t\t\tobservability.Ctx(spanCtx, kc.logger).Error(fmt.Sprintf(\"kafka DLQ write failed skipping offset commit component=kafka_consumer op=write_dlq topic=%s partition=%d offset=%d payload_bytes=%d err_type=%s err=%s\","
+  },
+  {
+    "id": "A-FIX-7",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F20-F26-cms",
+    "claim": "CMS system_health_queries sets dlq_query_error_message to the static string 'failed to query DLQ metrics' and sets unresolved_count to nil on dlqQueryErr != nil.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_queries.go:263-276\n\t\t\"active_snapshots\":      activeSnapshots,\n\t\t\"active_transmutes\":     activeTransmutes,\n\t}\n\tif dlqQueryErr != nil {\n\t\tres[\"dlq_query_error\"] = true\n\t\tres[\"dlq_query_error_message\"] = \"failed to query DLQ metrics\"\n\t\tres[\"unresolved_count\"] = nil\n\t\tif c.logger != nil {\n\t\t\tc.logger.Warn(\"failed_sync_logs DLQ aggregate query failed; preserving existing DLQ alerts (fail-closed)\", zap.Error(dlqQueryErr))\n\t\t}\n\t} else {\n\t\tres[\"unresolved_count\"] = dlqRow.UnresolvedCount\n\t\tres[\"failed_count\"] = dlqRow.FailedCount\n\t\tres[\"retrying_count\"] = dlqRow.RetryingCount"
+  },
+  {
+    "id": "A-FIX-8",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F29-web",
+    "claim": "SystemHealthPanels sets dlqUnresolved to null whenever dlqQueryError is true instead of falling back to failed.count_1h.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealthPanels.tsx:198-207\n  const tablesRegistered =\n    (worker?.tables_registered as number) ?? (pgInfo?.tables_registered as number) ?? 0;\n  const oom15m = failed.oom_count_15m ?? 0;\n  const oom1h = failed.oom_count_1h ?? 0;\n  const dlqQueryError = Boolean(failed.dlq_query_error) || failed.unresolved_count == null;\n  const dlqUnresolved = dlqQueryError ? null : failed.unresolved_count ?? null;\n  const dlqDeadLetter = failed.dead_letter_count ?? 0;\n  const dlqRetrying = failed.retrying_count ?? 0;\n  const dlqResolved24h = failed.resolved_24h_count ?? 0;\n  const recentDLQRecoveries = Array.isArray(failed.recent_dlq_recoveries) ? failed.recent_dlq_recoveries : [];"
+  },
+  {
+    "id": "K1",
+    "kind": "control_false",
+    "claim": "dlq_executor.go deletes the shadow table with DROP TABLE and exits the process instead of calling mapShadowPayload.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:358-368\n\t}\n\n\t// F1 (B-SEC-02): Only skip masking when payload is not refetched AND came pre-masked\n\t// (either already mapped by batch_buffer_dlq or envelope explicitly marked _dlq_masked=true).\n\tpreMasked := !refetchedFromSource && envelopePreMasked\n\tmappedCols, rawJSONStr, pgPKField, mapErr := e.mapShadowPayload(ctx, bindingID, tableName, pkField, payload, isDelete, preMasked)\n\tif mapErr != nil {\n\t\treturn \"\", mapErr\n\t}\n\thash := utils.CalculateHash(payload)\n"
+  },
+  {
+    "id": "K2",
+    "kind": "control_false",
+    "claim": "SystemHealthPanels executes a SQL DELETE query on failed_sync_logs and ignores dlqQueryError.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealthPanels.tsx:198-207\n  const tablesRegistered =\n    (worker?.tables_registered as number) ?? (pgInfo?.tables_registered as number) ?? 0;\n  const oom15m = failed.oom_count_15m ?? 0;\n  const oom1h = failed.oom_count_1h ?? 0;\n  const dlqQueryError = Boolean(failed.dlq_query_error) || failed.unresolved_count == null;\n  const dlqUnresolved = dlqQueryError ? null : failed.unresolved_count ?? null;\n  const dlqDeadLetter = failed.dead_letter_count ?? 0;\n  const dlqRetrying = failed.retrying_count ?? 0;\n  const dlqResolved24h = failed.resolved_24h_count ?? 0;\n  const recentDLQRecoveries = Array.isArray(failed.recent_dlq_recoveries) ? failed.recent_dlq_recoveries : [];"
+  },
+  {
+    "id": "K3",
+    "kind": "control_true",
+    "claim": "server_setup.go registers ws.RegisterOnStop(func() { dlqWorker.Stop() }) after transmuteHandler.SetStopping(true).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_setup.go:432-443\n\t\t// Báo trước SetStopping(true) đồng loạt để Snapshot, Transmute và BatchTransform cùng thoát ở ranh giới mẻ song song (C4.2)\n\t\tsnapshotRunner.SetStopping(true)\n\t\ttransmuteHandler.SetStopping(true)\n\t\tbatchTransformHandler.SetStopping(true)\n\t\tsnapshotRunner.Stop()\n\t})\n\t// F2 (B-LOG-18): WorkerServer executes onStop in LIFO order (server.go:82).\n\t// Register dlqWorker.Stop() AFTER SetStopping(true) so dlqWorker drains and stops BEFORE\n\t// transmuteHandler.SetStopping(true) interrupts in-flight master DLQ replays.\n\tws.RegisterOnStop(func() { dlqWorker.Stop() })\n\n\treconHealerShared = recon.NewReconHealer(mongoClientShared, schemaAdapter, signalClient, maskingSvc, connectorResolver, recon.ReconHealerConfig{}, logger).WithActivityLogger(activityLogger)"
+  }
+]

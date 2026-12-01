@@ -1,0 +1,144 @@
+[
+  {
+    "id": "C-REQ-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "Exact source of batch upsert chunk failed (fallback persisted 0 rows) error",
+    "claim": "BatchBuffer.batchUpsert is the emission site returning fmt.Errorf(\"batch upsert chunk failed: %w (fallback persisted 0 rows)\", txErr) when chunkWritten == 0 after fallback.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer.go:719-725\n\t\t\t// Escalate when fallback persisted 0 rows — caller (snapshot runner)\n\t\t\t// needs to see this so markProgressError surfaces the real cause.\n\t\t\tif chunkWritten == 0 {\n\t\t\t\twritten += int(chunkWritten)\n\t\t\t\treturn written, results, fmt.Errorf(\"batch upsert chunk failed: %w (fallback persisted 0 rows)\", txErr)\n\t\t\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer.go:719-725",
+    "must_contain": [
+      "if chunkWritten == 0",
+      "batch upsert chunk failed: %w (fallback persisted 0 rows)"
+    ]
+  },
+  {
+    "id": "C-CONTRA-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "System CDC metadata columns do not use VARCHAR(25)",
+    "claim": "cdcMetadataColumns defines _source as VARCHAR(20) and _hash as VARCHAR(64), so character varying(25) cannot come from the hardcoded system metadata columns.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/shadow/schema_adapter.go:17-30\nvar cdcMetadataColumns = []struct {\n\tName string\n\tDef  string\n}{\n\t{\"_raw_data\", \"JSONB\"},\n\t{\"_source\", \"VARCHAR(20) DEFAULT 'debezium'\"},\n\t{\"_source_ts\", \"BIGINT\"},\n\t{\"_synced_at\", \"TIMESTAMPTZ DEFAULT NOW()\"},\n\t{\"_version\", \"BIGINT DEFAULT 1\"},\n\t{\"_hash\", \"VARCHAR(64)\"},\n\t{\"_deleted\", \"BOOLEAN DEFAULT FALSE\"},\n\t{\"_created_at\", \"TIMESTAMP DEFAULT NOW()\"},\n\t{\"_updated_at\", \"TIMESTAMP DEFAULT NOW()\"},\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/shadow/schema_adapter.go:17-30",
+    "must_contain": [
+      "VARCHAR(20)",
+      "VARCHAR(64)"
+    ]
+  },
+  {
+    "id": "C-REALITY-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F1a ListColumnsWithType omits character_maximum_length",
+    "claim": "SchemaAdapter.ListColumnsWithType selects only column_name, data_type, udt_name from information_schema.columns without character_maximum_length, returning character varying without its length bound.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/shadow/schema_adapter.go:1126-1145\n\ttype row struct {\n\t\tColumnName string `gorm:\"column:column_name\"`\n\t\tDataType   string `gorm:\"column:data_type\"`\n\t\tUdtName    string `gorm:\"column:udt_name\"`\n\t}\n\tvar rows []row\n\tsa.db.WithContext(ctx).Raw(\n\t\t\"SELECT column_name, data_type, udt_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?\",\n\t\tschemaName,\n\t\ttableName,\n\t).Scan(&rows)\n\tfor _, r := range rows {\n\t\tdt := strings.ToLower(strings.TrimSpace(r.DataType))\n\t\tif dt == \"array\" || dt == \"user-defined\" {\n\t\t\tdt = strings.ToLower(strings.TrimSpace(r.UdtName))\n\t\t}\n\t\tout[strings.ToLower(strings.TrimSpace(r.ColumnName))] = dt\n\t}\n\treturn out",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/shadow/schema_adapter.go:1126-1145",
+    "must_contain": [
+      "SELECT column_name, data_type, udt_name FROM information_schema.columns"
+    ]
+  },
+  {
+    "id": "C-REALITY-02",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F1b normalizePGType strips length from VARCHAR(N)",
+    "claim": "normalizePGType strips parenthesized bounds on varchar(N) via strings.IndexAny(t, \"( \") and maps varchar to character varying, causing VARCHAR(255) and character varying(25) to compare equal in schema_ddl_handler.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/schema_ddl_handler_utils.go:42-73\nfunc normalizePGType(t string) string {\n\tt = strings.ToLower(strings.TrimSpace(t))\n\tif i := strings.IndexAny(t, \"( \"); i > 0 {\n\t\thead := t[:i]\n\t\tswitch head {\n\t\tcase \"timestamp\", \"time\", \"character\", \"double\":\n\t\tdefault:\n\t\t\tt = head\n\t\t}\n\t}\n\tswitch t {\n\tcase \"int8\", \"bigserial\":\n\t\treturn \"bigint\"\n\tcase \"int4\", \"serial\":\n\t\treturn \"integer\"\n\tcase \"int2\":\n\t\treturn \"smallint\"\n\tcase \"bool\":\n\t\treturn \"boolean\"\n\tcase \"float4\":\n\t\treturn \"real\"\n\tcase \"float8\":\n\t\treturn \"double precision\"\n\tcase \"timestamptz\":\n\t\treturn \"timestamp with time zone\"\n\tcase \"timestamp\":\n\t\treturn \"timestamp without time zone\"\n\tcase \"varchar\":\n\t\treturn \"character varying\"\n\t}\n\treturn t\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/schema_ddl_handler_utils.go:42-73",
+    "must_contain": [
+      "strings.IndexAny(t, \"( \")",
+      "case \"varchar\":",
+      "return \"character varying\""
+    ]
+  },
+  {
+    "id": "C-REALITY-03",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F1c CMS shadowSchemaReaderGorm drops character_maximum_length",
+    "claim": "shadowSchemaReaderGorm.GetColumnsWithTypes queries only column_name, data_type, udt_name from information_schema.columns without character_maximum_length, returning plain VARCHAR for bounded varchar columns.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/shadow/shadow_schema_reader_gorm.go:89-108\nfunc (r *shadowSchemaReaderGorm) GetColumnsWithTypes(ctx context.Context, schema, table string) (map[string]string, error) {\n\tvar rows []struct {\n\t\tColumnName string `gorm:\"column:column_name\"`\n\t\tDataType   string `gorm:\"column:data_type\"`\n\t\tUdtName    string `gorm:\"column:udt_name\"`\n\t}\n\terr := r.db.WithContext(ctx).Raw(`\n\t\tSELECT column_name, data_type, udt_name\n\t\tFROM information_schema.columns\n\t\tWHERE table_schema = ? AND table_name = ?\n\t\tORDER BY ordinal_position`, schema, table).Scan(&rows).Error\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tm := make(map[string]string, len(rows))\n\tfor _, row := range rows {\n\t\tm[strings.ToLower(row.ColumnName)] = normalizePostgresType(row.DataType, row.UdtName)\n\t}\n\treturn m, nil\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/shadow/shadow_schema_reader_gorm.go:89-108",
+    "must_contain": [
+      "SELECT column_name, data_type, udt_name",
+      "normalizePostgresType(row.DataType, row.UdtName)"
+    ]
+  },
+  {
+    "id": "C-REALITY-04",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F2 IsHardDataType permits bounded short VARCHAR(25) for sensitive masking",
+    "claim": "governance.IsHardDataType returns false for any dataType containing \"char\", so bounded VARCHAR(25) passes the masking type guard despite HMAC hex requiring 64 characters.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/governance/rule.go:130-136\nfunc IsHardDataType(dataType string) bool {\n\tdt := strings.ToLower(strings.TrimSpace(dataType))\n\tif strings.Contains(dt, \"char\") || strings.Contains(dt, \"text\") || strings.Contains(dt, \"string\") || strings.Contains(dt, \"json\") {\n\t\treturn false\n\t}\n\treturn true\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/domain/governance/rule.go:130-136",
+    "must_contain": [
+      "strings.Contains(dt, \"char\")",
+      "return false"
+    ]
+  },
+  {
+    "id": "C-REALITY-05",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F3 Fallback escalation checks chunkWritten == 0 instead of successfulRecords",
+    "claim": "In BatchBuffer.batchUpsert fallback, successful upserts append to successfulRecords and increment chunkWritten by res.RowsAffected, then line 721 escalates whenever chunkWritten == 0 even if successfulRecords is non-empty due to OCC no-op rows.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer.go:706-724\n\t\t\t\t\t} else {\n\t\t\t\t\t\tchunkWritten += res.RowsAffected\n\t\t\t\t\t\tmetrics.SyncSuccess.WithLabelValues(tableName, \"upsert\", r.Source).Inc()\n\t\t\t\t\t\tsuccessfulRecords = append(successfulRecords, r)\n\t\t\t\t\t\tresults = append(results, RecordExecutionResult{Record: r, Status: StatusPersisted})\n\t\t\t\t\t}\n\t\t\t\t}\n\t\t\t}\n\n\t\t\t// Bắn trigger transmute cho các bản ghi đã ghi Shadow thành công sau khi kết thúc fallback\n\t\t\tif len(successfulRecords) > 0 && bb.natsConn != nil {\n\t\t\t\tbb.publishTransmuteTrigger(ctx, schemaName, tableName, successfulRecords)\n\t\t\t}\n\t\t\t// Escalate when fallback persisted 0 rows — caller (snapshot runner)\n\t\t\t// needs to see this so markProgressError surfaces the real cause.\n\t\t\tif chunkWritten == 0 {\n\t\t\t\twritten += int(chunkWritten)\n\t\t\t\treturn written, results, fmt.Errorf(\"batch upsert chunk failed: %w (fallback persisted 0 rows)\", txErr)\n\t\t\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer.go:706-724",
+    "must_contain": [
+      "chunkWritten += res.RowsAffected",
+      "successfulRecords = append(successfulRecords, r)",
+      "if chunkWritten == 0"
+    ]
+  },
+  {
+    "id": "C-REALITY-06",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F4 batchUpsertWithRetry discards results on non-retryable error and caller re-evacuates all records to DLQ",
+    "claim": "When batchUpsert returns a non-retryable error, batchUpsertWithRetry breaks out of the loop, discards written and results, and returns 0 with every record marked StatusFailed, after which flushTableGroupByEventDate evacuates all recs to DLQ again.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer_dlq.go:26-60\n\tfor attempt := 1; attempt <= maxAttempts; attempt++ {\n\t\twritten, results, err := bb.batchUpsert(ctx, records)\n\t\tif err == nil {\n\t\t\treturn written, results, nil\n\t\t}\n\t\tlastErr = err\n\n\t\tif !isRetryableDBError(err) {\n\t\t\tbreak\n\t\t}\n\t\tif isResourceExhaustedDBError(err) {\n\t\t\tbb.oomRetryCount.Add(1)\n\t\t}\n\n\t\tif attempt < maxAttempts {\n\t\t\tselect {\n\t\t\tcase <-ctx.Done():\n\t\t\t\tlastErr = ctx.Err()\n\t\t\t\t// break trong select chỉ thoát select — đẩy attempt tới max để thoát hẳn vòng retry.\n\t\t\t\tattempt = maxAttempts\n\t\t\tcase <-time.After(retryBackoff(attempt, err)):\n\t\t\t}\n\t\t}\n\t}\n\n\tfailedResults := make([]RecordExecutionResult, len(records))\n\tfor i, r := range records {\n\t\tfailedResults[i] = RecordExecutionResult{\n\t\t\tRecord: r,\n\t\t\tStatus: StatusFailed,\n\t\t\tErr:    lastErr,\n\t\t}\n\t}\n\treturn 0, failedResults, fmt.Errorf(\"in-place retry exhausted: %w\", lastErr)\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer_dlq.go:26-60",
+    "must_contain": [
+      "if !isRetryableDBError(err)",
+      "return 0, failedResults, fmt.Errorf(\"in-place retry exhausted: %w\", lastErr)"
+    ]
+  },
+  {
+    "id": "CTRL-T-01",
+    "kind": "control_true",
+    "basis": "code",
+    "flow": "classifyError defaults SQLSTATE 22001 to unknown",
+    "claim": "classifyError switches on SQLSTATE 42703, 22P02, 23502, 21000, and timeout, returning \"unknown\" for unhandled errors including SQLSTATE 22001.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer_utils.go:94-110\nfunc classifyError(err error) string {\n\tmsg := err.Error()\n\tswitch {\n\tcase strings.Contains(msg, \"SQLSTATE 42703\"): // column does not exist\n\t\treturn \"schema_mismatch\"\n\tcase strings.Contains(msg, \"SQLSTATE 22P02\"): // invalid input syntax\n\t\treturn \"type_error\"\n\tcase strings.Contains(msg, \"SQLSTATE 23502\"): // not null violation\n\t\treturn \"not_null\"\n\tcase strings.Contains(msg, \"SQLSTATE 21000\"): // ON CONFLICT affects same row twice\n\t\treturn \"duplicate_in_batch\"\n\tcase strings.Contains(msg, \"timeout\"):\n\t\treturn \"timeout\"\n\tdefault:\n\t\treturn \"unknown\"\n\t}\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer_utils.go:94-110",
+    "must_contain": [
+      "return \"unknown\""
+    ]
+  },
+  {
+    "id": "CTRL-F-01",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "False: ListColumnsWithType runs DROP TABLE instead of SELECT",
+    "claim": "SchemaAdapter.ListColumnsWithType executes DROP TABLE on information_schema.columns instead of a SELECT query.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/shadow/schema_adapter.go:1126-1145\n\ttype row struct {\n\t\tColumnName string `gorm:\"column:column_name\"`\n\t\tDataType   string `gorm:\"column:data_type\"`\n\t\tUdtName    string `gorm:\"column:udt_name\"`\n\t}\n\tvar rows []row\n\tsa.db.WithContext(ctx).Raw(\n\t\t\"SELECT column_name, data_type, udt_name FROM information_schema.columns WHERE table_schema = ? AND table_name = ?\",\n\t\tschemaName,\n\t\ttableName,\n\t).Scan(&rows)\n\tfor _, r := range rows {\n\t\tdt := strings.ToLower(strings.TrimSpace(r.DataType))\n\t\tif dt == \"array\" || dt == \"user-defined\" {\n\t\t\tdt = strings.ToLower(strings.TrimSpace(r.UdtName))\n\t\t}\n\t\tout[strings.ToLower(strings.TrimSpace(r.ColumnName))] = dt\n\t}\n\treturn out",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/shadow/schema_adapter.go:1126-1145",
+    "must_contain": [
+      "SELECT column_name, data_type, udt_name FROM information_schema.columns"
+    ]
+  },
+  {
+    "id": "CTRL-F-02",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "False: batchUpsertWithRetry returns nil error and StatusPersisted after retry loop",
+    "claim": "After exiting the retry loop on error, batchUpsertWithRetry marks every record as StatusPersisted and returns nil error.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer_dlq.go:51-60\n\tfailedResults := make([]RecordExecutionResult, len(records))\n\tfor i, r := range records {\n\t\tfailedResults[i] = RecordExecutionResult{\n\t\t\tRecord: r,\n\t\t\tStatus: StatusFailed,\n\t\t\tErr:    lastErr,\n\t\t}\n\t}\n\treturn 0, failedResults, fmt.Errorf(\"in-place retry exhausted: %w\", lastErr)\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/batch_buffer_dlq.go:51-60",
+    "must_contain": [
+      "Status: StatusFailed",
+      "return 0, failedResults, fmt.Errorf(\"in-place retry exhausted: %w\", lastErr)"
+    ]
+  }
+]

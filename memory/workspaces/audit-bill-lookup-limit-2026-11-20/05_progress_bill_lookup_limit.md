@@ -1,0 +1,5 @@
+# 05. Progress Log — `bill_lookup_limit` (Immutable Append-Only)
+
+- [2026-11-20T10:58:50+07:00] [Agent:Gemini 4 Carbon (Medium)] START Audit & Propose-Only (S1->S6, Tier T2) kiểm tra `DEFAULT_BILL_LOOKUP_LIMIT = 1000` trong `GetPaymentBillExportAuxiliaryHandler.ts` và luồng `PartnerCollectionTransExport` tại workspace `audit-bill-lookup-limit-2026-11-20`.
+- [2026-11-20T11:10:35+07:00] [Agent:Gemini 4 Carbon (Medium)] GATE PASS: dg0 (`06_laya_summary_dg0_20261120T110659.json`), dg1 & dg2 (`06_laya_summary_dg1_20261120T110955.json`, `06_laya_summary_dg2_20261120T110955.json`), dg3 Mode A (`06_laya_summary_dg3_20261120T110959.json`); biên lai thực nghiệm `EV-20261120T110330-07a4` và `EV-20261120T110356-ef4c`.
+- [2026-11-20T11:13:10+07:00] [Agent:Gemini 4 Carbon (Medium)] DONE Audit & Propose-Only cho `DEFAULT_BILL_LOOKUP_LIMIT = 1000` (verdict=REQUEST_CHANGES: F-01 S1 silent data loss & unanchored regex scan, F-02 S2 Mongoose CastError on _id:Number, F-03 S3 test coverage) — đã lưu `09_tasks_solution_bill_lookup_limit.md` và `audit_report_bill_lookup_limit.md`, chờ User APPROVE trước khi sửa source code.

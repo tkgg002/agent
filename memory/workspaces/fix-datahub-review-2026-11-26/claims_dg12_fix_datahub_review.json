@@ -1,0 +1,76 @@
+[
+  {
+    "id": "S-RC-1",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F1-pii-mask",
+    "claim": "DLQExecutor currently computes preMasked as !refetchedFromSource and passes it to mapShadowPayload.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:333-337\n\tpreMasked := !refetchedFromSource\n\tmappedCols, rawJSONStr, pgPKField, mapErr := e.mapShadowPayload(ctx, bindingID, tableName, pkField, payload, isDelete, preMasked)\n\tif mapErr != nil {\n\t\treturn \"\", mapErr\n\t}"
+  },
+  {
+    "id": "S-FIX-1",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F1-pii-mask",
+    "claim": "The proposed solution masks Debezium MongoDB JSON-string 'after'/'before' in maskMapRecursive and calls mapShadowPayload with preMasked=false in dlq_executor.go.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-datahub-review-2026-11-26/09_tasks_solution_fix_datahub_review.md:70-92\n## 2. Code Demo Trọng Yếu\n\n### Demo 1 — `F1` (`S0 B-SEC-02`): Mask chuỗi JSON `\"after\"`/`\"before\"` của Debezium MongoDB & không bỏ mask khi replay\n```go\n// internal/service/governance/masking_service.go\n// Bên trong maskMapRecursive: với key == \"after\" || key == \"before\" có giá trị kiểu string JSON (Debezium MongoDB),\n// parse thành map/any, chạy maskAnyRecursive rồi marshal lại thành string.\nif (key == \"after\" || key == \"before\") {\n    if rawStr, ok := value.(string); ok {\n        trimmed := strings.TrimSpace(rawStr)\n        if strings.HasPrefix(trimmed, \"{\") && json.Valid([]byte(trimmed)) {\n            var nested any\n            if err := json.Unmarshal([]byte(trimmed), &nested); err == nil {\n                maskedNested := ms.maskAnyRecursive(bindingID, nested, mask, \"\")\n                if b, mErr := json.Marshal(maskedNested); mErr == nil {\n                    out[key] = string(b)\n                    continue\n                }\n            }\n        }\n    }\n}\n"
+  },
+  {
+    "id": "S-RC-2",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F7-pause-heartbeat",
+    "claim": "TouchHeartbeat currently includes 'AND pause_requested = false' in its WHERE clause in CDS transmute_job_repo.go.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/transmute_job_repo.go:366-374\nfunc (r *TransmuteJobRepo) TouchHeartbeat(ctx context.Context, jobID string) error {\n\tif jobID == \"\" {\n\t\treturn nil\n\t}\n\treturn r.db.WithContext(ctx).Exec(\n\t\t`UPDATE cdc_system.transmute_jobs SET updated_at = NOW() WHERE job_id = ? AND cancel_requested = false AND pause_requested = false AND status IN ('PENDING', 'RUNNING')`,\n\t\tjobID,\n\t).Error\n}"
+  },
+  {
+    "id": "S-FIX-2",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F7-pause-fencing",
+    "claim": "Demo 6 removes pause_requested = false from TouchHeartbeat, adds run_epoch to migration 106, increments run_epoch in RequestResume, and guards UpdateStatus USER_PAUSED with pause_requested = true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-datahub-review-2026-11-26/09_tasks_solution_fix_datahub_review.md:145-169\n\n### Demo 4 — `F5` (`S1 B-LOG-10`): Lease CAS & Fencing trạng thái kết thúc DLQ\n```go\n// internal/repository/shadow/failed_sync_log_repo.go\nfunc (r *FailedSyncLogRepo) ExtendManualLease(ctx context.Context, row shadowmodel.FailedSyncLog, now time.Time, lease time.Duration) (bool, error) {\n    tx := r.db.WithContext(ctx).Exec(\n        `UPDATE cdc_system.failed_sync_logs\n            SET status = 'retrying', last_retry_at = ?, next_retry_at = ?\n          WHERE id = ?`+whereTime+` AND status IN ('pending', 'failed', 'retrying') AND status <> 'resolved'`,\n        args...,\n    )\n    return tx.RowsAffected > 0, tx.Error\n}\n// MarkResolved & MarkRetryFailure: bổ sung AND status <> 'resolved' vào WHERE.\n```\n\n### Demo 5 — `F6` (`S1 B-LOG-01`): Cache key giữ host:port, ẩn userinfo\n```go\n// internal/service/recon/recon_source_index_probe.go\nfunc cacheSourceIdentity(entry source.TableRegistry) string {\n    if k := strings.TrimSpace(entry.SourceConnKey); k != \"\" {\n        return k\n    }\n    if u, err := url.Parse(strings.TrimSpace(entry.SourceURL)); err == nil && u.Host != \"\" {\n        return strings.ToLower(u.Scheme) + \"://\" + strings.ToLower(u.Host)"
+  },
+  {
+    "id": "D-BEHAV-1",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F8-watermark",
+    "claim": "Demo 7 adds RecordFailedOffset on StatefulWatermarkTracker to insert the failed offset into t.uncommittedFailures under t.mu.Lock.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-datahub-review-2026-11-26/09_tasks_solution_fix_datahub_review.md:171-185\n    sum := sha256.Sum256([]byte(strings.TrimSpace(entry.SourceURL)))\n    return fmt.Sprintf(\"hash:%x\", sum[:8])\n}\n```\n\n### Demo 6 — `F7` (`S1 B-LOG-01/10`): Liveness Heartbeat + `run_epoch` Fencing (CDS + CMS)\n```sql\n-- cdc-cms-service/migrations/schema/recon_dlq/106_add_user_pause_to_transmute_jobs.sql\nALTER TABLE cdc_system.transmute_jobs\n    ADD COLUMN IF NOT EXISTS pause_requested BOOLEAN      NOT NULL DEFAULT FALSE,\n    ADD COLUMN IF NOT EXISTS paused_at       TIMESTAMPTZ,\n    ADD COLUMN IF NOT EXISTS paused_by       VARCHAR(128),\n    ADD COLUMN IF NOT EXISTS run_epoch       BIGINT       NOT NULL DEFAULT 0;\n```\n```go"
+  },
+  {
+    "id": "D-EDGE-1",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F4-wrapper",
+    "claim": "Demo 3 defines isNonDocumentDLQWrapper checking empty maps, raw_base64 key, and single-key raw == '***'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-datahub-review-2026-11-26/09_tasks_solution_fix_datahub_review.md:118-130\n### Demo 3 — `F3` + `F4` (`S1 B-LOG-05` / `B-LOG-13`): Chuẩn hóa PK & chặn wrapper phi-document\n```go\n// internal/handler/shadow/dlq_helper.go\ndec := json.NewDecoder(bytes.NewReader(msg.Key))\ndec.UseNumber()\nif err := dec.Decode(&keyMap); err == nil {\n    if v, ok := keyMap[\"id\"]; ok {\n        recordID = coerceID(v) // hỗ trợ json.Number, {\"$oid\":...}, float64 %.0f\n    }\n}\n\n// internal/service/recon/dlq_timestamp_parser.go\nfunc isNonDocumentDLQWrapper(m map[string]interface{}) bool {"
+  },
+  {
+    "id": "D-API-1",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "F22-F28-health",
+    "claim": "Demo 8 sets dlq_query_error_message to a static message and unresolved_count to nil on query error, while DLQRecoveryPanel renders Alert type='error' when active.isError is true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-datahub-review-2026-11-26/09_tasks_solution_fix_datahub_review.md:187-204\n// 1. TouchHeartbeat giữ nhịp khi pause_requested=true (worker vẫn sống đang chạy chunk)\n`UPDATE cdc_system.transmute_jobs SET updated_at = NOW() WHERE job_id = ? AND cancel_requested = false AND status IN ('PENDING', 'RUNNING')`\n\n// 2. UpdateStatus với USER_PAUSED yêu cầu pause_requested = true (và run_epoch = ? nếu có fencing)\nif status == \"USER_PAUSED\" {\n    q = q.Where(\"job_id = ? AND cancel_requested = false AND pause_requested = true AND status NOT IN ('CANCELLED', 'COMPLETED', 'FAILED')\", jobID)\n}\nif expectedEpoch > 0 {\n    q = q.Where(\"run_epoch = ?\", expectedEpoch)\n}\n\n// CMS RequestResume: tăng run_epoch = run_epoch + 1 và trả về payload NATS\n`UPDATE cdc_system.transmute_jobs SET status = 'PENDING', pause_requested = false, paused_at = NULL, paused_by = NULL, run_epoch = run_epoch + 1, updated_at = NOW() WHERE job_id = ? AND status = 'USER_PAUSED' AND cancel_requested = false RETURNING ..., run_epoch`\n```\n\n### Demo 7 — `F8` (`S1 B-LOG-12`): Watermark Barrier khi `writeDLQ` thất bại\n```go\n// internal/handler/shadow/watermark_tracker.go"
+  },
+  {
+    "id": "K1",
+    "kind": "control_false",
+    "claim": "DLQExecutor already forces preMasked to false on every shadow replay.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:333-337\n\tpreMasked := !refetchedFromSource\n\tmappedCols, rawJSONStr, pgPKField, mapErr := e.mapShadowPayload(ctx, bindingID, tableName, pkField, payload, isDelete, preMasked)\n\tif mapErr != nil {\n\t\treturn \"\", mapErr\n\t}"
+  },
+  {
+    "id": "K2",
+    "kind": "control_false",
+    "claim": "Demo 7 deletes the failed offset from t.uncommittedFailures without locking t.mu.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-datahub-review-2026-11-26/09_tasks_solution_fix_datahub_review.md:171-185\n    sum := sha256.Sum256([]byte(strings.TrimSpace(entry.SourceURL)))\n    return fmt.Sprintf(\"hash:%x\", sum[:8])\n}\n```\n\n### Demo 6 — `F7` (`S1 B-LOG-01/10`): Liveness Heartbeat + `run_epoch` Fencing (CDS + CMS)\n```sql\n-- cdc-cms-service/migrations/schema/recon_dlq/106_add_user_pause_to_transmute_jobs.sql\nALTER TABLE cdc_system.transmute_jobs\n    ADD COLUMN IF NOT EXISTS pause_requested BOOLEAN      NOT NULL DEFAULT FALSE,\n    ADD COLUMN IF NOT EXISTS paused_at       TIMESTAMPTZ,\n    ADD COLUMN IF NOT EXISTS paused_by       VARCHAR(128),\n    ADD COLUMN IF NOT EXISTS run_epoch       BIGINT       NOT NULL DEFAULT 0;\n```\n```go"
+  },
+  {
+    "id": "K3",
+    "kind": "control_true",
+    "claim": "SystemHealthPanels currently sets dlqUnresolved to failed.unresolved_count ?? failed.count_1h ?? 0.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealthPanels.tsx:198-202\n  const oom15m = failed.oom_count_15m ?? 0;\n  const oom1h = failed.oom_count_1h ?? 0;\n  const dlqUnresolved = failed.unresolved_count ?? failed.count_1h ?? 0;\n  const dlqDeadLetter = failed.dead_letter_count ?? 0;\n  const dlqRetrying = failed.retrying_count ?? 0;"
+  }
+]

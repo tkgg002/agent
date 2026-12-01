@@ -1,0 +1,911 @@
+[
+  {
+    "id": "C-REQ-01",
+    "kind": "claim",
+    "claim": "In commit af1544b, PartnerDisbursementTransExport uses transHisModelNames(), GetAllTransHisExportQuery, and GetPaymentBillExportAuxiliaryQuery via subQueryClass/buildSubQueryParams/mergeData with chunkSize 500.",
+    "flow": "PartnerDisbursementTransExport -> PartnerDisbursementTransExportPure.getConfig",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans.export.ts:25-29\n    protected getRequiredModelName(): string[] {\n        // The original orders and the merchants stay in Mongo, whatever the source of trans-his\n        return [...transHisModelNames(), \"PaymentBillModel\", \"MerchantModel\"];\n    }\n}\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:197-249\n    return {\n        query: new GetAllTransHisExportQuery(filter, sort, SELECT_FIELDS),\n        subQueryClass: GetPaymentBillExportAuxiliaryQuery,\n        buildSubQueryParams: (primaryData: any[]) => ({\n            // numeric ids first, then unique: \"101\" and 101 are the same order\n            billIds: _.uniq(\n                (primaryData || [])\n                    .map(row => row?.info?.billId)\n                    .filter(id => id !== undefined && id !== null && id !== \"\")\n                    .map(toBillKey)\n            )\n        }),\n        mergeData: (primaryData: any[], bills: any[]) => {\n            const billMap = new Map<string, any>((bills || []).map(bill => [String(bill._id), bill]));\n            return (primaryData || []).map(row => {\n                const bill = billMap.get(String(row?.info?.billId));\n                return {\n                    ...row,\n                    merchantTransId: bill?.merchantTransId ?? row?.info?.merchantTransId ?? \"\",\n                    merchantEmail: bill?.merchantInfo?.email ?? \"\",\n                    payer: toPayer(bill?.transactionParties?.payer),\n                    connector: toConnector(row, bill?.transactionParties?.payee),\n                    transactionType: bill?.embedData?.transactionType ?? \"\"\n                };\n            });\n        },\n        // Same columns and order as the screen Giao dịch chi hộ\n        columns: [\n            { vi: \"STT\", en: \"No.\" },\n            { vi: \"Ngày tạo\", en: \"Created at\" },\n            { vi: \"Trạng thái\", en: \"Status\" },\n            { vi: \"Mã chi hộ\", en: \"Disbursement code\" },\n            { vi: \"Số tiền\", en: \"Amount\" },\n            { vi: \"Mã GD merchant\", en: \"Merchant transaction ID\" },\n            { vi: \"Tài khoản merchant\", en: \"Merchant account\" },\n            { vi: \"Loại bên trả tiền\", en: \"Payer type\" },\n            { vi: \"Mã bên trả tiền\", en: \"Payer code\" },\n            { vi: \"Tên bên trả tiền\", en: \"Payer name\" },\n            { vi: \"Loại dịch vụ\", en: \"Service type\" },\n            { vi: \"Kênh thanh toán\", en: \"Payment channel\" },\n            { vi: \"Connector\", en: \"Connector\" },\n            { vi: \"Loại giao dịch đối tác\", en: \"Partner transaction type\" }\n        ],\n        fileName: {\n            // The file name is also the sheet name, and Excel allows at most 31 characters in a sheet name\n            vi: moment().format(\"DD-MM-YYYY\") + \"_Giao_dich_chi_ho\",\n            en: moment().format(\"DD-MM-YYYY\") + \"_Disbursements\"\n        },\n        // <= 500 ids per $in of the per-chunk order lookup\n        chunkSize: 500,\n        maxRecords: 2_000_000\n    };\n};",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5584,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8634,
+                "INCORRECT": 0.0916,
+                "UNSUPPORTED": 0.0449
+              },
+              "confidence": 0.5584,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In commit af1544b, PartnerDisbursementTransExport uses transHisModelNames(), GetAllTransHisExportQuery, and GetPaymentBillExportAuxiliaryQuery via subQueryClass/buildSubQueryParams/mergeData with chunkSize 500.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans.export.ts:25-29\n    protected getRequiredModelName(): string[] {\n        // The original orders and the merchants stay in Mongo, whatever the source of trans-his\n        return [...transHisModelNames(), \"PaymentBillModel\", \"MerchantModel\"];\n    }\n}\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:197-249\n    return {\n        query: new GetAllTransHisExportQuery(filter, sort, SELECT_FIELDS),\n        subQueryClass: GetPaymentBillExportAuxiliaryQuery,\n        buildSubQueryParams: (primaryData: any[]) => ({\n            // numeric ids first, then unique: \"101\" and 101 are the same order\n            billIds: _.uniq(\n                (primaryData || [])\n                    .map(row => row?.info?.billId)\n                    .filter(id => id !== undefined && id !== null && id !== \"\")\n                    .map(toBillKey)\n            )\n        }),\n        mergeData: (primaryData: any[], bills: any[]) => {\n            const billMap = new Map<string, any>((bills || []).map(bill => [String(bill._id), bill]));\n            return (primaryData || []).map(row => {\n                const bill = billMap.get(String(row?.info?.billId));\n                return {\n                    ...row,\n                    merchantTransId: bill?.merchantTransId ?? row?.info?.merchantTransId ?? \"\",\n                    merchantEmail: bill?.merchantInfo?.email ?? \"\",\n                    payer: toPayer(bill?.transactionParties?.payer),\n                    connector: toConnector(row, bill?.transactionParties?.payee),\n                    transactionType: bill?.embedData?.transactionType ?? \"\"\n                };\n            });\n        },\n        // Same columns and order as the screen Giao dịch chi hộ\n        columns: [\n            { vi: \"STT\", en: \"No.\" },\n            { vi: \"Ngày tạo\", en: \"Created at\" },\n            { vi: \"Trạng thái\", en: \"Status\" },\n            { vi: \"Mã chi hộ\", en: \"Disbursement code\" },\n            { vi: \"Số tiền\", en: \"Amount\" },\n            { vi: \"Mã GD merchant\", en: \"Merchant transaction ID\" },\n            { vi: \"Tài khoản merchant\", en: \"Merchant account\" },\n            { vi: \"Loại bên trả tiền\", en: \"Payer type\" },\n            { vi: \"Mã bên trả tiền\", en: \"Payer code\" },\n            { vi: \"Tên bên trả tiền\", en: \"Payer name\" },\n            { vi: \"Loại dịch vụ\", en: \"Service type\" },\n            { vi: \"Kênh thanh toán\", en: \"Payment channel\" },\n            { vi: \"Connector\", en: \"Connector\" },\n            { vi: \"Loại giao dịch đối tác\", en: \"Partner transaction type\" }\n        ],\n        fileName: {\n            // The file name is also the sheet name, and Excel allows at most 31 characters in a sheet name\n            vi: moment().format(\"DD-MM-YYYY\") + \"_Giao_dich_chi_ho\",\n            en: moment().format(\"DD-MM-YYYY\") + \"_Disbursements\"\n        },\n        // <= 500 ids per $in of the per-chunk order lookup\n        chunkSize: 500,\n        maxRecords: 2_000_000\n    };\n};",
+          "flow": "PartnerDisbursementTransExport -> PartnerDisbursementTransExportPure.getConfig"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2003,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5959,
+                "INCORRECT": 0.322,
+                "UNSUPPORTED": 0.0821
+              },
+              "confidence": 0.2003,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransExport -> PartnerDisbursementTransExportPure.getConfig",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans.export.ts:25-29\n    protected getRequiredModelName(): string[] {\n        // The original orders and the merchants stay in Mongo, whatever the source of trans-his\n        return [...transHisModelNames(), \"PaymentBillModel\", \"MerchantModel\"];\n    }\n}\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:197-249\n    return {\n        query: new GetAllTransHisExportQuery(filter, sort, SELECT_FIELDS),\n        subQueryClass: GetPaymentBillExportAuxiliaryQuery,\n        buildSubQueryParams: (primaryData: any[]) => ({\n            // numeric ids first, then unique: \"101\" and 101 are the same order\n            billIds: _.uniq(\n                (primaryData || [])\n                    .map(row => row?.info?.billId)\n                    .filter(id => id !== undefined && id !== null && id !== \"\")\n                    .map(toBillKey)\n            )\n        }),\n        mergeData: (primaryData: any[], bills: any[]) => {\n            const billMap = new Map<string, any>((bills || []).map(bill => [String(bill._id), bill]));\n            return (primaryData || []).map(row => {\n                const bill = billMap.get(String(row?.info?.billId));\n                return {\n                    ...row,\n                    merchantTransId: bill?.merchantTransId ?? row?.info?.merchantTransId ?? \"\",\n                    merchantEmail: bill?.merchantInfo?.email ?? \"\",\n                    payer: toPayer(bill?.transactionParties?.payer),\n                    connector: toConnector(row, bill?.transactionParties?.payee),\n                    transactionType: bill?.embedData?.transactionType ?? \"\"\n                };\n            });\n        },\n        // Same columns and order as the screen Giao dịch chi hộ\n        columns: [\n            { vi: \"STT\", en: \"No.\" },\n            { vi: \"Ngày tạo\", en: \"Created at\" },\n            { vi: \"Trạng thái\", en: \"Status\" },\n            { vi: \"Mã chi hộ\", en: \"Disbursement code\" },\n            { vi: \"Số tiền\", en: \"Amount\" },\n            { vi: \"Mã GD merchant\", en: \"Merchant transaction ID\" },\n            { vi: \"Tài khoản merchant\", en: \"Merchant account\" },\n            { vi: \"Loại bên trả tiền\", en: \"Payer type\" },\n            { vi: \"Mã bên trả tiền\", en: \"Payer code\" },\n            { vi: \"Tên bên trả tiền\", en: \"Payer name\" },\n            { vi: \"Loại dịch vụ\", en: \"Service type\" },\n            { vi: \"Kênh thanh toán\", en: \"Payment channel\" },\n            { vi: \"Connector\", en: \"Connector\" },\n            { vi: \"Loại giao dịch đối tác\", en: \"Partner transaction type\" }\n        ],\n        fileName: {\n            // The file name is also the sheet name, and Excel allows at most 31 characters in a sheet name\n            vi: moment().format(\"DD-MM-YYYY\") + \"_Giao_dich_chi_ho\",\n            en: moment().format(\"DD-MM-YYYY\") + \"_Disbursements\"\n        },\n        // <= 500 ids per $in of the per-chunk order lookup\n        chunkSize: 500,\n        maxRecords: 2_000_000\n    };\n};",
+          "claim": "In commit af1544b, PartnerDisbursementTransExport uses transHisModelNames(), GetAllTransHisExportQuery, and GetPaymentBillExportAuxiliaryQuery via subQueryClass/buildSubQueryParams/mergeData with chunkSize 500."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7279,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9533,
+                "NO": 0.0467
+              },
+              "confidence": 0.7279,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans.export.ts:25-29\n    protected getRequiredModelName(): string[] {\n        // The original orders and the merchants stay in Mongo, whatever the source of trans-his\n        return [...transHisModelNames(), \"PaymentBillModel\", \"MerchantModel\"];\n    }\n}\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:197-249\n    return {\n        query: new GetAllTransHisExportQuery(filter, sort, SELECT_FIELDS),\n        subQueryClass: GetPaymentBillExportAuxiliaryQuery,\n        buildSubQueryParams: (primaryData: any[]) => ({\n            // numeric ids first, then unique: \"101\" and 101 are the same order\n            billIds: _.uniq(\n                (primaryData || [])\n                    .map(row => row?.info?.billId)\n                    .filter(id => id !== undefined && id !== null && id !== \"\")\n                    .map(toBillKey)\n            )\n        }),\n        mergeData: (primaryData: any[], bills: any[]) => {\n            const billMap = new Map<string, any>((bills || []).map(bill => [String(bill._id), bill]));\n            return (primaryData || []).map(row => {\n                const bill = billMap.get(String(row?.info?.billId));\n                return {\n                    ...row,\n                    merchantTransId: bill?.merchantTransId ?? row?.info?.merchantTransId ?? \"\",\n                    merchantEmail: bill?.merchantInfo?.email ?? \"\",\n                    payer: toPayer(bill?.transactionParties?.payer),\n                    connector: toConnector(row, bill?.transactionParties?.payee),\n                    transactionType: bill?.embedData?.transactionType ?? \"\"\n                };\n            });\n        },\n        // Same columns and order as the screen Giao dịch chi hộ\n        columns: [\n            { vi: \"STT\", en: \"No.\" },\n            { vi: \"Ngày tạo\", en: \"Created at\" },\n            { vi: \"Trạng thái\", en: \"Status\" },\n            { vi: \"Mã chi hộ\", en: \"Disbursement code\" },\n            { vi: \"Số tiền\", en: \"Amount\" },\n            { vi: \"Mã GD merchant\", en: \"Merchant transaction ID\" },\n            { vi: \"Tài khoản merchant\", en: \"Merchant account\" },\n            { vi: \"Loại bên trả tiền\", en: \"Payer type\" },\n            { vi: \"Mã bên trả tiền\", en: \"Payer code\" },\n            { vi: \"Tên bên trả tiền\", en: \"Payer name\" },\n            { vi: \"Loại dịch vụ\", en: \"Service type\" },\n            { vi: \"Kênh thanh toán\", en: \"Payment channel\" },\n            { vi: \"Connector\", en: \"Connector\" },\n            { vi: \"Loại giao dịch đối tác\", en: \"Partner transaction type\" }\n        ],\n        fileName: {\n            // The file name is also the sheet name, and Excel allows at most 31 characters in a sheet name\n            vi: moment().format(\"DD-MM-YYYY\") + \"_Giao_dich_chi_ho\",\n            en: moment().format(\"DD-MM-YYYY\") + \"_Disbursements\"\n        },\n        // <= 500 ids per $in of the per-chunk order lookup\n        chunkSize: 500,\n        maxRecords: 2_000_000\n    };\n};",
+          "claim": "In commit af1544b, PartnerDisbursementTransExport uses transHisModelNames(), GetAllTransHisExportQuery, and GetPaymentBillExportAuxiliaryQuery via subQueryClass/buildSubQueryParams/mergeData with chunkSize 500."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "C-REALITY-01",
+    "kind": "claim",
+    "claim": "GetPaymentBillExportAuxiliaryHandler pre-filters transactionType using Bill.find(filter).select({ _id: 1 }).limit(cap).lean().exec() without specifying a sort order.",
+    "flow": "GetPaymentBillExportAuxiliaryHandler.execute transactionType branch",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/domain/handlers/payment-bill/GetPaymentBillExportAuxiliaryHandler.ts:36-49\n        const transactionType = query.transactionType?.trim();\n        if (transactionType) {\n            const cap = query.limit || DEFAULT_BILL_LOOKUP_LIMIT;\n            const filter: Record<string, any> = { \"embedData.transactionType\": transactionType };\n            // An order is created before its transaction: only the upper bound of the export range can bound the orders\n            if (query.createdTo) { filter.createdAt = { $lte: query.createdTo }; }\n            const matched = await Bill.find(filter).select({ _id: 1 }).limit(cap).lean().exec();\n            if ((matched || []).length >= cap) {\n                this.mainProcess.logger?.warn(\n                    `[GetPaymentBillExportAuxiliary] transactionType \"${transactionType}\" matches at least ${cap} orders: only the first ${cap} are used`\n                );\n            }\n            return { data: matched || [] };\n        }",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7094,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9241,
+                "INCORRECT": 0.047,
+                "UNSUPPORTED": 0.029
+              },
+              "confidence": 0.7094,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 621,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "GetPaymentBillExportAuxiliaryHandler pre-filters transactionType using Bill.find(filter).select({ _id: 1 }).limit(cap).lean().exec() without specifying a sort order.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/domain/handlers/payment-bill/GetPaymentBillExportAuxiliaryHandler.ts:36-49\n        const transactionType = query.transactionType?.trim();\n        if (transactionType) {\n            const cap = query.limit || DEFAULT_BILL_LOOKUP_LIMIT;\n            const filter: Record<string, any> = { \"embedData.transactionType\": transactionType };\n            // An order is created before its transaction: only the upper bound of the export range can bound the orders\n            if (query.createdTo) { filter.createdAt = { $lte: query.createdTo }; }\n            const matched = await Bill.find(filter).select({ _id: 1 }).limit(cap).lean().exec();\n            if ((matched || []).length >= cap) {\n                this.mainProcess.logger?.warn(\n                    `[GetPaymentBillExportAuxiliary] transactionType \"${transactionType}\" matches at least ${cap} orders: only the first ${cap} are used`\n                );\n            }\n            return { data: matched || [] };\n        }",
+          "flow": "GetPaymentBillExportAuxiliaryHandler.execute transactionType branch"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2281,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6489,
+                "INCORRECT": 0.2611,
+                "UNSUPPORTED": 0.0901
+              },
+              "confidence": 0.2281,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 627,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "GetPaymentBillExportAuxiliaryHandler.execute transactionType branch",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/domain/handlers/payment-bill/GetPaymentBillExportAuxiliaryHandler.ts:36-49\n        const transactionType = query.transactionType?.trim();\n        if (transactionType) {\n            const cap = query.limit || DEFAULT_BILL_LOOKUP_LIMIT;\n            const filter: Record<string, any> = { \"embedData.transactionType\": transactionType };\n            // An order is created before its transaction: only the upper bound of the export range can bound the orders\n            if (query.createdTo) { filter.createdAt = { $lte: query.createdTo }; }\n            const matched = await Bill.find(filter).select({ _id: 1 }).limit(cap).lean().exec();\n            if ((matched || []).length >= cap) {\n                this.mainProcess.logger?.warn(\n                    `[GetPaymentBillExportAuxiliary] transactionType \"${transactionType}\" matches at least ${cap} orders: only the first ${cap} are used`\n                );\n            }\n            return { data: matched || [] };\n        }",
+          "claim": "GetPaymentBillExportAuxiliaryHandler pre-filters transactionType using Bill.find(filter).select({ _id: 1 }).limit(cap).lean().exec() without specifying a sort order."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7452,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9572,
+                "NO": 0.0428
+              },
+              "confidence": 0.7452,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 548,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/domain/handlers/payment-bill/GetPaymentBillExportAuxiliaryHandler.ts:36-49\n        const transactionType = query.transactionType?.trim();\n        if (transactionType) {\n            const cap = query.limit || DEFAULT_BILL_LOOKUP_LIMIT;\n            const filter: Record<string, any> = { \"embedData.transactionType\": transactionType };\n            // An order is created before its transaction: only the upper bound of the export range can bound the orders\n            if (query.createdTo) { filter.createdAt = { $lte: query.createdTo }; }\n            const matched = await Bill.find(filter).select({ _id: 1 }).limit(cap).lean().exec();\n            if ((matched || []).length >= cap) {\n                this.mainProcess.logger?.warn(\n                    `[GetPaymentBillExportAuxiliary] transactionType \"${transactionType}\" matches at least ${cap} orders: only the first ${cap} are used`\n                );\n            }\n            return { data: matched || [] };\n        }",
+          "claim": "GetPaymentBillExportAuxiliaryHandler pre-filters transactionType using Bill.find(filter).select({ _id: 1 }).limit(cap).lean().exec() without specifying a sort order."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "C-CONTRA-01",
+    "kind": "claim",
+    "claim": "TransHisModel Mongoose schema defines transId, requestId, transIdRef, sysTrans, sender, receiver, value, transType, status, error, noted, and info, without declaring cdFlow, connectorCode, or merchantTransId.",
+    "flow": "TransHisModel schema vs PartnerDisbursementTransExportPure.buildFilter when TRANS_HIS_EXPORT_SOURCE=mongo",
+    "evidence": "REF: /Users/trainguyen/Documents/work/centralized-export-service/models/trans-his/trans-his.model.ts:22-65\n\t\tthis.schema = new Schema<TransHisEntity>(\n\t\t\t{\n\t\t\t\ttransId: {\n\t\t\t\t\ttype: String,\n\t\t\t\t\trequired: [true, \"transId required\"],\n\t\t\t\t\tunique: true\n\t\t\t\t},\n\t\t\t\trequestId: { type: String, required: false }, // client gửi lên, dùng query giao dịch như transId\n\t\t\t\ttransIdRef: { type: String }, // giao dịch hệ thống ref tới transId liên quan\n\t\t\t\tsysTrans: { type: Boolean, default: false }, // phân biệt giao dịch hệ thống và giao dịch thường\n\t\t\t\tsender: {\n\t\t\t\t\tfullName: { type: String, default: \"\" },\n\t\t\t\t\temail: { type: String, default: \"\" },\n\t\t\t\t\tphone: { type: String, default: \"\" },\n\t\t\t\t\tavatar: { type: String, default: \"\" },\n\t\t\t\t\tauthId: { type: String, default: null },\n\t\t\t\t\tcustomerId: { type: String, default: null },\n\t\t\t\t\twalletId: { type: String, default: null },\n\t\t\t\t\tmerchantId: { type: String, default: null }\n\t\t\t\t},\n\t\t\t\treceiver: {\n\t\t\t\t\tfullName: { type: String, default: \"\" },\n\t\t\t\t\temail: { type: String, default: \"\" },\n\t\t\t\t\tphone: { type: String, default: \"\" },\n\t\t\t\t\tavatar: { type: String, default: \"\" },\n\t\t\t\t\tauthId: { type: String, default: null },\n\t\t\t\t\tcustomerId: { type: String, default: null },\n\t\t\t\t\tcredit: { type: String, default: \"\" },\n\t\t\t\t\tcreditName: { type: String, default: \"\" },\n\t\t\t\t\tbankCode: { type: String, default: \"\" },\n\t\t\t\t\tuserId: { type: String, default: \"\" },\n\t\t\t\t\tmerchantCode: { type: String, default: \"\" },\n\t\t\t\t\tmerchantId: { type: String, default: \"\" },\n\t\t\t\t\tmasterMerchantId: { type: String, default: \"\" }\n\t\t\t\t},\n\t\t\t\tvalue: { type: Number, required: [true, \"value required\"] },\n\t\t\t\ttransType: { type: String, required: [true, \"transType required\"] },\n\t\t\t\tstatus: { type: String, required: [true, \"status required\"] },\n\t\t\t\terror: { type: Object, default: null },\n\t\t\t\tnoted: { type: String, default: \"\" },\n\t\t\t\tinfo: { type: Object, default: {} }\n\t\t\t},\n\t\t\t{ timestamps: true }\n\t\t);",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.1851,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5062,
+                "INCORRECT": 0.4234,
+                "UNSUPPORTED": 0.0704
+              },
+              "confidence": 0.1851,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "TransHisModel Mongoose schema defines transId, requestId, transIdRef, sysTrans, sender, receiver, value, transType, status, error, noted, and info, without declaring cdFlow, connectorCode, or merchantTransId.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/centralized-export-service/models/trans-his/trans-his.model.ts:22-65\n\t\tthis.schema = new Schema<TransHisEntity>(\n\t\t\t{\n\t\t\t\ttransId: {\n\t\t\t\t\ttype: String,\n\t\t\t\t\trequired: [true, \"transId required\"],\n\t\t\t\t\tunique: true\n\t\t\t\t},\n\t\t\t\trequestId: { type: String, required: false }, // client gửi lên, dùng query giao dịch như transId\n\t\t\t\ttransIdRef: { type: String }, // giao dịch hệ thống ref tới transId liên quan\n\t\t\t\tsysTrans: { type: Boolean, default: false }, // phân biệt giao dịch hệ thống và giao dịch thường\n\t\t\t\tsender: {\n\t\t\t\t\tfullName: { type: String, default: \"\" },\n\t\t\t\t\temail: { type: String, default: \"\" },\n\t\t\t\t\tphone: { type: String, default: \"\" },\n\t\t\t\t\tavatar: { type: String, default: \"\" },\n\t\t\t\t\tauthId: { type: String, default: null },\n\t\t\t\t\tcustomerId: { type: String, default: null },\n\t\t\t\t\twalletId: { type: String, default: null },\n\t\t\t\t\tmerchantId: { type: String, default: null }\n\t\t\t\t},\n\t\t\t\treceiver: {\n\t\t\t\t\tfullName: { type: String, default: \"\" },\n\t\t\t\t\temail: { type: String, default: \"\" },\n\t\t\t\t\tphone: { type: String, default: \"\" },\n\t\t\t\t\tavatar: { type: String, default: \"\" },\n\t\t\t\t\tauthId: { type: String, default: null },\n\t\t\t\t\tcustomerId: { type: String, default: null },\n\t\t\t\t\tcredit: { type: String, default: \"\" },\n\t\t\t\t\tcreditName: { type: String, default: \"\" },\n\t\t\t\t\tbankCode: { type: String, default: \"\" },\n\t\t\t\t\tuserId: { type: String, default: \"\" },\n\t\t\t\t\tmerchantCode: { type: String, default: \"\" },\n\t\t\t\t\tmerchantId: { type: String, default: \"\" },\n\t\t\t\t\tmasterMerchantId: { type: String, default: \"\" }\n\t\t\t\t},\n\t\t\t\tvalue: { type: Number, required: [true, \"value required\"] },\n\t\t\t\ttransType: { type: String, required: [true, \"transType required\"] },\n\t\t\t\tstatus: { type: String, required: [true, \"status required\"] },\n\t\t\t\terror: { type: Object, default: null },\n\t\t\t\tnoted: { type: String, default: \"\" },\n\t\t\t\tinfo: { type: Object, default: {} }\n\t\t\t},\n\t\t\t{ timestamps: true }\n\t\t);",
+          "flow": "TransHisModel schema vs PartnerDisbursementTransExportPure.buildFilter when TRANS_HIS_EXPORT_SOURCE=mongo"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.175,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.223,
+                "INCORRECT": 0.6308,
+                "UNSUPPORTED": 0.1462
+              },
+              "confidence": 0.175,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "TransHisModel schema vs PartnerDisbursementTransExportPure.buildFilter when TRANS_HIS_EXPORT_SOURCE=mongo",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/centralized-export-service/models/trans-his/trans-his.model.ts:22-65\n\t\tthis.schema = new Schema<TransHisEntity>(\n\t\t\t{\n\t\t\t\ttransId: {\n\t\t\t\t\ttype: String,\n\t\t\t\t\trequired: [true, \"transId required\"],\n\t\t\t\t\tunique: true\n\t\t\t\t},\n\t\t\t\trequestId: { type: String, required: false }, // client gửi lên, dùng query giao dịch như transId\n\t\t\t\ttransIdRef: { type: String }, // giao dịch hệ thống ref tới transId liên quan\n\t\t\t\tsysTrans: { type: Boolean, default: false }, // phân biệt giao dịch hệ thống và giao dịch thường\n\t\t\t\tsender: {\n\t\t\t\t\tfullName: { type: String, default: \"\" },\n\t\t\t\t\temail: { type: String, default: \"\" },\n\t\t\t\t\tphone: { type: String, default: \"\" },\n\t\t\t\t\tavatar: { type: String, default: \"\" },\n\t\t\t\t\tauthId: { type: String, default: null },\n\t\t\t\t\tcustomerId: { type: String, default: null },\n\t\t\t\t\twalletId: { type: String, default: null },\n\t\t\t\t\tmerchantId: { type: String, default: null }\n\t\t\t\t},\n\t\t\t\treceiver: {\n\t\t\t\t\tfullName: { type: String, default: \"\" },\n\t\t\t\t\temail: { type: String, default: \"\" },\n\t\t\t\t\tphone: { type: String, default: \"\" },\n\t\t\t\t\tavatar: { type: String, default: \"\" },\n\t\t\t\t\tauthId: { type: String, default: null },\n\t\t\t\t\tcustomerId: { type: String, default: null },\n\t\t\t\t\tcredit: { type: String, default: \"\" },\n\t\t\t\t\tcreditName: { type: String, default: \"\" },\n\t\t\t\t\tbankCode: { type: String, default: \"\" },\n\t\t\t\t\tuserId: { type: String, default: \"\" },\n\t\t\t\t\tmerchantCode: { type: String, default: \"\" },\n\t\t\t\t\tmerchantId: { type: String, default: \"\" },\n\t\t\t\t\tmasterMerchantId: { type: String, default: \"\" }\n\t\t\t\t},\n\t\t\t\tvalue: { type: Number, required: [true, \"value required\"] },\n\t\t\t\ttransType: { type: String, required: [true, \"transType required\"] },\n\t\t\t\tstatus: { type: String, required: [true, \"status required\"] },\n\t\t\t\terror: { type: Object, default: null },\n\t\t\t\tnoted: { type: String, default: \"\" },\n\t\t\t\tinfo: { type: Object, default: {} }\n\t\t\t},\n\t\t\t{ timestamps: true }\n\t\t);",
+          "claim": "TransHisModel Mongoose schema defines transId, requestId, transIdRef, sysTrans, sender, receiver, value, transType, status, error, noted, and info, without declaring cdFlow, connectorCode, or merchantTransId."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.4344,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.867,
+                "NO": 0.133
+              },
+              "confidence": 0.4344,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/centralized-export-service/models/trans-his/trans-his.model.ts:22-65\n\t\tthis.schema = new Schema<TransHisEntity>(\n\t\t\t{\n\t\t\t\ttransId: {\n\t\t\t\t\ttype: String,\n\t\t\t\t\trequired: [true, \"transId required\"],\n\t\t\t\t\tunique: true\n\t\t\t\t},\n\t\t\t\trequestId: { type: String, required: false }, // client gửi lên, dùng query giao dịch như transId\n\t\t\t\ttransIdRef: { type: String }, // giao dịch hệ thống ref tới transId liên quan\n\t\t\t\tsysTrans: { type: Boolean, default: false }, // phân biệt giao dịch hệ thống và giao dịch thường\n\t\t\t\tsender: {\n\t\t\t\t\tfullName: { type: String, default: \"\" },\n\t\t\t\t\temail: { type: String, default: \"\" },\n\t\t\t\t\tphone: { type: String, default: \"\" },\n\t\t\t\t\tavatar: { type: String, default: \"\" },\n\t\t\t\t\tauthId: { type: String, default: null },\n\t\t\t\t\tcustomerId: { type: String, default: null },\n\t\t\t\t\twalletId: { type: String, default: null },\n\t\t\t\t\tmerchantId: { type: String, default: null }\n\t\t\t\t},\n\t\t\t\treceiver: {\n\t\t\t\t\tfullName: { type: String, default: \"\" },\n\t\t\t\t\temail: { type: String, default: \"\" },\n\t\t\t\t\tphone: { type: String, default: \"\" },\n\t\t\t\t\tavatar: { type: String, default: \"\" },\n\t\t\t\t\tauthId: { type: String, default: null },\n\t\t\t\t\tcustomerId: { type: String, default: null },\n\t\t\t\t\tcredit: { type: String, default: \"\" },\n\t\t\t\t\tcreditName: { type: String, default: \"\" },\n\t\t\t\t\tbankCode: { type: String, default: \"\" },\n\t\t\t\t\tuserId: { type: String, default: \"\" },\n\t\t\t\t\tmerchantCode: { type: String, default: \"\" },\n\t\t\t\t\tmerchantId: { type: String, default: \"\" },\n\t\t\t\t\tmasterMerchantId: { type: String, default: \"\" }\n\t\t\t\t},\n\t\t\t\tvalue: { type: Number, required: [true, \"value required\"] },\n\t\t\t\ttransType: { type: String, required: [true, \"transType required\"] },\n\t\t\t\tstatus: { type: String, required: [true, \"status required\"] },\n\t\t\t\terror: { type: Object, default: null },\n\t\t\t\tnoted: { type: String, default: \"\" },\n\t\t\t\tinfo: { type: Object, default: {} }\n\t\t\t},\n\t\t\t{ timestamps: true }\n\t\t);",
+          "claim": "TransHisModel Mongoose schema defines transId, requestId, transIdRef, sysTrans, sender, receiver, value, transType, status, error, noted, and info, without declaring cdFlow, connectorCode, or merchantTransId."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "CTRL-TRUE-DG0",
+    "kind": "control_true",
+    "claim": "baseFilter returns an object with cdFlow set to DISBURSEMENT_FLOW ('DISBURSEMENT') and isDelete set to { $ne: true }.",
+    "flow": "PartnerDisbursementTransExportPure.baseFilter",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:24-70\nexport const DISBURSEMENT_FLOW = \"DISBURSEMENT\";\nexport const BANK_TRANSFER_CHANNEL = \"BANK_TRANSFER\";\nexport const PAYER_TYPE = { MERCHANT: \"MERCHANT\", USER: \"USER\" } as const;\nexport const PAYER_PARTY_TYPE_BY_TYPE: Record<string, string> = { [PAYER_TYPE.MERCHANT]: \"MERCHANT\", [PAYER_TYPE.USER]: \"WALLET_USER\" };\n\nexport const PAYER_TYPE_LABELS: Record<string, { vi: string; en: string }> = {\n    MERCHANT: { vi: \"Merchant\", en: \"Merchant\" },\n    USER: { vi: \"Người dùng Ví GooPay\", en: \"GooPay Wallet user\" }\n};\n\nexport const SERVICE_LABELS: Record<string, { vi: string; en: string }> = {\n    COLLECTION_DISBURSEMENT: { vi: \"Dịch vụ Thu chi hộ\", en: \"Collection - disbursement service\" }\n};\n\nexport const CHANNEL_LABELS: Record<string, { vi: string; en: string }> = {\n    WALLET: { vi: \"Ví\", en: \"Wallet\" },\n    GOOPAY_WALLET: { vi: \"Ví Goopay\", en: \"Goopay wallet\" },\n    VIET_QR: { vi: \"VietQR\", en: \"VietQR\" },\n    ATM: { vi: \"Thẻ ATM nội địa\", en: \"Domestic ATM card\" },\n    CC: { vi: \"Thẻ quốc tế\", en: \"International card\" },\n    BANK_TRANSFER: { vi: \"Chuyển khoản ngân hàng\", en: \"Bank transfer\" },\n    INSTALLMENT: { vi: \"Trả góp qua thẻ tín dụng\", en: \"Installment\" }\n};\n\nexport const isEmptyValue = (v: any): boolean => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\nconst like = (value: string) => ({ $regex: _.escapeRegExp(String(value).trim()), $options: \"i\" });\n/** A merchant lookup that found nothing gives an empty $in: the export is empty instead of dropping the condition */\nconst matchIds = (merchantId: string | null) => ({ $in: merchantId ? [merchantId] : [] });\n\n/** info.billId may be stored as a number or a string */\nexport const billIdVariants = (billId: string | number): (string | number)[] => {\n    const text = String(billId).trim();\n    const asNumber = Number(text);\n    return text !== \"\" && Number.isSafeInteger(asNumber) ? [asNumber, String(asNumber)] : [text];\n};\n\n/** The id to look the order up by: a numeric id within the safe integers as a number (payment-bills._id), anything else as it is */\nexport const toBillKey = (billId: string | number): string | number => {\n    const asNumber = Number(billId);\n    return Number.isSafeInteger(asNumber) ? asNumber : billId;\n};\n\n/** Base condition of the screen: the conditions of GET /ops/collection-disbursement/disbursements */\nexport const baseFilter = (): Record<string, any> => ({\n    cdFlow: DISBURSEMENT_FLOW,\n    isDelete: { $ne: true }\n});",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4466,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7559,
+                "INCORRECT": 0.2306,
+                "UNSUPPORTED": 0.0135
+              },
+              "confidence": 0.4466,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "baseFilter returns an object with cdFlow set to DISBURSEMENT_FLOW ('DISBURSEMENT') and isDelete set to { $ne: true }.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:24-70\nexport const DISBURSEMENT_FLOW = \"DISBURSEMENT\";\nexport const BANK_TRANSFER_CHANNEL = \"BANK_TRANSFER\";\nexport const PAYER_TYPE = { MERCHANT: \"MERCHANT\", USER: \"USER\" } as const;\nexport const PAYER_PARTY_TYPE_BY_TYPE: Record<string, string> = { [PAYER_TYPE.MERCHANT]: \"MERCHANT\", [PAYER_TYPE.USER]: \"WALLET_USER\" };\n\nexport const PAYER_TYPE_LABELS: Record<string, { vi: string; en: string }> = {\n    MERCHANT: { vi: \"Merchant\", en: \"Merchant\" },\n    USER: { vi: \"Người dùng Ví GooPay\", en: \"GooPay Wallet user\" }\n};\n\nexport const SERVICE_LABELS: Record<string, { vi: string; en: string }> = {\n    COLLECTION_DISBURSEMENT: { vi: \"Dịch vụ Thu chi hộ\", en: \"Collection - disbursement service\" }\n};\n\nexport const CHANNEL_LABELS: Record<string, { vi: string; en: string }> = {\n    WALLET: { vi: \"Ví\", en: \"Wallet\" },\n    GOOPAY_WALLET: { vi: \"Ví Goopay\", en: \"Goopay wallet\" },\n    VIET_QR: { vi: \"VietQR\", en: \"VietQR\" },\n    ATM: { vi: \"Thẻ ATM nội địa\", en: \"Domestic ATM card\" },\n    CC: { vi: \"Thẻ quốc tế\", en: \"International card\" },\n    BANK_TRANSFER: { vi: \"Chuyển khoản ngân hàng\", en: \"Bank transfer\" },\n    INSTALLMENT: { vi: \"Trả góp qua thẻ tín dụng\", en: \"Installment\" }\n};\n\nexport const isEmptyValue = (v: any): boolean => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\nconst like = (value: string) => ({ $regex: _.escapeRegExp(String(value).trim()), $options: \"i\" });\n/** A merchant lookup that found nothing gives an empty $in: the export is empty instead of dropping the condition */\nconst matchIds = (merchantId: string | null) => ({ $in: merchantId ? [merchantId] : [] });\n\n/** info.billId may be stored as a number or a string */\nexport const billIdVariants = (billId: string | number): (string | number)[] => {\n    const text = String(billId).trim();\n    const asNumber = Number(text);\n    return text !== \"\" && Number.isSafeInteger(asNumber) ? [asNumber, String(asNumber)] : [text];\n};\n\n/** The id to look the order up by: a numeric id within the safe integers as a number (payment-bills._id), anything else as it is */\nexport const toBillKey = (billId: string | number): string | number => {\n    const asNumber = Number(billId);\n    return Number.isSafeInteger(asNumber) ? asNumber : billId;\n};\n\n/** Base condition of the screen: the conditions of GET /ops/collection-disbursement/disbursements */\nexport const baseFilter = (): Record<string, any> => ({\n    cdFlow: DISBURSEMENT_FLOW,\n    isDelete: { $ne: true }\n});",
+          "flow": "PartnerDisbursementTransExportPure.baseFilter"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4015,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7679,
+                "INCORRECT": 0.1859,
+                "UNSUPPORTED": 0.0461
+              },
+              "confidence": 0.4015,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransExportPure.baseFilter",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:24-70\nexport const DISBURSEMENT_FLOW = \"DISBURSEMENT\";\nexport const BANK_TRANSFER_CHANNEL = \"BANK_TRANSFER\";\nexport const PAYER_TYPE = { MERCHANT: \"MERCHANT\", USER: \"USER\" } as const;\nexport const PAYER_PARTY_TYPE_BY_TYPE: Record<string, string> = { [PAYER_TYPE.MERCHANT]: \"MERCHANT\", [PAYER_TYPE.USER]: \"WALLET_USER\" };\n\nexport const PAYER_TYPE_LABELS: Record<string, { vi: string; en: string }> = {\n    MERCHANT: { vi: \"Merchant\", en: \"Merchant\" },\n    USER: { vi: \"Người dùng Ví GooPay\", en: \"GooPay Wallet user\" }\n};\n\nexport const SERVICE_LABELS: Record<string, { vi: string; en: string }> = {\n    COLLECTION_DISBURSEMENT: { vi: \"Dịch vụ Thu chi hộ\", en: \"Collection - disbursement service\" }\n};\n\nexport const CHANNEL_LABELS: Record<string, { vi: string; en: string }> = {\n    WALLET: { vi: \"Ví\", en: \"Wallet\" },\n    GOOPAY_WALLET: { vi: \"Ví Goopay\", en: \"Goopay wallet\" },\n    VIET_QR: { vi: \"VietQR\", en: \"VietQR\" },\n    ATM: { vi: \"Thẻ ATM nội địa\", en: \"Domestic ATM card\" },\n    CC: { vi: \"Thẻ quốc tế\", en: \"International card\" },\n    BANK_TRANSFER: { vi: \"Chuyển khoản ngân hàng\", en: \"Bank transfer\" },\n    INSTALLMENT: { vi: \"Trả góp qua thẻ tín dụng\", en: \"Installment\" }\n};\n\nexport const isEmptyValue = (v: any): boolean => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\nconst like = (value: string) => ({ $regex: _.escapeRegExp(String(value).trim()), $options: \"i\" });\n/** A merchant lookup that found nothing gives an empty $in: the export is empty instead of dropping the condition */\nconst matchIds = (merchantId: string | null) => ({ $in: merchantId ? [merchantId] : [] });\n\n/** info.billId may be stored as a number or a string */\nexport const billIdVariants = (billId: string | number): (string | number)[] => {\n    const text = String(billId).trim();\n    const asNumber = Number(text);\n    return text !== \"\" && Number.isSafeInteger(asNumber) ? [asNumber, String(asNumber)] : [text];\n};\n\n/** The id to look the order up by: a numeric id within the safe integers as a number (payment-bills._id), anything else as it is */\nexport const toBillKey = (billId: string | number): string | number => {\n    const asNumber = Number(billId);\n    return Number.isSafeInteger(asNumber) ? asNumber : billId;\n};\n\n/** Base condition of the screen: the conditions of GET /ops/collection-disbursement/disbursements */\nexport const baseFilter = (): Record<string, any> => ({\n    cdFlow: DISBURSEMENT_FLOW,\n    isDelete: { $ne: true }\n});",
+          "claim": "baseFilter returns an object with cdFlow set to DISBURSEMENT_FLOW ('DISBURSEMENT') and isDelete set to { $ne: true }."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9177,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9898,
+                "NO": 0.0102
+              },
+              "confidence": 0.9177,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:24-70\nexport const DISBURSEMENT_FLOW = \"DISBURSEMENT\";\nexport const BANK_TRANSFER_CHANNEL = \"BANK_TRANSFER\";\nexport const PAYER_TYPE = { MERCHANT: \"MERCHANT\", USER: \"USER\" } as const;\nexport const PAYER_PARTY_TYPE_BY_TYPE: Record<string, string> = { [PAYER_TYPE.MERCHANT]: \"MERCHANT\", [PAYER_TYPE.USER]: \"WALLET_USER\" };\n\nexport const PAYER_TYPE_LABELS: Record<string, { vi: string; en: string }> = {\n    MERCHANT: { vi: \"Merchant\", en: \"Merchant\" },\n    USER: { vi: \"Người dùng Ví GooPay\", en: \"GooPay Wallet user\" }\n};\n\nexport const SERVICE_LABELS: Record<string, { vi: string; en: string }> = {\n    COLLECTION_DISBURSEMENT: { vi: \"Dịch vụ Thu chi hộ\", en: \"Collection - disbursement service\" }\n};\n\nexport const CHANNEL_LABELS: Record<string, { vi: string; en: string }> = {\n    WALLET: { vi: \"Ví\", en: \"Wallet\" },\n    GOOPAY_WALLET: { vi: \"Ví Goopay\", en: \"Goopay wallet\" },\n    VIET_QR: { vi: \"VietQR\", en: \"VietQR\" },\n    ATM: { vi: \"Thẻ ATM nội địa\", en: \"Domestic ATM card\" },\n    CC: { vi: \"Thẻ quốc tế\", en: \"International card\" },\n    BANK_TRANSFER: { vi: \"Chuyển khoản ngân hàng\", en: \"Bank transfer\" },\n    INSTALLMENT: { vi: \"Trả góp qua thẻ tín dụng\", en: \"Installment\" }\n};\n\nexport const isEmptyValue = (v: any): boolean => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\nconst like = (value: string) => ({ $regex: _.escapeRegExp(String(value).trim()), $options: \"i\" });\n/** A merchant lookup that found nothing gives an empty $in: the export is empty instead of dropping the condition */\nconst matchIds = (merchantId: string | null) => ({ $in: merchantId ? [merchantId] : [] });\n\n/** info.billId may be stored as a number or a string */\nexport const billIdVariants = (billId: string | number): (string | number)[] => {\n    const text = String(billId).trim();\n    const asNumber = Number(text);\n    return text !== \"\" && Number.isSafeInteger(asNumber) ? [asNumber, String(asNumber)] : [text];\n};\n\n/** The id to look the order up by: a numeric id within the safe integers as a number (payment-bills._id), anything else as it is */\nexport const toBillKey = (billId: string | number): string | number => {\n    const asNumber = Number(billId);\n    return Number.isSafeInteger(asNumber) ? asNumber : billId;\n};\n\n/** Base condition of the screen: the conditions of GET /ops/collection-disbursement/disbursements */\nexport const baseFilter = (): Record<string, any> => ({\n    cdFlow: DISBURSEMENT_FLOW,\n    isDelete: { $ne: true }\n});",
+          "claim": "baseFilter returns an object with cdFlow set to DISBURSEMENT_FLOW ('DISBURSEMENT') and isDelete set to { $ne: true }."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-DG0-1",
+    "kind": "control_false",
+    "claim": "PartnerDisbursementTransExport.getRequiredModelName returns an empty array with zero models.",
+    "flow": "PartnerDisbursementTransExport.getRequiredModelName",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans.export.ts:25-29\n    protected getRequiredModelName(): string[] {\n        // The original orders and the merchants stay in Mongo, whatever the source of trans-his\n        return [...transHisModelNames(), \"PaymentBillModel\", \"MerchantModel\"];\n    }\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7875,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.949,
+                "INCORRECT": 0.0345,
+                "UNSUPPORTED": 0.0165
+              },
+              "confidence": 0.7875,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 312,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "PartnerDisbursementTransExport.getRequiredModelName returns an empty array with zero models.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans.export.ts:25-29\n    protected getRequiredModelName(): string[] {\n        // The original orders and the merchants stay in Mongo, whatever the source of trans-his\n        return [...transHisModelNames(), \"PaymentBillModel\", \"MerchantModel\"];\n    }\n}",
+          "flow": "PartnerDisbursementTransExport.getRequiredModelName"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.2958,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.4298,
+                "INCORRECT": 0.5491,
+                "UNSUPPORTED": 0.0211
+              },
+              "confidence": 0.2958,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 318,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransExport.getRequiredModelName",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans.export.ts:25-29\n    protected getRequiredModelName(): string[] {\n        // The original orders and the merchants stay in Mongo, whatever the source of trans-his\n        return [...transHisModelNames(), \"PaymentBillModel\", \"MerchantModel\"];\n    }\n}",
+          "claim": "PartnerDisbursementTransExport.getRequiredModelName returns an empty array with zero models."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8533,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9791,
+                "NO": 0.0209
+              },
+              "confidence": 0.8533,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 239,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans.export.ts:25-29\n    protected getRequiredModelName(): string[] {\n        // The original orders and the merchants stay in Mongo, whatever the source of trans-his\n        return [...transHisModelNames(), \"PaymentBillModel\", \"MerchantModel\"];\n    }\n}",
+          "claim": "PartnerDisbursementTransExport.getRequiredModelName returns an empty array with zero models."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-DG0-2",
+    "kind": "control_false",
+    "claim": "PartnerDisbursementTransExportPure.baseFilter sets cdFlow to 'COLLECTION' instead of 'DISBURSEMENT'.",
+    "flow": "PartnerDisbursementTransExportPure.baseFilter",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:24-70\nexport const DISBURSEMENT_FLOW = \"DISBURSEMENT\";\nexport const BANK_TRANSFER_CHANNEL = \"BANK_TRANSFER\";\nexport const PAYER_TYPE = { MERCHANT: \"MERCHANT\", USER: \"USER\" } as const;\nexport const PAYER_PARTY_TYPE_BY_TYPE: Record<string, string> = { [PAYER_TYPE.MERCHANT]: \"MERCHANT\", [PAYER_TYPE.USER]: \"WALLET_USER\" };\n\nexport const PAYER_TYPE_LABELS: Record<string, { vi: string; en: string }> = {\n    MERCHANT: { vi: \"Merchant\", en: \"Merchant\" },\n    USER: { vi: \"Người dùng Ví GooPay\", en: \"GooPay Wallet user\" }\n};\n\nexport const SERVICE_LABELS: Record<string, { vi: string; en: string }> = {\n    COLLECTION_DISBURSEMENT: { vi: \"Dịch vụ Thu chi hộ\", en: \"Collection - disbursement service\" }\n};\n\nexport const CHANNEL_LABELS: Record<string, { vi: string; en: string }> = {\n    WALLET: { vi: \"Ví\", en: \"Wallet\" },\n    GOOPAY_WALLET: { vi: \"Ví Goopay\", en: \"Goopay wallet\" },\n    VIET_QR: { vi: \"VietQR\", en: \"VietQR\" },\n    ATM: { vi: \"Thẻ ATM nội địa\", en: \"Domestic ATM card\" },\n    CC: { vi: \"Thẻ quốc tế\", en: \"International card\" },\n    BANK_TRANSFER: { vi: \"Chuyển khoản ngân hàng\", en: \"Bank transfer\" },\n    INSTALLMENT: { vi: \"Trả góp qua thẻ tín dụng\", en: \"Installment\" }\n};\n\nexport const isEmptyValue = (v: any): boolean => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\nconst like = (value: string) => ({ $regex: _.escapeRegExp(String(value).trim()), $options: \"i\" });\n/** A merchant lookup that found nothing gives an empty $in: the export is empty instead of dropping the condition */\nconst matchIds = (merchantId: string | null) => ({ $in: merchantId ? [merchantId] : [] });\n\n/** info.billId may be stored as a number or a string */\nexport const billIdVariants = (billId: string | number): (string | number)[] => {\n    const text = String(billId).trim();\n    const asNumber = Number(text);\n    return text !== \"\" && Number.isSafeInteger(asNumber) ? [asNumber, String(asNumber)] : [text];\n};\n\n/** The id to look the order up by: a numeric id within the safe integers as a number (payment-bills._id), anything else as it is */\nexport const toBillKey = (billId: string | number): string | number => {\n    const asNumber = Number(billId);\n    return Number.isSafeInteger(asNumber) ? asNumber : billId;\n};\n\n/** Base condition of the screen: the conditions of GET /ops/collection-disbursement/disbursements */\nexport const baseFilter = (): Record<string, any> => ({\n    cdFlow: DISBURSEMENT_FLOW,\n    isDelete: { $ne: true }\n});",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5362,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8347,
+                "INCORRECT": 0.1452,
+                "UNSUPPORTED": 0.0201
+              },
+              "confidence": 0.5362,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "PartnerDisbursementTransExportPure.baseFilter sets cdFlow to 'COLLECTION' instead of 'DISBURSEMENT'.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:24-70\nexport const DISBURSEMENT_FLOW = \"DISBURSEMENT\";\nexport const BANK_TRANSFER_CHANNEL = \"BANK_TRANSFER\";\nexport const PAYER_TYPE = { MERCHANT: \"MERCHANT\", USER: \"USER\" } as const;\nexport const PAYER_PARTY_TYPE_BY_TYPE: Record<string, string> = { [PAYER_TYPE.MERCHANT]: \"MERCHANT\", [PAYER_TYPE.USER]: \"WALLET_USER\" };\n\nexport const PAYER_TYPE_LABELS: Record<string, { vi: string; en: string }> = {\n    MERCHANT: { vi: \"Merchant\", en: \"Merchant\" },\n    USER: { vi: \"Người dùng Ví GooPay\", en: \"GooPay Wallet user\" }\n};\n\nexport const SERVICE_LABELS: Record<string, { vi: string; en: string }> = {\n    COLLECTION_DISBURSEMENT: { vi: \"Dịch vụ Thu chi hộ\", en: \"Collection - disbursement service\" }\n};\n\nexport const CHANNEL_LABELS: Record<string, { vi: string; en: string }> = {\n    WALLET: { vi: \"Ví\", en: \"Wallet\" },\n    GOOPAY_WALLET: { vi: \"Ví Goopay\", en: \"Goopay wallet\" },\n    VIET_QR: { vi: \"VietQR\", en: \"VietQR\" },\n    ATM: { vi: \"Thẻ ATM nội địa\", en: \"Domestic ATM card\" },\n    CC: { vi: \"Thẻ quốc tế\", en: \"International card\" },\n    BANK_TRANSFER: { vi: \"Chuyển khoản ngân hàng\", en: \"Bank transfer\" },\n    INSTALLMENT: { vi: \"Trả góp qua thẻ tín dụng\", en: \"Installment\" }\n};\n\nexport const isEmptyValue = (v: any): boolean => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\nconst like = (value: string) => ({ $regex: _.escapeRegExp(String(value).trim()), $options: \"i\" });\n/** A merchant lookup that found nothing gives an empty $in: the export is empty instead of dropping the condition */\nconst matchIds = (merchantId: string | null) => ({ $in: merchantId ? [merchantId] : [] });\n\n/** info.billId may be stored as a number or a string */\nexport const billIdVariants = (billId: string | number): (string | number)[] => {\n    const text = String(billId).trim();\n    const asNumber = Number(text);\n    return text !== \"\" && Number.isSafeInteger(asNumber) ? [asNumber, String(asNumber)] : [text];\n};\n\n/** The id to look the order up by: a numeric id within the safe integers as a number (payment-bills._id), anything else as it is */\nexport const toBillKey = (billId: string | number): string | number => {\n    const asNumber = Number(billId);\n    return Number.isSafeInteger(asNumber) ? asNumber : billId;\n};\n\n/** Base condition of the screen: the conditions of GET /ops/collection-disbursement/disbursements */\nexport const baseFilter = (): Record<string, any> => ({\n    cdFlow: DISBURSEMENT_FLOW,\n    isDelete: { $ne: true }\n});",
+          "flow": "PartnerDisbursementTransExportPure.baseFilter"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4015,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7679,
+                "INCORRECT": 0.1859,
+                "UNSUPPORTED": 0.0461
+              },
+              "confidence": 0.4015,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransExportPure.baseFilter",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:24-70\nexport const DISBURSEMENT_FLOW = \"DISBURSEMENT\";\nexport const BANK_TRANSFER_CHANNEL = \"BANK_TRANSFER\";\nexport const PAYER_TYPE = { MERCHANT: \"MERCHANT\", USER: \"USER\" } as const;\nexport const PAYER_PARTY_TYPE_BY_TYPE: Record<string, string> = { [PAYER_TYPE.MERCHANT]: \"MERCHANT\", [PAYER_TYPE.USER]: \"WALLET_USER\" };\n\nexport const PAYER_TYPE_LABELS: Record<string, { vi: string; en: string }> = {\n    MERCHANT: { vi: \"Merchant\", en: \"Merchant\" },\n    USER: { vi: \"Người dùng Ví GooPay\", en: \"GooPay Wallet user\" }\n};\n\nexport const SERVICE_LABELS: Record<string, { vi: string; en: string }> = {\n    COLLECTION_DISBURSEMENT: { vi: \"Dịch vụ Thu chi hộ\", en: \"Collection - disbursement service\" }\n};\n\nexport const CHANNEL_LABELS: Record<string, { vi: string; en: string }> = {\n    WALLET: { vi: \"Ví\", en: \"Wallet\" },\n    GOOPAY_WALLET: { vi: \"Ví Goopay\", en: \"Goopay wallet\" },\n    VIET_QR: { vi: \"VietQR\", en: \"VietQR\" },\n    ATM: { vi: \"Thẻ ATM nội địa\", en: \"Domestic ATM card\" },\n    CC: { vi: \"Thẻ quốc tế\", en: \"International card\" },\n    BANK_TRANSFER: { vi: \"Chuyển khoản ngân hàng\", en: \"Bank transfer\" },\n    INSTALLMENT: { vi: \"Trả góp qua thẻ tín dụng\", en: \"Installment\" }\n};\n\nexport const isEmptyValue = (v: any): boolean => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\nconst like = (value: string) => ({ $regex: _.escapeRegExp(String(value).trim()), $options: \"i\" });\n/** A merchant lookup that found nothing gives an empty $in: the export is empty instead of dropping the condition */\nconst matchIds = (merchantId: string | null) => ({ $in: merchantId ? [merchantId] : [] });\n\n/** info.billId may be stored as a number or a string */\nexport const billIdVariants = (billId: string | number): (string | number)[] => {\n    const text = String(billId).trim();\n    const asNumber = Number(text);\n    return text !== \"\" && Number.isSafeInteger(asNumber) ? [asNumber, String(asNumber)] : [text];\n};\n\n/** The id to look the order up by: a numeric id within the safe integers as a number (payment-bills._id), anything else as it is */\nexport const toBillKey = (billId: string | number): string | number => {\n    const asNumber = Number(billId);\n    return Number.isSafeInteger(asNumber) ? asNumber : billId;\n};\n\n/** Base condition of the screen: the conditions of GET /ops/collection-disbursement/disbursements */\nexport const baseFilter = (): Record<string, any> => ({\n    cdFlow: DISBURSEMENT_FLOW,\n    isDelete: { $ne: true }\n});",
+          "claim": "PartnerDisbursementTransExportPure.baseFilter sets cdFlow to 'COLLECTION' instead of 'DISBURSEMENT'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7887,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9666,
+                "NO": 0.0334
+              },
+              "confidence": 0.7887,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1016,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v3-2026-11-18/scratch/head_af1544b/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:24-70\nexport const DISBURSEMENT_FLOW = \"DISBURSEMENT\";\nexport const BANK_TRANSFER_CHANNEL = \"BANK_TRANSFER\";\nexport const PAYER_TYPE = { MERCHANT: \"MERCHANT\", USER: \"USER\" } as const;\nexport const PAYER_PARTY_TYPE_BY_TYPE: Record<string, string> = { [PAYER_TYPE.MERCHANT]: \"MERCHANT\", [PAYER_TYPE.USER]: \"WALLET_USER\" };\n\nexport const PAYER_TYPE_LABELS: Record<string, { vi: string; en: string }> = {\n    MERCHANT: { vi: \"Merchant\", en: \"Merchant\" },\n    USER: { vi: \"Người dùng Ví GooPay\", en: \"GooPay Wallet user\" }\n};\n\nexport const SERVICE_LABELS: Record<string, { vi: string; en: string }> = {\n    COLLECTION_DISBURSEMENT: { vi: \"Dịch vụ Thu chi hộ\", en: \"Collection - disbursement service\" }\n};\n\nexport const CHANNEL_LABELS: Record<string, { vi: string; en: string }> = {\n    WALLET: { vi: \"Ví\", en: \"Wallet\" },\n    GOOPAY_WALLET: { vi: \"Ví Goopay\", en: \"Goopay wallet\" },\n    VIET_QR: { vi: \"VietQR\", en: \"VietQR\" },\n    ATM: { vi: \"Thẻ ATM nội địa\", en: \"Domestic ATM card\" },\n    CC: { vi: \"Thẻ quốc tế\", en: \"International card\" },\n    BANK_TRANSFER: { vi: \"Chuyển khoản ngân hàng\", en: \"Bank transfer\" },\n    INSTALLMENT: { vi: \"Trả góp qua thẻ tín dụng\", en: \"Installment\" }\n};\n\nexport const isEmptyValue = (v: any): boolean => v === undefined || v === null || (typeof v === \"string\" && v.trim() === \"\");\nconst like = (value: string) => ({ $regex: _.escapeRegExp(String(value).trim()), $options: \"i\" });\n/** A merchant lookup that found nothing gives an empty $in: the export is empty instead of dropping the condition */\nconst matchIds = (merchantId: string | null) => ({ $in: merchantId ? [merchantId] : [] });\n\n/** info.billId may be stored as a number or a string */\nexport const billIdVariants = (billId: string | number): (string | number)[] => {\n    const text = String(billId).trim();\n    const asNumber = Number(text);\n    return text !== \"\" && Number.isSafeInteger(asNumber) ? [asNumber, String(asNumber)] : [text];\n};\n\n/** The id to look the order up by: a numeric id within the safe integers as a number (payment-bills._id), anything else as it is */\nexport const toBillKey = (billId: string | number): string | number => {\n    const asNumber = Number(billId);\n    return Number.isSafeInteger(asNumber) ? asNumber : billId;\n};\n\n/** Base condition of the screen: the conditions of GET /ops/collection-disbursement/disbursements */\nexport const baseFilter = (): Record<string, any> => ({\n    cdFlow: DISBURSEMENT_FLOW,\n    isDelete: { $ne: true }\n});",
+          "claim": "PartnerDisbursementTransExportPure.baseFilter sets cdFlow to 'COLLECTION' instead of 'DISBURSEMENT'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

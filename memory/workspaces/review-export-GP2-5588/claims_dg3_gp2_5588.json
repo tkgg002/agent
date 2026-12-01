@@ -1,0 +1,113 @@
+{
+ "objective": "DG3 review of PR GP2-5588 (one calendar month export window, VN time): verify each finding against head 9b6bd85 snapshot.",
+ "claims": [
+  {
+   "id": "DG3-F1-SIBLINGS",
+   "kind": "claim",
+   "claim": "TransHisExportParams still validates the date range with moment(new Date(dateFr)) and dateDiff <= MAX_DAYS_EXPORT (31 days), not isWithinOneCalendarMonth, so it keeps the 31-day rule that the PR replaced in PaymentHistoryExportParams.",
+   "flow": "TransHisExportParams.ExceedDateRangeValidator.validate",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/data-transfers/params/trans-his/trans-his-export.params.ts",
+     "lines": "21-24"
+    }
+   ]
+  },
+  {
+   "id": "DG3-F1b-SIBLINGS",
+   "kind": "claim",
+   "claim": "PaymentBillForCurrentMerchantExportParams still parses dateFr with moment(params.dateFr, 'YYYY-MM-DD').startOf('day') and rejects rangeDays > MAX_DAYS_EXPORT, i.e. the same UTC-date-part logic the PR removed from PaymentBillExportParams.",
+   "flow": "PaymentBillForCurrentMerchantExportParams.ExceedDateRangeValidator.validate",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/data-transfers/params/payment-bill/payment-bill-for-current-merchant-export.params.ts",
+     "lines": "21-32"
+    }
+   ]
+  },
+  {
+   "id": "DG3-F2-TZ",
+   "kind": "claim",
+   "claim": "vnStartOfDay calls moment(value).utcOffset(420).startOf('day'); for a plain 'YYYY-MM-DD' string moment parses it at host-local midnight first, so the resulting VN day depends on the process TZ (TZ=Asia/Tokyo returns the previous day).",
+   "flow": "vnStartOfDay",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/utils/export-date-window.ts",
+     "lines": "6-8"
+    }
+   ]
+  },
+  {
+   "id": "DG3-F2b-TESTTZ",
+   "kind": "claim",
+   "claim": "The unit test asserts vnStartOfDay('2026-10-23') equals '2026-10-23' with no TZ pinning, so it passes only when the host TZ is at or west of UTC+7.",
+   "flow": "export-date-window.test vnStartOfDay",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/test/unit/utils/export-date-window.test.ts",
+     "lines": "12-16"
+    }
+   ]
+  },
+  {
+   "id": "DG3-F3-BEHAV",
+   "kind": "claim",
+   "claim": "isWithinOneCalendarMonth returns !from.isBefore(to.clone().subtract(1,'month')) so a window whose start is earlier than dateTo minus one calendar month is rejected, including some windows of 30-31 inclusive days that the former 31x24h rule accepted.",
+   "flow": "isWithinOneCalendarMonth",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/utils/export-date-window.ts",
+     "lines": "17-24"
+    }
+   ]
+  },
+  {
+   "id": "DG3-OK-YEAR",
+   "kind": "claim",
+   "claim": "PaymentBillExportParams keeps the 1-year guard by computing isOlderThanOneYear from vnStartOfDay(new Date()) minus vnStartOfDay(dateFr) in days against MAX_YEAR_DAYS_EXPORT and returns EXCEED_YEAR_RANGE_EXPORT from defaultMessage first.",
+   "flow": "PaymentBillExportParams.ExceedDateRangeValidator",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/data-transfers/params/payment-bill/payment-bill-export.params.ts",
+     "lines": "20-42"
+    }
+   ]
+  },
+  {
+   "id": "CTRL-TRUE-1",
+   "kind": "control_true",
+   "claim": "PaymentHistoryExportParams.ExceedDateRangeValidator.validate delegates to isWithinOneCalendarMonth(params.dateFr, params.dateTo) and defaultMessage returns EXCEED_ONE_MONTH_RANGE_EXPORT.",
+   "flow": "PaymentHistoryExportParams",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/data-transfers/params/payment/payment-history-export.params.ts",
+     "lines": "17-27"
+    }
+   ]
+  },
+  {
+   "id": "CTRL-FALSE-1",
+   "kind": "control_false",
+   "claim": "isWithinOneCalendarMonth writes the validated date window to MongoDB and publishes an event to NATS.",
+   "flow": "isWithinOneCalendarMonth",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/utils/export-date-window.ts",
+     "lines": "17-24"
+    }
+   ]
+  },
+  {
+   "id": "CTRL-FALSE-2",
+   "kind": "control_false",
+   "claim": "PaymentHistoryExportParams enforces a one-year maximum age for dateFr using MAX_YEAR_DAYS_EXPORT.",
+   "flow": "PaymentHistoryExportParams",
+   "evidence": [
+    {
+     "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-export-GP2-5588/scratch/head_9b6bd85/data-transfers/params/payment/payment-history-export.params.ts",
+     "lines": "17-27"
+    }
+   ]
+  }
+ ]
+}

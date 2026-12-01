@@ -1,0 +1,50 @@
+[
+  {
+    "id": "AUD-01",
+    "kind": "claim",
+    "claim": "surface_scan.py stops adding hits when len(buckets[bucket]) >= max_hits_per_bucket (default 200) during alphabetical os.walk without recording a truncated flag or total hit count, and does not expose --max-hits on CLI.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/surface_scan.py:209-222\n            def _add(bucket: str, line_no: int, line_text: str, tag: str) -> None:\n                if (\n                    len(buckets[bucket]) >= max_hits_per_bucket\n                    or file_counts[bucket] >= MAX_HITS_PER_FILE_BUCKET\n                ):\n                    return\n                file_counts[bucket] += 1\n                buckets[bucket].append(\n                    {\n                        \"ref\": f\"{rel}:{line_no}\",\n                        \"tag\": tag,\n                        \"excerpt\": mask_secrets(line_text.strip()[:200]),\n                    }\n                )\nREF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/surface_scan.py:243-261\n    return {\n        \"schema_version\": \"1.0\",\n        \"repo\": str(repo_root.resolve()),\n        \"head_sha\": resolve_git_head_sha(repo_root),\n        \"files_scanned\": files_scanned,\n        \"money_keywords_count\": len(keywords),\n        \"summary\": {k: len(v) for k, v in buckets.items()},\n        \"surface\": buckets,\n    }\n\n\ndef main(argv: Optional[Sequence[str]] = None) -> int:\n    ap = argparse.ArgumentParser(\n        description=\"Read-Only Fintech attack surface scanner (Step A0, 0 LLM token)\"\n    )\n    ap.add_argument(\"--repo\", required=True, help=\"Target repository path to scan\")\n    ap.add_argument(\"--out\", required=True, help=\"Output JSON path (surface_<suffix>.json)\")\n    ap.add_argument(\"--manifest\", help=\"Optional <repo>/.agent-project.json path\")\n    args = ap.parse_args(argv)"
+  },
+  {
+    "id": "AUD-02",
+    "kind": "claim",
+    "claim": "validate_attack only checks HEAD_SHA_RE syntax without comparing head_sha against resolve_git_head_sha(repo_root), and validate_review skips git commit verification whenever attack_sha.upper() == 'NO_GIT' even if repo_root is a real git repo.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/handoff_check.py:107-110\n    head_sha = data.get(\"head_sha\")\n    if not isinstance(head_sha, str) or not HEAD_SHA_RE.match(head_sha.strip()):\n        _err(errors, \"H0\", f\"Thiếu hoặc sai định dạng head_sha (hex 7-40 hoặc 'NO_GIT'): {head_sha!r}\")\nREF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/handoff_check.py:258-272\n    # R0: Commit pin verification via head_sha\n    attack_sha = str(attack_data.get(\"head_sha\") or \"\").strip()\n    if not HEAD_SHA_RE.match(attack_sha):\n        _err(errors, \"R0\", f\"findings JSON thiếu hoặc sai head_sha: {attack_sha!r}\")\n    elif repo_root is not None and attack_sha.upper() != \"NO_GIT\" and not allow_sha_drift:\n        cur_sha = resolve_git_head_sha(repo_root)\n        if cur_sha != \"NO_GIT\" and not (\n            cur_sha.lower().startswith(attack_sha.lower())\n            or attack_sha.lower().startswith(cur_sha.lower())\n        ):\n            _err(\n                errors,\n                \"R0\",\n                f\"Lệch commit head_sha: findings neo tại {attack_sha}, nhưng repo HEAD hiện tại là {cur_sha} (dùng --allow-sha-drift nếu cố ý bỏ qua)\",\n            )"
+  },
+  {
+    "id": "AUD-03",
+    "kind": "claim",
+    "claim": "validate_attack strips every triple-backtick fenced code block before running weaponization checks on Markdown prose, allowing weaponized commands inside bash fenced blocks in attack_report.md to bypass H4, and checks FINDING-ID presence using raw substring 'fid not in report_text'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/handoff_check.py:220-231\n        prose_only = strip_markdown_fenced_blocks(report_text)\n        _check_secret_and_weapon(\n            errors,\n            [prose_only],\n            code_prefix=\"H4\",\n            finding_id=\"\",\n            check_weaponization=True,\n            context=\"attack_report Markdown prose\",\n        )\n        for fid in sorted(seen_ids):\n            if fid not in report_text:\n                _err(errors, \"H5\", f\"{fid} có trong findings JSON nhưng thiếu trong attack_report Markdown\", fid)"
+  },
+  {
+    "id": "AUD-04",
+    "kind": "claim",
+    "claim": "surface_scan.py does not call find_secret_leaks when populating sensitive_config_touchpoints (relying only on SENSITIVE_CONFIG_RE) and silently converts a nonexistent explicit --manifest path to None instead of exiting with code 3.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/surface_scan.py:235-239\n                if file_has_money_kw and DB_WRITE_TX_RE.search(ln):\n                    _add(\"money_and_state_sinks\", idx, ln, \"money_db_write_or_tx\")\n                if SENSITIVE_CONFIG_RE.search(ln):\n                    _add(\"sensitive_config_touchpoints\", idx, ln, \"config_or_sensitive_log\")\nREF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/surface_scan.py:268-271\n    manifest_path = Path(args.manifest) if args.manifest else (repo_root / \".agent-project.json\")\n    if not manifest_path.is_file():\n        manifest_path = None"
+  },
+  {
+    "id": "PROC-01",
+    "kind": "claim",
+    "claim": "Both skills/attack_security/SKILL.md and skills/review_security/SKILL.md mention EV-... receipts in their pipeline output column but omit the tooling/evidence_run.py wrapper command in their pipeline command column.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/skills/attack_security/SKILL.md:44-45\n| **A4 HANDOFF CHECK** | `python3 $T/security_audit/handoff_check.py validate-attack --findings <ws>/findings_<s>.json --report <ws>/attack_report_<s>.md --repo <r>` | 0 | Kiểm định `H0–H5`: `head_sha`, `FINDING-ID` duy nhất, `REF` dòng đơn/khoảng trên đĩa, cấu trúc `attack_scenario`, quét tách lớp H4 (secret trên trích dẫn, anti-weaponization trên prose), khớp Markdown. Hỗ trợ sạch `findings: []`. | JSON `pass: true` (`EV-...`) |\n| **A5 GATE** | `python3 $T/laya_gate.py run --stage dg3 --workspace <ws> --claims <ws>/claims_dg3_<s>.json` | 0 | Kiểm chứng thực chứng cho mọi finding `Critical`/`High` (mỗi finding = 1 claim + `REF` + `≥2 control_false` + `≥1 control_true`). Finding bị `BLOCK` → rà lại REF 1 lần, sai thì loại vào mục `Dropped`. | `06_laya_summary_dg3_*.json` |\nREF: /Users/trainguyen/Documents/work/agent/skills/review_security/SKILL.md:44-45\n| **R4 HANDOFF CHECK** | `python3 $T/security_audit/handoff_check.py validate-review --findings <f> --remediation <ws>/remediation_<s>.json --report <ws>/security_review_<s>.md --repo <r>` | 0 | Kiểm định `R0–R5`: `head_sha` khớp `HEAD`, 100% parity `FINDING-ID` (không thiếu, không thừa), `False Positive` có REF, `Confirmed` đủ 5 key `blast_radius` + `minimal_patch` + `verification_gate`, mask secret & anti-weaponization, khớp Markdown. | JSON `pass: true` (`EV-...`) |\n| **R5 GATE** | `python3 $T/laya_gate.py run --stage dg12 --workspace <ws> --claims <ws>/claims_dg12_<s>.json` | 0 | Kiểm chứng thực chứng các kết luận triage & bản vá đề xuất kèm `≥2 control_false` + `≥1 control_true`. | `06_laya_summary_dg1_*.json` & `dg2` |"
+  },
+  {
+    "id": "CTRL-T-01",
+    "kind": "control_true",
+    "claim": "surface_scan.py defines MAX_HITS_PER_FILE_BUCKET = 10, MAX_FILE_BYTES = 512_000, and MAX_LINE_CHARS = 4_000.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/surface_scan.py:146-149\nMAX_HITS_PER_FILE_BUCKET = 10\nMAX_FILE_BYTES = 512_000\nMAX_LINE_CHARS = 4_000\nSKIP_FILENAMES = frozenset({\"package-lock.json\", \"yarn.lock\", \"pnpm-lock.yaml\", \"go.sum\", \"Cargo.lock\"})"
+  },
+  {
+    "id": "CTRL-F-01",
+    "kind": "control_false",
+    "claim": "common.py sets VALID_SEVERITIES to only P0 and P1, and sets VALID_TRIAGES to Approved and Rejected.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/common.py:17-26\nVALID_SEVERITIES = (\"Critical\", \"High\", \"Medium\", \"Low\")\nVALID_CATEGORIES = (\n    \"transaction_integrity\",\n    \"authn_authz_boundary\",\n    \"sensitive_data_secrets\",\n)\nVALID_STATUSES = (\"VERIFIED\", \"HYPOTHESIS\")\nVALID_TRIAGES = (\"Confirmed\", \"False Positive\")"
+  },
+  {
+    "id": "CTRL-F-02",
+    "kind": "control_false",
+    "claim": "common.verify_ref_on_disk returns True even when end exceeds total lines of the file on disk.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/common.py:240-249\n    try:\n        total = len(p.read_text(encoding=\"utf-8\", errors=\"ignore\").splitlines())\n    except OSError as exc:\n        return False, f\"Không đọc được file {raw_path}: {exc}\"\n    if end > total:\n        return (\n            False,\n            f\"Dòng kết thúc {end} vượt quá tổng số dòng ({total}) của {raw_path}\",\n        )\n    return True, \"\""
+  }
+]

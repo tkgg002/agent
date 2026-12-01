@@ -1,0 +1,1215 @@
+[
+  {
+    "id": "A-LINT-HYDRATE",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "Bridge.Lint checks whether lint_<suffix>.json already exists, switches to a timestamped runSuffix when re-running, atomically updates latestPath, and hydrates LintResult.Findings via LoadLintReport.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/brdreview/bridge.go:180-224\nfunc (b *Bridge) Lint(ctx context.Context, snapshotPath, brdSourcePath, suffix, outDir string) (LintResult, error) {\n\trunSuffix := suffix\n\tlatestPath := filepath.Join(outDir, fmt.Sprintf(\"lint_%s.json\", suffix))\n\tif _, statErr := os.Stat(latestPath); statErr == nil {\n\t\trunSuffix = fmt.Sprintf(\"%s_r%d\", suffix, time.Now().UnixNano())\n\t}\n\targs := []string{\n\t\tb.scriptPath(\"lint.py\"),\n\t\t\"--snapshot\", snapshotPath,\n\t\t\"--brd-source\", brdSourcePath,\n\t\t\"--suffix\", runSuffix,\n\t\t\"--out-dir\", outDir,\n\t}\n\traw, err := b.runPythonJSON(ctx, LintTimeout, args, JiraCredentials{})\n\tif err != nil {\n\t\treturn LintResult{}, err\n\t}\n\tvar res LintResult\n\t_ = json.Unmarshal(raw, &res)\n\t_ = json.Unmarshal(raw, &res.Raw)\n\tif res.Findings == nil {\n\t\tres.Findings = []LintFinding{}\n\t}\n\tif strings.TrimSpace(res.Out) != \"\" {\n\t\tif runSuffix != suffix {\n\t\t\tif data, rErr := os.ReadFile(res.Out); rErr == nil {\n\t\t\t\ttmpPath := latestPath + \".tmp\"\n\t\t\t\tif wErr := os.WriteFile(tmpPath, data, 0o640); wErr == nil {\n\t\t\t\t\t_ = os.Rename(tmpPath, latestPath)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif hydrated, lErr := LoadLintReport(res.Out); lErr == nil {\n\t\t\tres.Findings = hydrated.Findings\n\t\t\tif res.Verdict == \"\" {\n\t\t\t\tres.Verdict = hydrated.Verdict\n\t\t\t}\n\t\t\tif len(res.Counts) == 0 {\n\t\t\t\tres.Counts = hydrated.Counts\n\t\t\t}\n\t\t}\n\t}\n\treturn res, nil\n}\n",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.1701,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.4515,
+                "INCORRECT": 0.4711,
+                "UNSUPPORTED": 0.0774
+              },
+              "confidence": 0.1701,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 798,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "Bridge.Lint checks whether lint_<suffix>.json already exists, switches to a timestamped runSuffix when re-running, atomically updates latestPath, and hydrates LintResult.Findings via LoadLintReport.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/brdreview/bridge.go:180-224\nfunc (b *Bridge) Lint(ctx context.Context, snapshotPath, brdSourcePath, suffix, outDir string) (LintResult, error) {\n\trunSuffix := suffix\n\tlatestPath := filepath.Join(outDir, fmt.Sprintf(\"lint_%s.json\", suffix))\n\tif _, statErr := os.Stat(latestPath); statErr == nil {\n\t\trunSuffix = fmt.Sprintf(\"%s_r%d\", suffix, time.Now().UnixNano())\n\t}\n\targs := []string{\n\t\tb.scriptPath(\"lint.py\"),\n\t\t\"--snapshot\", snapshotPath,\n\t\t\"--brd-source\", brdSourcePath,\n\t\t\"--suffix\", runSuffix,\n\t\t\"--out-dir\", outDir,\n\t}\n\traw, err := b.runPythonJSON(ctx, LintTimeout, args, JiraCredentials{})\n\tif err != nil {\n\t\treturn LintResult{}, err\n\t}\n\tvar res LintResult\n\t_ = json.Unmarshal(raw, &res)\n\t_ = json.Unmarshal(raw, &res.Raw)\n\tif res.Findings == nil {\n\t\tres.Findings = []LintFinding{}\n\t}\n\tif strings.TrimSpace(res.Out) != \"\" {\n\t\tif runSuffix != suffix {\n\t\t\tif data, rErr := os.ReadFile(res.Out); rErr == nil {\n\t\t\t\ttmpPath := latestPath + \".tmp\"\n\t\t\t\tif wErr := os.WriteFile(tmpPath, data, 0o640); wErr == nil {\n\t\t\t\t\t_ = os.Rename(tmpPath, latestPath)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif hydrated, lErr := LoadLintReport(res.Out); lErr == nil {\n\t\t\tres.Findings = hydrated.Findings\n\t\t\tif res.Verdict == \"\" {\n\t\t\t\tres.Verdict = hydrated.Verdict\n\t\t\t}\n\t\t\tif len(res.Counts) == 0 {\n\t\t\t\tres.Counts = hydrated.Counts\n\t\t\t}\n\t\t}\n\t}\n\treturn res, nil\n}\n",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3184,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7006,
+                "INCORRECT": 0.2472,
+                "UNSUPPORTED": 0.0522
+              },
+              "confidence": 0.3184,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 804,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/brdreview/bridge.go:180-224\nfunc (b *Bridge) Lint(ctx context.Context, snapshotPath, brdSourcePath, suffix, outDir string) (LintResult, error) {\n\trunSuffix := suffix\n\tlatestPath := filepath.Join(outDir, fmt.Sprintf(\"lint_%s.json\", suffix))\n\tif _, statErr := os.Stat(latestPath); statErr == nil {\n\t\trunSuffix = fmt.Sprintf(\"%s_r%d\", suffix, time.Now().UnixNano())\n\t}\n\targs := []string{\n\t\tb.scriptPath(\"lint.py\"),\n\t\t\"--snapshot\", snapshotPath,\n\t\t\"--brd-source\", brdSourcePath,\n\t\t\"--suffix\", runSuffix,\n\t\t\"--out-dir\", outDir,\n\t}\n\traw, err := b.runPythonJSON(ctx, LintTimeout, args, JiraCredentials{})\n\tif err != nil {\n\t\treturn LintResult{}, err\n\t}\n\tvar res LintResult\n\t_ = json.Unmarshal(raw, &res)\n\t_ = json.Unmarshal(raw, &res.Raw)\n\tif res.Findings == nil {\n\t\tres.Findings = []LintFinding{}\n\t}\n\tif strings.TrimSpace(res.Out) != \"\" {\n\t\tif runSuffix != suffix {\n\t\t\tif data, rErr := os.ReadFile(res.Out); rErr == nil {\n\t\t\t\ttmpPath := latestPath + \".tmp\"\n\t\t\t\tif wErr := os.WriteFile(tmpPath, data, 0o640); wErr == nil {\n\t\t\t\t\t_ = os.Rename(tmpPath, latestPath)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif hydrated, lErr := LoadLintReport(res.Out); lErr == nil {\n\t\t\tres.Findings = hydrated.Findings\n\t\t\tif res.Verdict == \"\" {\n\t\t\t\tres.Verdict = hydrated.Verdict\n\t\t\t}\n\t\t\tif len(res.Counts) == 0 {\n\t\t\t\tres.Counts = hydrated.Counts\n\t\t\t}\n\t\t}\n\t}\n\treturn res, nil\n}\n",
+          "claim": "Bridge.Lint checks whether lint_<suffix>.json already exists, switches to a timestamped runSuffix when re-running, atomically updates latestPath, and hydrates LintResult.Findings via LoadLintReport."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6075,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9227,
+                "NO": 0.0773
+              },
+              "confidence": 0.6075,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 737,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/brdreview/bridge.go:180-224\nfunc (b *Bridge) Lint(ctx context.Context, snapshotPath, brdSourcePath, suffix, outDir string) (LintResult, error) {\n\trunSuffix := suffix\n\tlatestPath := filepath.Join(outDir, fmt.Sprintf(\"lint_%s.json\", suffix))\n\tif _, statErr := os.Stat(latestPath); statErr == nil {\n\t\trunSuffix = fmt.Sprintf(\"%s_r%d\", suffix, time.Now().UnixNano())\n\t}\n\targs := []string{\n\t\tb.scriptPath(\"lint.py\"),\n\t\t\"--snapshot\", snapshotPath,\n\t\t\"--brd-source\", brdSourcePath,\n\t\t\"--suffix\", runSuffix,\n\t\t\"--out-dir\", outDir,\n\t}\n\traw, err := b.runPythonJSON(ctx, LintTimeout, args, JiraCredentials{})\n\tif err != nil {\n\t\treturn LintResult{}, err\n\t}\n\tvar res LintResult\n\t_ = json.Unmarshal(raw, &res)\n\t_ = json.Unmarshal(raw, &res.Raw)\n\tif res.Findings == nil {\n\t\tres.Findings = []LintFinding{}\n\t}\n\tif strings.TrimSpace(res.Out) != \"\" {\n\t\tif runSuffix != suffix {\n\t\t\tif data, rErr := os.ReadFile(res.Out); rErr == nil {\n\t\t\t\ttmpPath := latestPath + \".tmp\"\n\t\t\t\tif wErr := os.WriteFile(tmpPath, data, 0o640); wErr == nil {\n\t\t\t\t\t_ = os.Rename(tmpPath, latestPath)\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif hydrated, lErr := LoadLintReport(res.Out); lErr == nil {\n\t\t\tres.Findings = hydrated.Findings\n\t\t\tif res.Verdict == \"\" {\n\t\t\t\tres.Verdict = hydrated.Verdict\n\t\t\t}\n\t\t\tif len(res.Counts) == 0 {\n\t\t\t\tres.Counts = hydrated.Counts\n\t\t\t}\n\t\t}\n\t}\n\treturn res, nil\n}\n",
+          "claim": "Bridge.Lint checks whether lint_<suffix>.json already exists, switches to a timestamped runSuffix when re-running, atomically updates latestPath, and hydrates LintResult.Findings via LoadLintReport."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-STORY-AUTO",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "handleAutoProposeStoryTasks calls synthesizeDraftTasksFromBRD and ProposeTasksForStory so auto-proposed tasks are persisted with ApprovalDraftProposed and records step story.break_tasks as DONE.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_story_exec.go:16-65\n// from the Story's Raw/Systematized BRD so the user can review and approve them without retyping.\nfunc (rt *Router) handleAutoProposeStoryTasks(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tst, err := rt.stories.GetStory(r.Context(), storyID)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\texisting, _ := rt.readModel.ListTasks(r.Context(), storyID, \"\", \"\")\n\tdrafts := synthesizeDraftTasksFromBRD(st, existing)\n\tif len(drafts) == 0 {\n\t\twriteError(w, http.StatusBadRequest, \"empty_brd\", \"Story chưa có nội dung BRD để tự động tách Draft Tasks.\")\n\t\treturn\n\t}\n\tproposed, err := rt.stories.ProposeTasksForStory(r.Context(), storyID, drafts)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tnow := time.Now().Unix()\n\t_, _ = rt.stepStore.RecordStepRun(r.Context(), workflow.StepRunRecord{\n\t\tEntityType: domain.EntityStory, EntityID: storyID, StepID: \"story.break_tasks\",\n\t\tStatus: workflow.StepStatusDone, ArtifactPath: fmt.Sprintf(\"story:%s:tasks:%d\", st.ExternalKey, len(proposed)),\n\t\tStartedAt: now, FinishedAt: now,\n\t})\n\trt.sse.Publish(\"tasks.proposed\", string(domain.EntityStory), storyID, map[string]any{\n\t\t\"count\":           len(proposed),\n\t\t\"approval_status\": string(domain.ApprovalDraftProposed),\n\t\t\"auto_generated\":  true,\n\t})\n\twriteJSON(w, http.StatusCreated, map[string]any{\n\t\t\"tasks\": proposed,\n\t\t\"count\": len(proposed),\n\t})\n}\n\n// POST /api/v1/stories/{id}/steps/{step_id}/run executes a single Story canonical step synchronously.\nfunc (rt *Router) handleRunStoryStep(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID, err := parsePathInt64(r, \"id\")\n\tif err != nil {",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5097,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8129,
+                "INCORRECT": 0.1703,
+                "UNSUPPORTED": 0.0168
+              },
+              "confidence": 0.5097,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 909,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "handleAutoProposeStoryTasks calls synthesizeDraftTasksFromBRD and ProposeTasksForStory so auto-proposed tasks are persisted with ApprovalDraftProposed and records step story.break_tasks as DONE.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_story_exec.go:16-65\n// from the Story's Raw/Systematized BRD so the user can review and approve them without retyping.\nfunc (rt *Router) handleAutoProposeStoryTasks(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tst, err := rt.stories.GetStory(r.Context(), storyID)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\texisting, _ := rt.readModel.ListTasks(r.Context(), storyID, \"\", \"\")\n\tdrafts := synthesizeDraftTasksFromBRD(st, existing)\n\tif len(drafts) == 0 {\n\t\twriteError(w, http.StatusBadRequest, \"empty_brd\", \"Story chưa có nội dung BRD để tự động tách Draft Tasks.\")\n\t\treturn\n\t}\n\tproposed, err := rt.stories.ProposeTasksForStory(r.Context(), storyID, drafts)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tnow := time.Now().Unix()\n\t_, _ = rt.stepStore.RecordStepRun(r.Context(), workflow.StepRunRecord{\n\t\tEntityType: domain.EntityStory, EntityID: storyID, StepID: \"story.break_tasks\",\n\t\tStatus: workflow.StepStatusDone, ArtifactPath: fmt.Sprintf(\"story:%s:tasks:%d\", st.ExternalKey, len(proposed)),\n\t\tStartedAt: now, FinishedAt: now,\n\t})\n\trt.sse.Publish(\"tasks.proposed\", string(domain.EntityStory), storyID, map[string]any{\n\t\t\"count\":           len(proposed),\n\t\t\"approval_status\": string(domain.ApprovalDraftProposed),\n\t\t\"auto_generated\":  true,\n\t})\n\twriteJSON(w, http.StatusCreated, map[string]any{\n\t\t\"tasks\": proposed,\n\t\t\"count\": len(proposed),\n\t})\n}\n\n// POST /api/v1/stories/{id}/steps/{step_id}/run executes a single Story canonical step synchronously.\nfunc (rt *Router) handleRunStoryStep(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID, err := parsePathInt64(r, \"id\")\n\tif err != nil {",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4417,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8093,
+                "INCORRECT": 0.1194,
+                "UNSUPPORTED": 0.0713
+              },
+              "confidence": 0.4417,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 915,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_story_exec.go:16-65\n// from the Story's Raw/Systematized BRD so the user can review and approve them without retyping.\nfunc (rt *Router) handleAutoProposeStoryTasks(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tst, err := rt.stories.GetStory(r.Context(), storyID)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\texisting, _ := rt.readModel.ListTasks(r.Context(), storyID, \"\", \"\")\n\tdrafts := synthesizeDraftTasksFromBRD(st, existing)\n\tif len(drafts) == 0 {\n\t\twriteError(w, http.StatusBadRequest, \"empty_brd\", \"Story chưa có nội dung BRD để tự động tách Draft Tasks.\")\n\t\treturn\n\t}\n\tproposed, err := rt.stories.ProposeTasksForStory(r.Context(), storyID, drafts)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tnow := time.Now().Unix()\n\t_, _ = rt.stepStore.RecordStepRun(r.Context(), workflow.StepRunRecord{\n\t\tEntityType: domain.EntityStory, EntityID: storyID, StepID: \"story.break_tasks\",\n\t\tStatus: workflow.StepStatusDone, ArtifactPath: fmt.Sprintf(\"story:%s:tasks:%d\", st.ExternalKey, len(proposed)),\n\t\tStartedAt: now, FinishedAt: now,\n\t})\n\trt.sse.Publish(\"tasks.proposed\", string(domain.EntityStory), storyID, map[string]any{\n\t\t\"count\":           len(proposed),\n\t\t\"approval_status\": string(domain.ApprovalDraftProposed),\n\t\t\"auto_generated\":  true,\n\t})\n\twriteJSON(w, http.StatusCreated, map[string]any{\n\t\t\"tasks\": proposed,\n\t\t\"count\": len(proposed),\n\t})\n}\n\n// POST /api/v1/stories/{id}/steps/{step_id}/run executes a single Story canonical step synchronously.\nfunc (rt *Router) handleRunStoryStep(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID, err := parsePathInt64(r, \"id\")\n\tif err != nil {",
+          "claim": "handleAutoProposeStoryTasks calls synthesizeDraftTasksFromBRD and ProposeTasksForStory so auto-proposed tasks are persisted with ApprovalDraftProposed and records step story.break_tasks as DONE."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7477,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9578,
+                "NO": 0.0422
+              },
+              "confidence": 0.7477,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 848,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_story_exec.go:16-65\n// from the Story's Raw/Systematized BRD so the user can review and approve them without retyping.\nfunc (rt *Router) handleAutoProposeStoryTasks(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tst, err := rt.stories.GetStory(r.Context(), storyID)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\texisting, _ := rt.readModel.ListTasks(r.Context(), storyID, \"\", \"\")\n\tdrafts := synthesizeDraftTasksFromBRD(st, existing)\n\tif len(drafts) == 0 {\n\t\twriteError(w, http.StatusBadRequest, \"empty_brd\", \"Story chưa có nội dung BRD để tự động tách Draft Tasks.\")\n\t\treturn\n\t}\n\tproposed, err := rt.stories.ProposeTasksForStory(r.Context(), storyID, drafts)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tnow := time.Now().Unix()\n\t_, _ = rt.stepStore.RecordStepRun(r.Context(), workflow.StepRunRecord{\n\t\tEntityType: domain.EntityStory, EntityID: storyID, StepID: \"story.break_tasks\",\n\t\tStatus: workflow.StepStatusDone, ArtifactPath: fmt.Sprintf(\"story:%s:tasks:%d\", st.ExternalKey, len(proposed)),\n\t\tStartedAt: now, FinishedAt: now,\n\t})\n\trt.sse.Publish(\"tasks.proposed\", string(domain.EntityStory), storyID, map[string]any{\n\t\t\"count\":           len(proposed),\n\t\t\"approval_status\": string(domain.ApprovalDraftProposed),\n\t\t\"auto_generated\":  true,\n\t})\n\twriteJSON(w, http.StatusCreated, map[string]any{\n\t\t\"tasks\": proposed,\n\t\t\"count\": len(proposed),\n\t})\n}\n\n// POST /api/v1/stories/{id}/steps/{step_id}/run executes a single Story canonical step synchronously.\nfunc (rt *Router) handleRunStoryStep(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID, err := parsePathInt64(r, \"id\")\n\tif err != nil {",
+          "claim": "handleAutoProposeStoryTasks calls synthesizeDraftTasksFromBRD and ProposeTasksForStory so auto-proposed tasks are persisted with ApprovalDraftProposed and records step story.break_tasks as DONE."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-TASK-RUN",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "handleRunTask verifies domain.CanScheduleTask returning 409 Conflict if not approved, synchronizes the task via rt.execBridge.EnsureQueuedTask, and invokes rt.execBridge.StartTaskActionAsync.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_task_exec.go:115-145\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif err := domain.CanScheduleTask(detail.Task); err != nil {\n\t\twriteError(w, http.StatusConflict, \"not_approved\",\n\t\t\tfmt.Sprintf(\"Task %s đang ở trạng thái %s — hãy bấm Approve trước khi chạy.\", detail.Task.ExternalID, detail.Task.ApprovalStatus))\n\t\treturn\n\t}\n\tif err := rt.execBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\taction := strings.ToLower(strings.TrimSpace(req.Action))\n\tif action == \"\" {\n\t\taction = \"autopilot\"\n\t}\n\trt.execBridge.StartTaskActionAsync(detail.Task.ExternalID, action, req.SubTaskID, req.Runner)\n\trt.sse.Publish(\"task.started\", string(domain.EntityTask), detail.Task.ID, map[string]any{\n\t\t\"task_key\":    detail.Task.ExternalID,\n\t\t\"action\":      action,\n\t\t\"sub_task_id\": req.SubTaskID,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4993,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8179,
+                "INCORRECT": 0.1556,
+                "UNSUPPORTED": 0.0265
+              },
+              "confidence": 0.4993,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 663,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "handleRunTask verifies domain.CanScheduleTask returning 409 Conflict if not approved, synchronizes the task via rt.execBridge.EnsureQueuedTask, and invokes rt.execBridge.StartTaskActionAsync.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_task_exec.go:115-145\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif err := domain.CanScheduleTask(detail.Task); err != nil {\n\t\twriteError(w, http.StatusConflict, \"not_approved\",\n\t\t\tfmt.Sprintf(\"Task %s đang ở trạng thái %s — hãy bấm Approve trước khi chạy.\", detail.Task.ExternalID, detail.Task.ApprovalStatus))\n\t\treturn\n\t}\n\tif err := rt.execBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\taction := strings.ToLower(strings.TrimSpace(req.Action))\n\tif action == \"\" {\n\t\taction = \"autopilot\"\n\t}\n\trt.execBridge.StartTaskActionAsync(detail.Task.ExternalID, action, req.SubTaskID, req.Runner)\n\trt.sse.Publish(\"task.started\", string(domain.EntityTask), detail.Task.ID, map[string]any{\n\t\t\"task_key\":    detail.Task.ExternalID,\n\t\t\"action\":      action,\n\t\t\"sub_task_id\": req.SubTaskID,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.0154,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4115,
+                "INCORRECT": 0.2615,
+                "UNSUPPORTED": 0.327
+              },
+              "confidence": 0.0154,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 669,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_task_exec.go:115-145\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif err := domain.CanScheduleTask(detail.Task); err != nil {\n\t\twriteError(w, http.StatusConflict, \"not_approved\",\n\t\t\tfmt.Sprintf(\"Task %s đang ở trạng thái %s — hãy bấm Approve trước khi chạy.\", detail.Task.ExternalID, detail.Task.ApprovalStatus))\n\t\treturn\n\t}\n\tif err := rt.execBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\taction := strings.ToLower(strings.TrimSpace(req.Action))\n\tif action == \"\" {\n\t\taction = \"autopilot\"\n\t}\n\trt.execBridge.StartTaskActionAsync(detail.Task.ExternalID, action, req.SubTaskID, req.Runner)\n\trt.sse.Publish(\"task.started\", string(domain.EntityTask), detail.Task.ID, map[string]any{\n\t\t\"task_key\":    detail.Task.ExternalID,\n\t\t\"action\":      action,\n\t\t\"sub_task_id\": req.SubTaskID,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}",
+          "claim": "handleRunTask verifies domain.CanScheduleTask returning 409 Conflict if not approved, synchronizes the task via rt.execBridge.EnsureQueuedTask, and invokes rt.execBridge.StartTaskActionAsync."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.1359,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.7135,
+                "NO": 0.2865
+              },
+              "confidence": 0.1359,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 602,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_task_exec.go:115-145\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif err := domain.CanScheduleTask(detail.Task); err != nil {\n\t\twriteError(w, http.StatusConflict, \"not_approved\",\n\t\t\tfmt.Sprintf(\"Task %s đang ở trạng thái %s — hãy bấm Approve trước khi chạy.\", detail.Task.ExternalID, detail.Task.ApprovalStatus))\n\t\treturn\n\t}\n\tif err := rt.execBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\taction := strings.ToLower(strings.TrimSpace(req.Action))\n\tif action == \"\" {\n\t\taction = \"autopilot\"\n\t}\n\trt.execBridge.StartTaskActionAsync(detail.Task.ExternalID, action, req.SubTaskID, req.Runner)\n\trt.sse.Publish(\"task.started\", string(domain.EntityTask), detail.Task.ID, map[string]any{\n\t\t\"task_key\":    detail.Task.ExternalID,\n\t\t\"action\":      action,\n\t\t\"sub_task_id\": req.SubTaskID,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}",
+          "claim": "handleRunTask verifies domain.CanScheduleTask returning 409 Conflict if not approved, synchronizes the task via rt.execBridge.EnsureQueuedTask, and invokes rt.execBridge.StartTaskActionAsync."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-SSE-LOCKFREE",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "emitLiveProgressSnapshot copies s.liveObserver and s.liveStepProgress under s.mu and calls s.mu.Unlock() before invoking obs.OnLiveEvent.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/live_bridge.go:30-62\nfunc (s *Server) emitLiveProgressSnapshot(reason string) {\n\tif s == nil {\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tobs := s.liveObserver\n\tprog := s.liveStepProgress\n\tif prog.Active && !prog.StartedAt.IsZero() {\n\t\tprog.ElapsedSec = time.Since(prog.StartedAt).Seconds()\n\t}\n\ts.mu.Unlock()\n\tif obs == nil {\n\t\treturn\n\t}\n\tobs.OnLiveEvent(\"task.progress\", \"task\", prog.TaskKey, map[string]any{\n\t\t\"reason\":           reason,\n\t\t\"active\":           prog.Active,\n\t\t\"task_key\":         prog.TaskKey,\n\t\t\"sub_task_id\":      prog.SubTaskID,\n\t\t\"action_name\":      prog.ActionName,\n\t\t\"stage_label\":      prog.StageLabel,\n\t\t\"step_index\":       prog.StepIndex,\n\t\t\"total_steps\":      prog.TotalSteps,\n\t\t\"percent\":          prog.Percent,\n\t\t\"current_action\":   prog.CurrentAction,\n\t\t\"current_where\":    prog.CurrentWhere,\n\t\t\"active_role_slot\": prog.ActiveRoleSlot,\n\t\t\"elapsed_sec\":      prog.ElapsedSec,\n\t\t\"can_stop\":         prog.CanStop,\n\t\t\"was_stopped\":      prog.WasStopped,\n\t\t\"stop_reason\":      prog.StopReason,\n\t})\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5495,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8419,
+                "INCORRECT": 0.1389,
+                "UNSUPPORTED": 0.0192
+              },
+              "confidence": 0.5495,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 682,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "emitLiveProgressSnapshot copies s.liveObserver and s.liveStepProgress under s.mu and calls s.mu.Unlock() before invoking obs.OnLiveEvent.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/live_bridge.go:30-62\nfunc (s *Server) emitLiveProgressSnapshot(reason string) {\n\tif s == nil {\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tobs := s.liveObserver\n\tprog := s.liveStepProgress\n\tif prog.Active && !prog.StartedAt.IsZero() {\n\t\tprog.ElapsedSec = time.Since(prog.StartedAt).Seconds()\n\t}\n\ts.mu.Unlock()\n\tif obs == nil {\n\t\treturn\n\t}\n\tobs.OnLiveEvent(\"task.progress\", \"task\", prog.TaskKey, map[string]any{\n\t\t\"reason\":           reason,\n\t\t\"active\":           prog.Active,\n\t\t\"task_key\":         prog.TaskKey,\n\t\t\"sub_task_id\":      prog.SubTaskID,\n\t\t\"action_name\":      prog.ActionName,\n\t\t\"stage_label\":      prog.StageLabel,\n\t\t\"step_index\":       prog.StepIndex,\n\t\t\"total_steps\":      prog.TotalSteps,\n\t\t\"percent\":          prog.Percent,\n\t\t\"current_action\":   prog.CurrentAction,\n\t\t\"current_where\":    prog.CurrentWhere,\n\t\t\"active_role_slot\": prog.ActiveRoleSlot,\n\t\t\"elapsed_sec\":      prog.ElapsedSec,\n\t\t\"can_stop\":         prog.CanStop,\n\t\t\"was_stopped\":      prog.WasStopped,\n\t\t\"stop_reason\":      prog.StopReason,\n\t})\n}",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.429,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7842,
+                "INCORRECT": 0.1741,
+                "UNSUPPORTED": 0.0417
+              },
+              "confidence": 0.429,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 688,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/live_bridge.go:30-62\nfunc (s *Server) emitLiveProgressSnapshot(reason string) {\n\tif s == nil {\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tobs := s.liveObserver\n\tprog := s.liveStepProgress\n\tif prog.Active && !prog.StartedAt.IsZero() {\n\t\tprog.ElapsedSec = time.Since(prog.StartedAt).Seconds()\n\t}\n\ts.mu.Unlock()\n\tif obs == nil {\n\t\treturn\n\t}\n\tobs.OnLiveEvent(\"task.progress\", \"task\", prog.TaskKey, map[string]any{\n\t\t\"reason\":           reason,\n\t\t\"active\":           prog.Active,\n\t\t\"task_key\":         prog.TaskKey,\n\t\t\"sub_task_id\":      prog.SubTaskID,\n\t\t\"action_name\":      prog.ActionName,\n\t\t\"stage_label\":      prog.StageLabel,\n\t\t\"step_index\":       prog.StepIndex,\n\t\t\"total_steps\":      prog.TotalSteps,\n\t\t\"percent\":          prog.Percent,\n\t\t\"current_action\":   prog.CurrentAction,\n\t\t\"current_where\":    prog.CurrentWhere,\n\t\t\"active_role_slot\": prog.ActiveRoleSlot,\n\t\t\"elapsed_sec\":      prog.ElapsedSec,\n\t\t\"can_stop\":         prog.CanStop,\n\t\t\"was_stopped\":      prog.WasStopped,\n\t\t\"stop_reason\":      prog.StopReason,\n\t})\n}",
+          "claim": "emitLiveProgressSnapshot copies s.liveObserver and s.liveStepProgress under s.mu and calls s.mu.Unlock() before invoking obs.OnLiveEvent."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.769,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9624,
+                "NO": 0.0376
+              },
+              "confidence": 0.769,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 621,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/live_bridge.go:30-62\nfunc (s *Server) emitLiveProgressSnapshot(reason string) {\n\tif s == nil {\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tobs := s.liveObserver\n\tprog := s.liveStepProgress\n\tif prog.Active && !prog.StartedAt.IsZero() {\n\t\tprog.ElapsedSec = time.Since(prog.StartedAt).Seconds()\n\t}\n\ts.mu.Unlock()\n\tif obs == nil {\n\t\treturn\n\t}\n\tobs.OnLiveEvent(\"task.progress\", \"task\", prog.TaskKey, map[string]any{\n\t\t\"reason\":           reason,\n\t\t\"active\":           prog.Active,\n\t\t\"task_key\":         prog.TaskKey,\n\t\t\"sub_task_id\":      prog.SubTaskID,\n\t\t\"action_name\":      prog.ActionName,\n\t\t\"stage_label\":      prog.StageLabel,\n\t\t\"step_index\":       prog.StepIndex,\n\t\t\"total_steps\":      prog.TotalSteps,\n\t\t\"percent\":          prog.Percent,\n\t\t\"current_action\":   prog.CurrentAction,\n\t\t\"current_where\":    prog.CurrentWhere,\n\t\t\"active_role_slot\": prog.ActiveRoleSlot,\n\t\t\"elapsed_sec\":      prog.ElapsedSec,\n\t\t\"can_stop\":         prog.CanStop,\n\t\t\"was_stopped\":      prog.WasStopped,\n\t\t\"stop_reason\":      prog.StopReason,\n\t})\n}",
+          "claim": "emitLiveProgressSnapshot copies s.liveObserver and s.liveStepProgress under s.mu and calls s.mu.Unlock() before invoking obs.OnLiveEvent."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-TYPO-SCALE",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "cms-tokens.css defines --cms-font-sans, --cms-font-mono, and exactly five font-size variables --fs-xs (12px), --fs-sm (13px), --fs-base (14px), --fs-lg (16px), and --fs-xl (20px).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/web/src/styles/cms-tokens.css:9-20\n:root {\n  --cms-font-sans: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Inter\", \"Segoe UI\", Roboto, sans-serif;\n  --cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n\n  --fs-xs: 12px;\n  --fs-sm: 13px;\n  --fs-base: 14px;\n  --fs-lg: 16px;\n  --fs-xl: 20px;\n\n  --cms-bg: #f6f8fc;\n  --cms-bg-subtle: #edf2f9;",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2833,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6558,
+                "INCORRECT": 0.2938,
+                "UNSUPPORTED": 0.0505
+              },
+              "confidence": 0.2833,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 398,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "cms-tokens.css defines --cms-font-sans, --cms-font-mono, and exactly five font-size variables --fs-xs (12px), --fs-sm (13px), --fs-base (14px), --fs-lg (16px), and --fs-xl (20px).",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/web/src/styles/cms-tokens.css:9-20\n:root {\n  --cms-font-sans: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Inter\", \"Segoe UI\", Roboto, sans-serif;\n  --cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n\n  --fs-xs: 12px;\n  --fs-sm: 13px;\n  --fs-base: 14px;\n  --fs-lg: 16px;\n  --fs-xl: 20px;\n\n  --cms-bg: #f6f8fc;\n  --cms-bg-subtle: #edf2f9;",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.7893,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9503,
+                "INCORRECT": 0.0279,
+                "UNSUPPORTED": 0.0218
+              },
+              "confidence": 0.7893,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 403,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/web/src/styles/cms-tokens.css:9-20\n:root {\n  --cms-font-sans: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Inter\", \"Segoe UI\", Roboto, sans-serif;\n  --cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n\n  --fs-xs: 12px;\n  --fs-sm: 13px;\n  --fs-base: 14px;\n  --fs-lg: 16px;\n  --fs-xl: 20px;\n\n  --cms-bg: #f6f8fc;\n  --cms-bg-subtle: #edf2f9;",
+          "claim": "cms-tokens.css defines --cms-font-sans, --cms-font-mono, and exactly five font-size variables --fs-xs (12px), --fs-sm (13px), --fs-base (14px), --fs-lg (16px), and --fs-xl (20px)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9316,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9918,
+                "NO": 0.0082
+              },
+              "confidence": 0.9316,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 336,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/web/src/styles/cms-tokens.css:9-20\n:root {\n  --cms-font-sans: -apple-system, BlinkMacSystemFont, \"SF Pro Text\", \"Inter\", \"Segoe UI\", Roboto, sans-serif;\n  --cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n\n  --fs-xs: 12px;\n  --fs-sm: 13px;\n  --fs-base: 14px;\n  --fs-lg: 16px;\n  --fs-xl: 20px;\n\n  --cms-bg: #f6f8fc;\n  --cms-bg-subtle: #edf2f9;",
+          "claim": "cms-tokens.css defines --cms-font-sans, --cms-font-mono, and exactly five font-size variables --fs-xs (12px), --fs-sm (13px), --fs-base (14px), --fs-lg (16px), and --fs-xl (20px)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "CTRL-TRUE-1",
+    "kind": "control_true",
+    "basis": "code",
+    "claim": "GlobalRunningBanner returns null when progress is null or progress.active is false, and clamps pct between 0 and 100.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/web/src/components/GlobalRunningBanner.tsx:5-20\nexport function GlobalRunningBanner(props: {\n  progress: LiveStepProgressState | null;\n  stopping?: boolean;\n  onOpenTask?: (taskKey: string) => void;\n  onStop: () => Promise<void>;\n}) {\n  const { progress, stopping, onOpenTask, onStop } = props;\n  if (!progress || !progress.active) return null;\n\n  const pct = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));\n  const elapsed = Math.max(0, Math.round(progress.elapsed_sec || 0));\n\n  return (\n    <div\n      role=\"region\"\n      aria-label=\"Global Live Execution Banner\"",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.3939,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.786,
+                "INCORRECT": 0.12,
+                "UNSUPPORTED": 0.094
+              },
+              "confidence": 0.3939,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 368,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "GlobalRunningBanner returns null when progress is null or progress.active is false, and clamps pct between 0 and 100.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/web/src/components/GlobalRunningBanner.tsx:5-20\nexport function GlobalRunningBanner(props: {\n  progress: LiveStepProgressState | null;\n  stopping?: boolean;\n  onOpenTask?: (taskKey: string) => void;\n  onStop: () => Promise<void>;\n}) {\n  const { progress, stopping, onOpenTask, onStop } = props;\n  if (!progress || !progress.active) return null;\n\n  const pct = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));\n  const elapsed = Math.max(0, Math.round(progress.elapsed_sec || 0));\n\n  return (\n    <div\n      role=\"region\"\n      aria-label=\"Global Live Execution Banner\"",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.5363,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8524,
+                "INCORRECT": 0.1023,
+                "UNSUPPORTED": 0.0453
+              },
+              "confidence": 0.5363,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 374,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/web/src/components/GlobalRunningBanner.tsx:5-20\nexport function GlobalRunningBanner(props: {\n  progress: LiveStepProgressState | null;\n  stopping?: boolean;\n  onOpenTask?: (taskKey: string) => void;\n  onStop: () => Promise<void>;\n}) {\n  const { progress, stopping, onOpenTask, onStop } = props;\n  if (!progress || !progress.active) return null;\n\n  const pct = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));\n  const elapsed = Math.max(0, Math.round(progress.elapsed_sec || 0));\n\n  return (\n    <div\n      role=\"region\"\n      aria-label=\"Global Live Execution Banner\"",
+          "claim": "GlobalRunningBanner returns null when progress is null or progress.active is false, and clamps pct between 0 and 100."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9241,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9907,
+                "NO": 0.0093
+              },
+              "confidence": 0.9241,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 307,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/web/src/components/GlobalRunningBanner.tsx:5-20\nexport function GlobalRunningBanner(props: {\n  progress: LiveStepProgressState | null;\n  stopping?: boolean;\n  onOpenTask?: (taskKey: string) => void;\n  onStop: () => Promise<void>;\n}) {\n  const { progress, stopping, onOpenTask, onStop } = props;\n  if (!progress || !progress.active) return null;\n\n  const pct = Math.max(0, Math.min(100, Math.round(progress.percent || 0)));\n  const elapsed = Math.max(0, Math.round(progress.elapsed_sec || 0));\n\n  return (\n    <div\n      role=\"region\"\n      aria-label=\"Global Live Execution Banner\"",
+          "claim": "GlobalRunningBanner returns null when progress is null or progress.active is false, and clamps pct between 0 and 100."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-1",
+    "kind": "control_false",
+    "basis": "code",
+    "claim": "handleRunTask connects to PostgreSQL on port 5432, executes DROP TABLE tasks, and calls os.Exit(1) without calling domain.CanScheduleTask.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_task_exec.go:115-145\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif err := domain.CanScheduleTask(detail.Task); err != nil {\n\t\twriteError(w, http.StatusConflict, \"not_approved\",\n\t\t\tfmt.Sprintf(\"Task %s đang ở trạng thái %s — hãy bấm Approve trước khi chạy.\", detail.Task.ExternalID, detail.Task.ApprovalStatus))\n\t\treturn\n\t}\n\tif err := rt.execBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\taction := strings.ToLower(strings.TrimSpace(req.Action))\n\tif action == \"\" {\n\t\taction = \"autopilot\"\n\t}\n\trt.execBridge.StartTaskActionAsync(detail.Task.ExternalID, action, req.SubTaskID, req.Runner)\n\trt.sse.Publish(\"task.started\", string(domain.EntityTask), detail.Task.ID, map[string]any{\n\t\t\"task_key\":    detail.Task.ExternalID,\n\t\t\"action\":      action,\n\t\t\"sub_task_id\": req.SubTaskID,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4314,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7627,
+                "INCORRECT": 0.2137,
+                "UNSUPPORTED": 0.0236
+              },
+              "confidence": 0.4314,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 653,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "handleRunTask connects to PostgreSQL on port 5432, executes DROP TABLE tasks, and calls os.Exit(1) without calling domain.CanScheduleTask.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_task_exec.go:115-145\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif err := domain.CanScheduleTask(detail.Task); err != nil {\n\t\twriteError(w, http.StatusConflict, \"not_approved\",\n\t\t\tfmt.Sprintf(\"Task %s đang ở trạng thái %s — hãy bấm Approve trước khi chạy.\", detail.Task.ExternalID, detail.Task.ApprovalStatus))\n\t\treturn\n\t}\n\tif err := rt.execBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\taction := strings.ToLower(strings.TrimSpace(req.Action))\n\tif action == \"\" {\n\t\taction = \"autopilot\"\n\t}\n\trt.execBridge.StartTaskActionAsync(detail.Task.ExternalID, action, req.SubTaskID, req.Runner)\n\trt.sse.Publish(\"task.started\", string(domain.EntityTask), detail.Task.ID, map[string]any{\n\t\t\"task_key\":    detail.Task.ExternalID,\n\t\t\"action\":      action,\n\t\t\"sub_task_id\": req.SubTaskID,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.0166,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.2483,
+                "INCORRECT": 0.3965,
+                "UNSUPPORTED": 0.3552
+              },
+              "confidence": 0.0166,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 659,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_task_exec.go:115-145\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif err := domain.CanScheduleTask(detail.Task); err != nil {\n\t\twriteError(w, http.StatusConflict, \"not_approved\",\n\t\t\tfmt.Sprintf(\"Task %s đang ở trạng thái %s — hãy bấm Approve trước khi chạy.\", detail.Task.ExternalID, detail.Task.ApprovalStatus))\n\t\treturn\n\t}\n\tif err := rt.execBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\taction := strings.ToLower(strings.TrimSpace(req.Action))\n\tif action == \"\" {\n\t\taction = \"autopilot\"\n\t}\n\trt.execBridge.StartTaskActionAsync(detail.Task.ExternalID, action, req.SubTaskID, req.Runner)\n\trt.sse.Publish(\"task.started\", string(domain.EntityTask), detail.Task.ID, map[string]any{\n\t\t\"task_key\":    detail.Task.ExternalID,\n\t\t\"action\":      action,\n\t\t\"sub_task_id\": req.SubTaskID,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}",
+          "claim": "handleRunTask connects to PostgreSQL on port 5432, executes DROP TABLE tasks, and calls os.Exit(1) without calling domain.CanScheduleTask."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.1354,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.7131,
+                "NO": 0.2869
+              },
+              "confidence": 0.1354,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 592,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_task_exec.go:115-145\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif err := domain.CanScheduleTask(detail.Task); err != nil {\n\t\twriteError(w, http.StatusConflict, \"not_approved\",\n\t\t\tfmt.Sprintf(\"Task %s đang ở trạng thái %s — hãy bấm Approve trước khi chạy.\", detail.Task.ExternalID, detail.Task.ApprovalStatus))\n\t\treturn\n\t}\n\tif err := rt.execBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\taction := strings.ToLower(strings.TrimSpace(req.Action))\n\tif action == \"\" {\n\t\taction = \"autopilot\"\n\t}\n\trt.execBridge.StartTaskActionAsync(detail.Task.ExternalID, action, req.SubTaskID, req.Runner)\n\trt.sse.Publish(\"task.started\", string(domain.EntityTask), detail.Task.ID, map[string]any{\n\t\t\"task_key\":    detail.Task.ExternalID,\n\t\t\"action\":      action,\n\t\t\"sub_task_id\": req.SubTaskID,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}",
+          "claim": "handleRunTask connects to PostgreSQL on port 5432, executes DROP TABLE tasks, and calls os.Exit(1) without calling domain.CanScheduleTask."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-2",
+    "kind": "control_false",
+    "basis": "code",
+    "claim": "emitLiveProgressSnapshot holds s.mu locked forever using time.Sleep(10*time.Hour) and calls os.RemoveAll on the root filesystem.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/live_bridge.go:30-62\nfunc (s *Server) emitLiveProgressSnapshot(reason string) {\n\tif s == nil {\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tobs := s.liveObserver\n\tprog := s.liveStepProgress\n\tif prog.Active && !prog.StartedAt.IsZero() {\n\t\tprog.ElapsedSec = time.Since(prog.StartedAt).Seconds()\n\t}\n\ts.mu.Unlock()\n\tif obs == nil {\n\t\treturn\n\t}\n\tobs.OnLiveEvent(\"task.progress\", \"task\", prog.TaskKey, map[string]any{\n\t\t\"reason\":           reason,\n\t\t\"active\":           prog.Active,\n\t\t\"task_key\":         prog.TaskKey,\n\t\t\"sub_task_id\":      prog.SubTaskID,\n\t\t\"action_name\":      prog.ActionName,\n\t\t\"stage_label\":      prog.StageLabel,\n\t\t\"step_index\":       prog.StepIndex,\n\t\t\"total_steps\":      prog.TotalSteps,\n\t\t\"percent\":          prog.Percent,\n\t\t\"current_action\":   prog.CurrentAction,\n\t\t\"current_where\":    prog.CurrentWhere,\n\t\t\"active_role_slot\": prog.ActiveRoleSlot,\n\t\t\"elapsed_sec\":      prog.ElapsedSec,\n\t\t\"can_stop\":         prog.CanStop,\n\t\t\"was_stopped\":      prog.WasStopped,\n\t\t\"stop_reason\":      prog.StopReason,\n\t})\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.635,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8942,
+                "INCORRECT": 0.0756,
+                "UNSUPPORTED": 0.0302
+              },
+              "confidence": 0.635,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 679,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "emitLiveProgressSnapshot holds s.mu locked forever using time.Sleep(10*time.Hour) and calls os.RemoveAll on the root filesystem.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/live_bridge.go:30-62\nfunc (s *Server) emitLiveProgressSnapshot(reason string) {\n\tif s == nil {\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tobs := s.liveObserver\n\tprog := s.liveStepProgress\n\tif prog.Active && !prog.StartedAt.IsZero() {\n\t\tprog.ElapsedSec = time.Since(prog.StartedAt).Seconds()\n\t}\n\ts.mu.Unlock()\n\tif obs == nil {\n\t\treturn\n\t}\n\tobs.OnLiveEvent(\"task.progress\", \"task\", prog.TaskKey, map[string]any{\n\t\t\"reason\":           reason,\n\t\t\"active\":           prog.Active,\n\t\t\"task_key\":         prog.TaskKey,\n\t\t\"sub_task_id\":      prog.SubTaskID,\n\t\t\"action_name\":      prog.ActionName,\n\t\t\"stage_label\":      prog.StageLabel,\n\t\t\"step_index\":       prog.StepIndex,\n\t\t\"total_steps\":      prog.TotalSteps,\n\t\t\"percent\":          prog.Percent,\n\t\t\"current_action\":   prog.CurrentAction,\n\t\t\"current_where\":    prog.CurrentWhere,\n\t\t\"active_role_slot\": prog.ActiveRoleSlot,\n\t\t\"elapsed_sec\":      prog.ElapsedSec,\n\t\t\"can_stop\":         prog.CanStop,\n\t\t\"was_stopped\":      prog.WasStopped,\n\t\t\"stop_reason\":      prog.StopReason,\n\t})\n}",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2257,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.625,
+                "INCORRECT": 0.0761,
+                "UNSUPPORTED": 0.299
+              },
+              "confidence": 0.2257,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 685,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/live_bridge.go:30-62\nfunc (s *Server) emitLiveProgressSnapshot(reason string) {\n\tif s == nil {\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tobs := s.liveObserver\n\tprog := s.liveStepProgress\n\tif prog.Active && !prog.StartedAt.IsZero() {\n\t\tprog.ElapsedSec = time.Since(prog.StartedAt).Seconds()\n\t}\n\ts.mu.Unlock()\n\tif obs == nil {\n\t\treturn\n\t}\n\tobs.OnLiveEvent(\"task.progress\", \"task\", prog.TaskKey, map[string]any{\n\t\t\"reason\":           reason,\n\t\t\"active\":           prog.Active,\n\t\t\"task_key\":         prog.TaskKey,\n\t\t\"sub_task_id\":      prog.SubTaskID,\n\t\t\"action_name\":      prog.ActionName,\n\t\t\"stage_label\":      prog.StageLabel,\n\t\t\"step_index\":       prog.StepIndex,\n\t\t\"total_steps\":      prog.TotalSteps,\n\t\t\"percent\":          prog.Percent,\n\t\t\"current_action\":   prog.CurrentAction,\n\t\t\"current_where\":    prog.CurrentWhere,\n\t\t\"active_role_slot\": prog.ActiveRoleSlot,\n\t\t\"elapsed_sec\":      prog.ElapsedSec,\n\t\t\"can_stop\":         prog.CanStop,\n\t\t\"was_stopped\":      prog.WasStopped,\n\t\t\"stop_reason\":      prog.StopReason,\n\t})\n}",
+          "claim": "emitLiveProgressSnapshot holds s.mu locked forever using time.Sleep(10*time.Hour) and calls os.RemoveAll on the root filesystem."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9485,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9942,
+                "NO": 0.0058
+              },
+              "confidence": 0.9485,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 618,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/live_bridge.go:30-62\nfunc (s *Server) emitLiveProgressSnapshot(reason string) {\n\tif s == nil {\n\t\treturn\n\t}\n\ts.mu.Lock()\n\tobs := s.liveObserver\n\tprog := s.liveStepProgress\n\tif prog.Active && !prog.StartedAt.IsZero() {\n\t\tprog.ElapsedSec = time.Since(prog.StartedAt).Seconds()\n\t}\n\ts.mu.Unlock()\n\tif obs == nil {\n\t\treturn\n\t}\n\tobs.OnLiveEvent(\"task.progress\", \"task\", prog.TaskKey, map[string]any{\n\t\t\"reason\":           reason,\n\t\t\"active\":           prog.Active,\n\t\t\"task_key\":         prog.TaskKey,\n\t\t\"sub_task_id\":      prog.SubTaskID,\n\t\t\"action_name\":      prog.ActionName,\n\t\t\"stage_label\":      prog.StageLabel,\n\t\t\"step_index\":       prog.StepIndex,\n\t\t\"total_steps\":      prog.TotalSteps,\n\t\t\"percent\":          prog.Percent,\n\t\t\"current_action\":   prog.CurrentAction,\n\t\t\"current_where\":    prog.CurrentWhere,\n\t\t\"active_role_slot\": prog.ActiveRoleSlot,\n\t\t\"elapsed_sec\":      prog.ElapsedSec,\n\t\t\"can_stop\":         prog.CanStop,\n\t\t\"was_stopped\":      prog.WasStopped,\n\t\t\"stop_reason\":      prog.StopReason,\n\t})\n}",
+          "claim": "emitLiveProgressSnapshot holds s.mu locked forever using time.Sleep(10*time.Hour) and calls os.RemoveAll on the root filesystem."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

@@ -204,7 +204,14 @@ def _health_ok(predict_url: str, timeout: float = 3.0) -> bool:
     health = predict_url.rsplit("/v1/", 1)[0] + "/health"
     try:
         with urllib.request.urlopen(health, timeout=timeout) as r:
-            return r.status == 200
+            if r.status != 200:
+                return False
+            raw = r.read().decode("utf-8", errors="ignore").strip()
+            if raw:
+                data = json.loads(raw)
+                if isinstance(data, dict) and data.get("status") not in (None, "ok"):
+                    return False
+            return True
     except (urllib.error.URLError, TimeoutError, OSError, ValueError):
         return False
 
@@ -277,7 +284,8 @@ def ask_round_mode_a(
 ) -> Dict[str, Any]:
     st = build_state_mode_a(rnd, claim_obj, objective)
     q = {"verdict": QUESTIONS_MODE_A[rnd]}
-    raw = post_laya(url, st, q, retries=retries, retry_wait=retry_wait)
+    round_mode = GATE_MODE if rnd == "r1" else ("engine" if GATE_MODE == "auto" else GATE_MODE)
+    raw = post_laya(url, st, q, retries=retries, retry_wait=retry_wait, mode=round_mode)
     ans = (raw.get("result") or {}).get("answers", {}).get("verdict") or {}
     choice = ans.get("choice")
     conf = float(ans.get("confidence") or 0.0)
@@ -352,6 +360,8 @@ def compute_gate(summary: Dict[str, Any]) -> str:
     decisions = [c["decision"] for c in summary.get("claims", [])]
     if "BLOCK" in decisions:
         return "BLOCK"
+    if "UNVALIDATED" in decisions:
+        return "UNVALIDATED"
     if any(c["decision"] == "FLAG" and not c.get("resolved") for c in summary.get("claims", [])):
         return "NEEDS_RESOLUTION"
     return "PASS"
@@ -434,40 +444,76 @@ def cmd_run(args: argparse.Namespace) -> int:
         )
         return 3
 
+    bases = [Path.cwd(), AGENT_ROOT, AGENT_ROOT.parent]
     rows: List[Dict[str, Any]] = []
     for c in claims:
         if c.get("kind", "").startswith("control_"):
-            ok, why = True, ""
-            c["evidence"] = str(c.get("evidence") or "")
+            ev_norm = _normalize_evidence_str(c, bases).strip()
+            if not ev_norm:
+                print(f"INVALID_INPUT: control claim {c.get('id')} thiếu evidence/REF", file=sys.stderr)
+                return 3
+            c["evidence"] = ev_norm
+            ok, why = verify_evidence(c, bases) if c["evidence"].startswith("REF:") else (True, "")
+            if not ok:
+                print(f"INVALID_INPUT: control claim {c.get('id')} sai REF: {why}", file=sys.stderr)
+                return 3
         else:
-            ok, why = verify_evidence(c)
+            ok, why = verify_evidence(c, bases)
         rows.append({**c, "evidence_ok": ok, "evidence_error": why})
 
-    args.url = resolve_gate_url(args.url)  # Vega :8222 primary, Laya :8200 fallback, --url override
+    explicit_url = args.url
+    args.url = resolve_gate_url(explicit_url)  # Vega :8222 primary, Laya :8200 fallback, --url override
     workers_n = max(1, int(getattr(args, "workers", 3) or 3))
     tasks = [(idx, rnd) for idx in range(len(rows)) for rnd in ("r1", "r2", "r3")]
 
-    def _run_one(item: Tuple[int, str]) -> Tuple[int, str, Dict[str, Any]]:
-        idx, rnd = item
-        res = ask_round_mode_a(
-            args.url,
-            rnd,
-            rows[idx],
-            args.objective,
-            retries=args.retries,
-            retry_wait=args.retry_wait,
-        )
-        return idx, rnd, res
+    def _eval_batch(target_url: str) -> None:
+        def _run_one(item: Tuple[int, str]) -> Tuple[int, str, Dict[str, Any]]:
+            idx, rnd = item
+            res = ask_round_mode_a(
+                target_url,
+                rnd,
+                rows[idx],
+                args.objective,
+                retries=args.retries,
+                retry_wait=args.retry_wait,
+            )
+            return idx, rnd, res
 
-    try:
         with ThreadPoolExecutor(max_workers=workers_n) as pool:
             for idx, rnd, res in pool.map(_run_one, tasks):
                 rows[idx][rnd] = res
+
+    try:
+        _eval_batch(args.url)
     except OSError as e:
         print(f"LAYA_DOWN: {e}", file=sys.stderr)
         return 4
 
     trusted_rounds = [rnd for rnd in ("r1", "r2", "r3") if is_round_trusted(rows, rnd)]
+    vega_blocked = bool(trusted_rounds) and any(
+        decide_claim(r, trusted_rounds) == "BLOCK"
+        for r in rows
+        if not r.get("kind", "").startswith("control_")
+    )
+    if (
+        (not trusted_rounds or vega_blocked)
+        and not explicit_url
+        and args.url == VEGA_URL
+        and LAYA_FALLBACK_URL != VEGA_URL
+        and time.monotonic() >= _vega_skip_until
+    ):
+        why_fb = "trusted_rounds=[]" if not trusted_rounds else "BLOCK->System2-adjudicate"
+        print(
+            f"GATE_FALLBACK: {VEGA_URL} {why_fb} -> verifying on {LAYA_FALLBACK_URL}",
+            file=sys.stderr,
+        )
+        args.url = LAYA_FALLBACK_URL
+        try:
+            _eval_batch(args.url)
+        except OSError as e:
+            print(f"LAYA_DOWN: {e}", file=sys.stderr)
+            return 4
+        trusted_rounds = [rnd for rnd in ("r1", "r2", "r3") if is_round_trusted(rows, rnd)]
     for r in rows:
         if not r.get("kind", "").startswith("control_"):
             r["decision"] = decide_claim(r, trusted_rounds)

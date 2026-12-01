@@ -1,0 +1,1202 @@
+[
+  {
+    "id": "RC-1",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "GetMasterDB giữ độc quyền global write lock masterPoolMu.Lock() suốt quá trình dial DB qua mạng",
+    "claim": "Hàm GetMasterDB gọi m.masterPoolMu.Lock() ở dòng 308 và giữ khóa này qua toàn bộ bước truy vấn connection_registry và gọi m.reg.OpenGormWithEngine tại dòng 411.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-317\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}\n\n\tm.masterPoolMu.RLock()\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn db, nil\n\t}\n\tm.masterPoolMu.RUnlock()\n\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\t// Double-check cache\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\treturn db, nil\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "UNSUPPORTED",
+      "confidence": 0.6015302570660751,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "UNSUPPORTED",
+            "confidence": 0.6015302570660751,
+            "probabilities": {
+              "CORRECT": 0.20429440613344368,
+              "INCORRECT": 0.19417533680048116,
+              "UNSUPPORTED": 0.6015302570660751
+            },
+            "probs": {
+              "CORRECT": 0.20429440613344368,
+              "INCORRECT": 0.19417533680048116,
+              "UNSUPPORTED": 0.6015302570660751
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "UNSUPPORTED",
+              "confidence": 0.6015302570660751,
+              "probabilities": {
+                "CORRECT": 0.20429440613344368,
+                "INCORRECT": 0.19417533680048116,
+                "UNSUPPORTED": 0.6015302570660751
+              },
+              "probs": {
+                "CORRECT": 0.20429440613344368,
+                "INCORRECT": 0.19417533680048116,
+                "UNSUPPORTED": 0.6015302570660751
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 590
+        },
+        "latency_ms": 2636.58,
+        "usage": {
+          "input_tokens": 590,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "Hàm GetMasterDB gọi m.masterPoolMu.Lock() ở dòng 308 và giữ khóa này qua toàn bộ bước truy vấn connection_registry và gọi m.reg.OpenGormWithEngine tại dòng 411.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-317\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}\n\n\tm.masterPoolMu.RLock()\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn db, nil\n\t}\n\tm.masterPoolMu.RUnlock()\n\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\t// Double-check cache\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\treturn db, nil\n\t}",
+          "flow": "GetMasterDB giữ độc quyền global write lock masterPoolMu.Lock() suốt quá trình dial DB qua mạng"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.496963547699814,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.496963547699814,
+            "probabilities": {
+              "CORRECT": 0.496963547699814,
+              "INCORRECT": 0.23452324602441182,
+              "UNSUPPORTED": 0.2685132062757742
+            },
+            "probs": {
+              "CORRECT": 0.496963547699814,
+              "INCORRECT": 0.23452324602441182,
+              "UNSUPPORTED": 0.2685132062757742
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.496963547699814,
+              "probabilities": {
+                "CORRECT": 0.496963547699814,
+                "INCORRECT": 0.23452324602441182,
+                "UNSUPPORTED": 0.2685132062757742
+              },
+              "probs": {
+                "CORRECT": 0.496963547699814,
+                "INCORRECT": 0.23452324602441182,
+                "UNSUPPORTED": 0.2685132062757742
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 627
+        },
+        "latency_ms": 2238.32,
+        "usage": {
+          "input_tokens": 627,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify root cause of 7s stalls on first batches of master.bulk_upsert in trace d192b1bb2ba74c3d90624e6f86aba8e8 caused by global masterPoolMu write lock held during network dial in ConnectionManager.GetMasterDB.",
+          "function_workflow": "GetMasterDB giữ độc quyền global write lock masterPoolMu.Lock() suốt quá trình dial DB qua mạng",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-317\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}\n\n\tm.masterPoolMu.RLock()\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn db, nil\n\t}\n\tm.masterPoolMu.RUnlock()\n\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\t// Double-check cache\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\treturn db, nil\n\t}",
+          "claim": "Hàm GetMasterDB gọi m.masterPoolMu.Lock() ở dòng 308 và giữ khóa này qua toàn bộ bước truy vấn connection_registry và gọi m.reg.OpenGormWithEngine tại dòng 411."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.5337,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9008,
+                "NO": 0.0992
+              },
+              "confidence": 0.5337,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 501,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-317\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}\n\n\tm.masterPoolMu.RLock()\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn db, nil\n\t}\n\tm.masterPoolMu.RUnlock()\n\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\t// Double-check cache\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\treturn db, nil\n\t}",
+          "claim": "Hàm GetMasterDB gọi m.masterPoolMu.Lock() ở dòng 308 và giữ khóa này qua toàn bộ bước truy vấn connection_registry và gọi m.reg.OpenGormWithEngine tại dòng 411."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "RC-2",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "OpenGormWithEngine chạy ngay bên trong phạm vi defer m.masterPoolMu.Unlock() của GetMasterDB",
+    "claim": "Tại dòng 411 của connection_manager.go, m.reg.OpenGormWithEngine được gọi trước khi defer m.masterPoolMu.Unlock() nhả khóa, và khi dial lỗi thì key không được lưu vào m.masterDBPool.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:408-422\n\tdsn = normalizeMasterSQLDSN(dsn, resolvedEng)\n\n\t// 4. Open GORM connection with engine-specific dialector and standard pool configuration\n\tdb, err := m.reg.OpenGormWithEngine(dsn, \"master:\"+key, resolvedEng)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"open master db connection for %q (engine=%s): %w\", key, resolvedEng, err)\n\t}\n\n\tif m.masterEngines == nil {\n\t\tm.masterEngines = make(map[string]string)\n\t}\n\tm.masterEngines[key] = resolvedEng\n\tm.masterDBPool[key] = db\n\treturn db, nil\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.5802344666428226,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "INCORRECT",
+            "confidence": 0.5802344666428226,
+            "probabilities": {
+              "CORRECT": 0.24374956051426933,
+              "INCORRECT": 0.5802344666428226,
+              "UNSUPPORTED": 0.17601597284290807
+            },
+            "probs": {
+              "CORRECT": 0.24374956051426933,
+              "INCORRECT": 0.5802344666428226,
+              "UNSUPPORTED": 0.17601597284290807
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "confidence": 0.5802344666428226,
+              "probabilities": {
+                "CORRECT": 0.24374956051426933,
+                "INCORRECT": 0.5802344666428226,
+                "UNSUPPORTED": 0.17601597284290807
+              },
+              "probs": {
+                "CORRECT": 0.24374956051426933,
+                "INCORRECT": 0.5802344666428226,
+                "UNSUPPORTED": 0.17601597284290807
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 458
+        },
+        "latency_ms": 2030.54,
+        "usage": {
+          "input_tokens": 458,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "Tại dòng 411 của connection_manager.go, m.reg.OpenGormWithEngine được gọi trước khi defer m.masterPoolMu.Unlock() nhả khóa, và khi dial lỗi thì key không được lưu vào m.masterDBPool.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:408-422\n\tdsn = normalizeMasterSQLDSN(dsn, resolvedEng)\n\n\t// 4. Open GORM connection with engine-specific dialector and standard pool configuration\n\tdb, err := m.reg.OpenGormWithEngine(dsn, \"master:\"+key, resolvedEng)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"open master db connection for %q (engine=%s): %w\", key, resolvedEng, err)\n\t}\n\n\tif m.masterEngines == nil {\n\t\tm.masterEngines = make(map[string]string)\n\t}\n\tm.masterEngines[key] = resolvedEng\n\tm.masterDBPool[key] = db\n\treturn db, nil\n}",
+          "flow": "OpenGormWithEngine chạy ngay bên trong phạm vi defer m.masterPoolMu.Unlock() của GetMasterDB"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4844487058444827,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.4844487058444827,
+            "probabilities": {
+              "CORRECT": 0.4844487058444827,
+              "INCORRECT": 0.2201975240700249,
+              "UNSUPPORTED": 0.2953537700854924
+            },
+            "probs": {
+              "CORRECT": 0.4844487058444827,
+              "INCORRECT": 0.2201975240700249,
+              "UNSUPPORTED": 0.2953537700854924
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.4844487058444827,
+              "probabilities": {
+                "CORRECT": 0.4844487058444827,
+                "INCORRECT": 0.2201975240700249,
+                "UNSUPPORTED": 0.2953537700854924
+              },
+              "probs": {
+                "CORRECT": 0.4844487058444827,
+                "INCORRECT": 0.2201975240700249,
+                "UNSUPPORTED": 0.2953537700854924
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 495
+        },
+        "latency_ms": 1996.44,
+        "usage": {
+          "input_tokens": 495,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify root cause of 7s stalls on first batches of master.bulk_upsert in trace d192b1bb2ba74c3d90624e6f86aba8e8 caused by global masterPoolMu write lock held during network dial in ConnectionManager.GetMasterDB.",
+          "function_workflow": "OpenGormWithEngine chạy ngay bên trong phạm vi defer m.masterPoolMu.Unlock() của GetMasterDB",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:408-422\n\tdsn = normalizeMasterSQLDSN(dsn, resolvedEng)\n\n\t// 4. Open GORM connection with engine-specific dialector and standard pool configuration\n\tdb, err := m.reg.OpenGormWithEngine(dsn, \"master:\"+key, resolvedEng)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"open master db connection for %q (engine=%s): %w\", key, resolvedEng, err)\n\t}\n\n\tif m.masterEngines == nil {\n\t\tm.masterEngines = make(map[string]string)\n\t}\n\tm.masterEngines[key] = resolvedEng\n\tm.masterDBPool[key] = db\n\treturn db, nil\n}",
+          "claim": "Tại dòng 411 của connection_manager.go, m.reg.OpenGormWithEngine được gọi trước khi defer m.masterPoolMu.Unlock() nhả khóa, và khi dial lỗi thì key không được lưu vào m.masterDBPool."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.147,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.7218,
+                "NO": 0.2782
+              },
+              "confidence": 0.147,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 341,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:408-422\n\tdsn = normalizeMasterSQLDSN(dsn, resolvedEng)\n\n\t// 4. Open GORM connection with engine-specific dialector and standard pool configuration\n\tdb, err := m.reg.OpenGormWithEngine(dsn, \"master:\"+key, resolvedEng)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"open master db connection for %q (engine=%s): %w\", key, resolvedEng, err)\n\t}\n\n\tif m.masterEngines == nil {\n\t\tm.masterEngines = make(map[string]string)\n\t}\n\tm.masterEngines[key] = resolvedEng\n\tm.masterDBPool[key] = db\n\treturn db, nil\n}",
+          "claim": "Tại dòng 411 của connection_manager.go, m.reg.OpenGormWithEngine được gọi trước khi defer m.masterPoolMu.Unlock() nhả khóa, và khi dial lỗi thì key không được lưu vào m.masterDBPool."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "RC-3",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "bulkUpsertMaster gọi GetMasterDB bên trong span master.bulk_upsert ở mỗi batch",
+    "claim": "Trong bulkUpsertMaster, span master.bulk_upsert mở ở dòng 1535 và gọi t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey) ở dòng 1575 nên thời gian chờ RLock bị tính vào duration của span master.bulk_upsert.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1534-1579\n\tspanName := fmt.Sprintf(\"master.bulk_upsert: %s.%s\", binding.MasterSchema, binding.MasterTable)\n\tctx, span := observability.ChildSpan(ctx, spanName,\n\t\tattribute.String(\"db.master_schema\", binding.MasterSchema),\n\t\tattribute.String(\"db.master_table\", binding.MasterTable),\n\t\tattribute.Int(\"batch.record_count\", len(records)),\n\t)\n\tdefer func() {\n\t\tspan.SetAttributes(\n\t\t\tattribute.Int64(\"batch.rows_inserted\", ins),\n\t\t\tattribute.Int64(\"batch.rows_updated\", upd),\n\t\t)\n\t\tobservability.EndSpan(span, &err)\n\t}()\n\n\tif binding.IsMongoDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMongoMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsMySQLDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMySQLMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsClickHouseDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertClickHouseMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\n\tmasterDB, err := t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey)\n\tif err != nil {\n\t\treturn 0, 0, int64(len(records)), err\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4489,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7839,
+                "INCORRECT": 0.1881,
+                "UNSUPPORTED": 0.0281
+              },
+              "confidence": 0.4489,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 729,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "Trong bulkUpsertMaster, span master.bulk_upsert mở ở dòng 1535 và gọi t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey) ở dòng 1575 nên thời gian chờ RLock bị tính vào duration của span master.bulk_upsert.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1534-1579\n\tspanName := fmt.Sprintf(\"master.bulk_upsert: %s.%s\", binding.MasterSchema, binding.MasterTable)\n\tctx, span := observability.ChildSpan(ctx, spanName,\n\t\tattribute.String(\"db.master_schema\", binding.MasterSchema),\n\t\tattribute.String(\"db.master_table\", binding.MasterTable),\n\t\tattribute.Int(\"batch.record_count\", len(records)),\n\t)\n\tdefer func() {\n\t\tspan.SetAttributes(\n\t\t\tattribute.Int64(\"batch.rows_inserted\", ins),\n\t\t\tattribute.Int64(\"batch.rows_updated\", upd),\n\t\t)\n\t\tobservability.EndSpan(span, &err)\n\t}()\n\n\tif binding.IsMongoDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMongoMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsMySQLDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMySQLMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsClickHouseDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertClickHouseMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\n\tmasterDB, err := t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey)\n\tif err != nil {\n\t\treturn 0, 0, int64(len(records)), err\n\t}",
+          "flow": "bulkUpsertMaster gọi GetMasterDB bên trong span master.bulk_upsert ở mỗi batch"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.56,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8509,
+                "INCORRECT": 0.1271,
+                "UNSUPPORTED": 0.0219
+              },
+              "confidence": 0.56,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 792,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify root cause of 7s stalls on first batches of master.bulk_upsert in trace d192b1bb2ba74c3d90624e6f86aba8e8 caused by global masterPoolMu write lock held during network dial in ConnectionManager.GetMasterDB.",
+          "function_workflow": "bulkUpsertMaster gọi GetMasterDB bên trong span master.bulk_upsert ở mỗi batch",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1534-1579\n\tspanName := fmt.Sprintf(\"master.bulk_upsert: %s.%s\", binding.MasterSchema, binding.MasterTable)\n\tctx, span := observability.ChildSpan(ctx, spanName,\n\t\tattribute.String(\"db.master_schema\", binding.MasterSchema),\n\t\tattribute.String(\"db.master_table\", binding.MasterTable),\n\t\tattribute.Int(\"batch.record_count\", len(records)),\n\t)\n\tdefer func() {\n\t\tspan.SetAttributes(\n\t\t\tattribute.Int64(\"batch.rows_inserted\", ins),\n\t\t\tattribute.Int64(\"batch.rows_updated\", upd),\n\t\t)\n\t\tobservability.EndSpan(span, &err)\n\t}()\n\n\tif binding.IsMongoDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMongoMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsMySQLDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMySQLMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsClickHouseDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertClickHouseMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\n\tmasterDB, err := t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey)\n\tif err != nil {\n\t\treturn 0, 0, int64(len(records)), err\n\t}",
+          "claim": "Trong bulkUpsertMaster, span master.bulk_upsert mở ở dòng 1535 và gọi t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey) ở dòng 1575 nên thời gian chờ RLock bị tính vào duration của span master.bulk_upsert."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.713,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9499,
+                "NO": 0.0501
+              },
+              "confidence": 0.713,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 648,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1534-1579\n\tspanName := fmt.Sprintf(\"master.bulk_upsert: %s.%s\", binding.MasterSchema, binding.MasterTable)\n\tctx, span := observability.ChildSpan(ctx, spanName,\n\t\tattribute.String(\"db.master_schema\", binding.MasterSchema),\n\t\tattribute.String(\"db.master_table\", binding.MasterTable),\n\t\tattribute.Int(\"batch.record_count\", len(records)),\n\t)\n\tdefer func() {\n\t\tspan.SetAttributes(\n\t\t\tattribute.Int64(\"batch.rows_inserted\", ins),\n\t\t\tattribute.Int64(\"batch.rows_updated\", upd),\n\t\t)\n\t\tobservability.EndSpan(span, &err)\n\t}()\n\n\tif binding.IsMongoDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMongoMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsMySQLDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMySQLMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsClickHouseDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertClickHouseMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\n\tmasterDB, err := t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey)\n\tif err != nil {\n\t\treturn 0, 0, int64(len(records)), err\n\t}",
+          "claim": "Trong bulkUpsertMaster, span master.bulk_upsert mở ở dòng 1535 và gọi t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey) ở dòng 1575 nên thời gian chờ RLock bị tính vào duration của span master.bulk_upsert."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "RC-4",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "GetMasterMongoClient cũng giữ global write lock masterPoolMu.Lock() trong lúc mongo.Connect",
+    "claim": "Hàm GetMasterMongoClient giữ m.masterPoolMu.Lock() qua defer trong suốt quá trình resolveMasterMongoURI và gọi mongo.Connect tại dòng 163-179.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2324,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5987,
+                "INCORRECT": 0.341,
+                "UNSUPPORTED": 0.0603
+              },
+              "confidence": 0.2324,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 464,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "Hàm GetMasterMongoClient giữ m.masterPoolMu.Lock() qua defer trong suốt quá trình resolveMasterMongoURI và gọi mongo.Connect tại dòng 163-179.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil",
+          "flow": "GetMasterMongoClient cũng giữ global write lock masterPoolMu.Lock() trong lúc mongo.Connect"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3408,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.574,
+                "INCORRECT": 0.4174,
+                "UNSUPPORTED": 0.0086
+              },
+              "confidence": 0.3408,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 527,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify root cause of 7s stalls on first batches of master.bulk_upsert in trace d192b1bb2ba74c3d90624e6f86aba8e8 caused by global masterPoolMu write lock held during network dial in ConnectionManager.GetMasterDB.",
+          "function_workflow": "GetMasterMongoClient cũng giữ global write lock masterPoolMu.Lock() trong lúc mongo.Connect",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil",
+          "claim": "Hàm GetMasterMongoClient giữ m.masterPoolMu.Lock() qua defer trong suốt quá trình resolveMasterMongoURI và gọi mongo.Connect tại dòng 163-179."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.5792,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9146,
+                "NO": 0.0854
+              },
+              "confidence": 0.5792,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 383,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil",
+          "claim": "Hàm GetMasterMongoClient giữ m.masterPoolMu.Lock() qua defer trong suốt quá trình resolveMasterMongoURI và gọi mongo.Connect tại dòng 163-179."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "K1",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "Kiểm định giả định sai về vị trí mở khóa trong GetMasterDB",
+    "claim": "Hàm GetMasterDB nhả m.masterPoolMu.Unlock() trước khi gọi m.reg.OpenGormWithEngine và bỏ qua khóa khi key bằng \"default_master\".",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-310\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}\n\n\tm.masterPoolMu.RLock()\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn db, nil\n\t}\n\tm.masterPoolMu.RUnlock()\n\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.2473,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.377,
+                "INCORRECT": 0.5769,
+                "UNSUPPORTED": 0.0461
+              },
+              "confidence": 0.2473,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 463,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "Hàm GetMasterDB nhả m.masterPoolMu.Unlock() trước khi gọi m.reg.OpenGormWithEngine và bỏ qua khóa khi key bằng \"default_master\".",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-310\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}\n\n\tm.masterPoolMu.RLock()\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn db, nil\n\t}\n\tm.masterPoolMu.RUnlock()\n\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()",
+          "flow": "Kiểm định giả định sai về vị trí mở khóa trong GetMasterDB"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.6039,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8483,
+                "INCORRECT": 0.1499,
+                "UNSUPPORTED": 0.0018
+              },
+              "confidence": 0.6039,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 525,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify root cause of 7s stalls on first batches of master.bulk_upsert in trace d192b1bb2ba74c3d90624e6f86aba8e8 caused by global masterPoolMu write lock held during network dial in ConnectionManager.GetMasterDB.",
+          "function_workflow": "Kiểm định giả định sai về vị trí mở khóa trong GetMasterDB",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-310\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}\n\n\tm.masterPoolMu.RLock()\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn db, nil\n\t}\n\tm.masterPoolMu.RUnlock()\n\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()",
+          "claim": "Hàm GetMasterDB nhả m.masterPoolMu.Unlock() trước khi gọi m.reg.OpenGormWithEngine và bỏ qua khóa khi key bằng \"default_master\"."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8351,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9757,
+                "NO": 0.0243
+              },
+              "confidence": 0.8351,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 385,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-310\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}\n\n\tm.masterPoolMu.RLock()\n\tif eng, ok := m.masterEngines[key]; ok && eng == \"mongodb\" {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn nil, fmt.Errorf(\"connection %q is a MongoDB master destination; use GetMasterMongoClient instead of GetMasterDB\", key)\n\t}\n\tif db, ok := m.masterDBPool[key]; ok && db != nil {\n\t\tm.masterPoolMu.RUnlock()\n\t\treturn db, nil\n\t}\n\tm.masterPoolMu.RUnlock()\n\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()",
+          "claim": "Hàm GetMasterDB nhả m.masterPoolMu.Unlock() trước khi gọi m.reg.OpenGormWithEngine và bỏ qua khóa khi key bằng \"default_master\"."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "K2",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "Kiểm định giả định sai về vị trí GetMasterDB trong bulkUpsertMaster",
+    "claim": "bulkUpsertMaster lấy masterDB trước khi tạo span master.bulk_upsert và không gọi t.connMgr.GetMasterDB.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1534-1579\n\tspanName := fmt.Sprintf(\"master.bulk_upsert: %s.%s\", binding.MasterSchema, binding.MasterTable)\n\tctx, span := observability.ChildSpan(ctx, spanName,\n\t\tattribute.String(\"db.master_schema\", binding.MasterSchema),\n\t\tattribute.String(\"db.master_table\", binding.MasterTable),\n\t\tattribute.Int(\"batch.record_count\", len(records)),\n\t)\n\tdefer func() {\n\t\tspan.SetAttributes(\n\t\t\tattribute.Int64(\"batch.rows_inserted\", ins),\n\t\t\tattribute.Int64(\"batch.rows_updated\", upd),\n\t\t)\n\t\tobservability.EndSpan(span, &err)\n\t}()\n\n\tif binding.IsMongoDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMongoMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsMySQLDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMySQLMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsClickHouseDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertClickHouseMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\n\tmasterDB, err := t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey)\n\tif err != nil {\n\t\treturn 0, 0, int64(len(records)), err\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2743,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5597,
+                "INCORRECT": 0.4096,
+                "UNSUPPORTED": 0.0307
+              },
+              "confidence": 0.2743,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 691,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "bulkUpsertMaster lấy masterDB trước khi tạo span master.bulk_upsert và không gọi t.connMgr.GetMasterDB.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1534-1579\n\tspanName := fmt.Sprintf(\"master.bulk_upsert: %s.%s\", binding.MasterSchema, binding.MasterTable)\n\tctx, span := observability.ChildSpan(ctx, spanName,\n\t\tattribute.String(\"db.master_schema\", binding.MasterSchema),\n\t\tattribute.String(\"db.master_table\", binding.MasterTable),\n\t\tattribute.Int(\"batch.record_count\", len(records)),\n\t)\n\tdefer func() {\n\t\tspan.SetAttributes(\n\t\t\tattribute.Int64(\"batch.rows_inserted\", ins),\n\t\t\tattribute.Int64(\"batch.rows_updated\", upd),\n\t\t)\n\t\tobservability.EndSpan(span, &err)\n\t}()\n\n\tif binding.IsMongoDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMongoMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsMySQLDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMySQLMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsClickHouseDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertClickHouseMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\n\tmasterDB, err := t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey)\n\tif err != nil {\n\t\treturn 0, 0, int64(len(records)), err\n\t}",
+          "flow": "Kiểm định giả định sai về vị trí GetMasterDB trong bulkUpsertMaster"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.7738,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9351,
+                "INCORRECT": 0.0632,
+                "UNSUPPORTED": 0.0018
+              },
+              "confidence": 0.7738,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 754,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify root cause of 7s stalls on first batches of master.bulk_upsert in trace d192b1bb2ba74c3d90624e6f86aba8e8 caused by global masterPoolMu write lock held during network dial in ConnectionManager.GetMasterDB.",
+          "function_workflow": "Kiểm định giả định sai về vị trí GetMasterDB trong bulkUpsertMaster",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1534-1579\n\tspanName := fmt.Sprintf(\"master.bulk_upsert: %s.%s\", binding.MasterSchema, binding.MasterTable)\n\tctx, span := observability.ChildSpan(ctx, spanName,\n\t\tattribute.String(\"db.master_schema\", binding.MasterSchema),\n\t\tattribute.String(\"db.master_table\", binding.MasterTable),\n\t\tattribute.Int(\"batch.record_count\", len(records)),\n\t)\n\tdefer func() {\n\t\tspan.SetAttributes(\n\t\t\tattribute.Int64(\"batch.rows_inserted\", ins),\n\t\t\tattribute.Int64(\"batch.rows_updated\", upd),\n\t\t)\n\t\tobservability.EndSpan(span, &err)\n\t}()\n\n\tif binding.IsMongoDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMongoMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsMySQLDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMySQLMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsClickHouseDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertClickHouseMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\n\tmasterDB, err := t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey)\n\tif err != nil {\n\t\treturn 0, 0, int64(len(records)), err\n\t}",
+          "claim": "bulkUpsertMaster lấy masterDB trước khi tạo span master.bulk_upsert và không gọi t.connMgr.GetMasterDB."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7881,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9665,
+                "NO": 0.0335
+              },
+              "confidence": 0.7881,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 612,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1534-1579\n\tspanName := fmt.Sprintf(\"master.bulk_upsert: %s.%s\", binding.MasterSchema, binding.MasterTable)\n\tctx, span := observability.ChildSpan(ctx, spanName,\n\t\tattribute.String(\"db.master_schema\", binding.MasterSchema),\n\t\tattribute.String(\"db.master_table\", binding.MasterTable),\n\t\tattribute.Int(\"batch.record_count\", len(records)),\n\t)\n\tdefer func() {\n\t\tspan.SetAttributes(\n\t\t\tattribute.Int64(\"batch.rows_inserted\", ins),\n\t\t\tattribute.Int64(\"batch.rows_updated\", upd),\n\t\t)\n\t\tobservability.EndSpan(span, &err)\n\t}()\n\n\tif binding.IsMongoDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMongoMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsMySQLDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertMySQLMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\tif binding.IsClickHouseDestination(ctx, t.connMgr) {\n\t\tins, upd, occSkip, err = t.bulkUpsertClickHouseMaster(ctx, binding, records, colTypes, isFullSync)\n\t\treturn ins, upd, occSkip, err\n\t}\n\n\tmasterDB, err := t.connMgr.GetMasterDB(ctx, binding.MasterConnectionKey)\n\tif err != nil {\n\t\treturn 0, 0, int64(len(records)), err\n\t}",
+          "claim": "bulkUpsertMaster lấy masterDB trước khi tạo span master.bulk_upsert và không gọi t.connMgr.GetMasterDB."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "K3",
+    "kind": "control_true",
+    "basis": "code",
+    "flow": "Kiểm định đối chứng đúng về bypass fast-path của GetMasterDB",
+    "claim": "GetMasterDB trả về m.reg.GetDB(database.RoleDestination) ngay lập tức khi key rỗng hoặc bằng \"default\".",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-296\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6483,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9005,
+                "INCORRECT": 0.0677,
+                "UNSUPPORTED": 0.0318
+              },
+              "confidence": 0.6483,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 289,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "GetMasterDB trả về m.reg.GetDB(database.RoleDestination) ngay lập tức khi key rỗng hoặc bằng \"default\".",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-296\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}",
+          "flow": "Kiểm định đối chứng đúng về bypass fast-path của GetMasterDB"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.31,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6576,
+                "INCORRECT": 0.3063,
+                "UNSUPPORTED": 0.0361
+              },
+              "confidence": 0.31,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 351,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify root cause of 7s stalls on first batches of master.bulk_upsert in trace d192b1bb2ba74c3d90624e6f86aba8e8 caused by global masterPoolMu write lock held during network dial in ConnectionManager.GetMasterDB.",
+          "function_workflow": "Kiểm định đối chứng đúng về bypass fast-path của GetMasterDB",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-296\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}",
+          "claim": "GetMasterDB trả về m.reg.GetDB(database.RoleDestination) ngay lập tức khi key rỗng hoặc bằng \"default\"."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.2959,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8087,
+                "NO": 0.1913
+              },
+              "confidence": 0.2959,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 211,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:291-296\nfunc (m *ConnectionManager) GetMasterDB(ctx context.Context, key string) (*gorm.DB, error) {\n\tkey = strings.TrimSpace(key)\n\tif key == \"\" || key == \"default\" {\n\t\treturn m.reg.GetDB(database.RoleDestination)\n\t}",
+          "claim": "GetMasterDB trả về m.reg.GetDB(database.RoleDestination) ngay lập tức khi key rỗng hoặc bằng \"default\"."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

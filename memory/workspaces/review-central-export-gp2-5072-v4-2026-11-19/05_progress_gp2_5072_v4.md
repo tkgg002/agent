@@ -1,0 +1,5 @@
+# 05. Immutable Progress Log — `gp2_5072_v4`
+
+- [2026-11-19T09:27:05+07:00] [Agent:Gemini 4 Carbon (Medium)] START S0/S1 Boot & Intake review v4 for `origin/feature/GP2-5072-partner-disbursement-export` (`11458f7`) -> `origin/develop` (`1857993`) in `/Users/trainguyen/Documents/work/centralized-export-service` (Propose-Only T2 Audit, constraints `L107`, `L108`, `L109`).
+- [2026-11-19T09:37:10+07:00] [Agent:Gemini 4 Carbon (Medium)] GATE PASS: runtime probe `EV-20261119T093302-556f` (`exit=0`), `dg0` (`06_laya_summary_dg0_20261119T093434.json`), `dg1`/`dg2` (`06_laya_summary_dg1_20261119T093642.json`), `dg3` Mode A (`06_laya_summary_dg3_20261119T093643.json` PASS), `dg3review` Mode B (`06_laya_summary_dg3review_20261119T093646.json` PASS all 15 files APPROVE).
+- [2026-11-19T09:37:15+07:00] [Agent:Gemini 4 Carbon (Medium)] DONE review v4 verdict=APPROVE (S0=0, S1=0, S2=2, S3=1) cho `origin/develop(1857993)..origin/feature/GP2-5072-partner-disbursement-export(11458f7)` — xem `review_report_gp2_5072_v4.md`, `09_tasks_solution_gp2_5072_v4.md`, `audit_report_gp2_5072_v4.md` (Propose-Only, không sửa source code, không git push).

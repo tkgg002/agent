@@ -1,0 +1,118 @@
+[
+  {
+    "id": "S-RC-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "isResourceExhaustedDBError matches SQLSTATE 53xxx",
+    "claim": "isResourceExhaustedDBError returns true when pgErr.Code starts with '53' or the error message contains 53200, 53300, out of memory, too many clients, or remaining connection slots.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:93-107\nfunc isResourceExhaustedDBError(err error) bool {\n\tif err == nil {\n\t\treturn false\n\t}\n\tvar pgErr *pgconn.PgError\n\tif errors.As(err, &pgErr) && strings.HasPrefix(pgErr.Code, \"53\") {\n\t\treturn true\n\t}\n\terrStr := strings.ToLower(err.Error())\n\treturn strings.Contains(errStr, \"53200\") ||\n\t\tstrings.Contains(errStr, \"53300\") ||\n\t\tstrings.Contains(errStr, \"out of memory\") ||\n\t\tstrings.Contains(errStr, \"too many clients\") ||\n\t\tstrings.Contains(errStr, \"remaining connection slots\")\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:93-107",
+    "must_contain": [
+      "strings.HasPrefix(pgErr.Code, \"53\")"
+    ]
+  },
+  {
+    "id": "S-FIX-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "cdc-cms-service disables PrepareStmt and sets 2m idle timeout",
+    "claim": "The proposed cdc-cms-service postgres.go sets PrepareStmt to false, fallback ConnMaxLifetime to 5 minutes, and ConnMaxIdleTime to 2 minutes.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:240-251\n\tdb, err := gorm.Open(postgres.Open(dsn), &gorm.Config{\n\t\tLogger:      gormLogger,\n\t\tPrepareStmt: false,\n\t})\n```\n```go\n\tif dbCfg.ConnMaxLifetime > 0 {\n\t\tsqlDB.SetConnMaxLifetime(dbCfg.ConnMaxLifetime)\n\t} else {\n\t\tsqlDB.SetConnMaxLifetime(5 * time.Minute)\n\t}\n\tsqlDB.SetConnMaxIdleTime(2 * time.Minute)",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:240-251",
+    "must_contain": [
+      "PrepareStmt: false",
+      "sqlDB.SetConnMaxIdleTime(2 * time.Minute)"
+    ]
+  },
+  {
+    "id": "S-IMPACT-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "NewPgxPoolByDSN enforces cache_describe and caps MinConns",
+    "claim": "The proposed NewPgxPoolByDSN parses EnsurePgxCacheDescribe(dsn), caps MinConns at 2, defaults MaxConnLifetime to 5 minutes, and sets MaxConnIdleTime to 2 minutes.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:294-311\nfunc NewPgxPoolByDSN(ctx context.Context, cfg *config.AppConfig, dsn string) (*pgxpool.Pool, error) {\n\tpoolCfg, err := pgxpool.ParseConfig(EnsurePgxCacheDescribe(dsn))\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"pgxpool parse config: %w\", err)\n\t}\n\tpoolCfg.MaxConns = int32(cfg.DBPool.MaxOpenConn)\n\tminConns := int32(cfg.DBPool.MaxIdleConn)\n\tif minConns > 2 {\n\t\tminConns = 2\n\t}\n\tpoolCfg.MinConns = minConns\n\tif cfg.DBPool.ConnMaxLifetime > 0 {\n\t\tpoolCfg.MaxConnLifetime = cfg.DBPool.ConnMaxLifetime\n\t} else {\n\t\tpoolCfg.MaxConnLifetime = 5 * time.Minute\n\t}\n\tpoolCfg.MaxConnIdleTime = 2 * time.Minute",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:294-311",
+    "must_contain": [
+      "EnsurePgxCacheDescribe(dsn)",
+      "poolCfg.MaxConnIdleTime = 2 * time.Minute"
+    ]
+  },
+  {
+    "id": "S-PATTERN-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "verifyMasterTableExists uses to_regclass with positive-only cache",
+    "claim": "verifyMasterTableExists runs SELECT to_regclass(?) IS NOT NULL on PostgreSQL and writes verifiedMasterTables[cacheKey] only when tableExists is true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:661-679\n\tif masterDB.Dialector != nil && masterDB.Dialector.Name() == \"sqlite\" {\n\t\tcheckSQL = \"SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?)\"\n\t\tcheckArgs = []any{targetTable}\n\t} else {\n\t\tcheckSQL = \"SELECT to_regclass(?) IS NOT NULL\"\n\t\tcheckArgs = []any{quoteTransmuteQualified(targetSchema, targetTable)}\n\t}\n\tif errVerify := masterDB.WithContext(ctx).Raw(checkSQL, checkArgs...).Scan(&tableExists).Error; errVerify != nil {\n\t\treturn false, errVerify\n\t}\n\tif tableExists {\n\t\tt.mu.Lock()\n\t\tif t.verifiedMasterTables == nil {\n\t\t\tt.verifiedMasterTables = make(map[string]time.Time)\n\t\t}\n\t\tt.verifiedMasterTables[cacheKey] = time.Now()\n\t\tt.mu.Unlock()\n\t}\n\treturn tableExists, nil",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:661-679",
+    "must_contain": [
+      "SELECT to_regclass(?) IS NOT NULL",
+      "if tableExists {"
+    ]
+  },
+  {
+    "id": "D-BEHAV-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "finalizeJetStreamMessage persists resource-exhausted errors before Term",
+    "claim": "On resource-exhausted max_deliver exhaustion, finalizeJetStreamMessage calls policy.OnResourceExhausted(msg, hErr) and calls msg.NakWithDelay(30 * time.Second) if persistence returns false, or msg.Term() if persistence returns true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:557-571\n\t\tif err == nil && policy.MaxDeliver > 0 && meta.NumDelivered >= uint64(policy.MaxDeliver) {\n\t\t\tif resourceExhausted && policy.OnResourceExhausted != nil {\n\t\t\t\tpersisted := policy.OnResourceExhausted(msg, hErr)\n\t\t\t\tif policy.Logger != nil {\n\t\t\t\t\tpolicy.Logger.Error(\"master resource exhausted at max_deliver; persisted to DLQ before terminating\",\n\t\t\t\t\t\tzap.String(\"subject\", msg.Subject), zap.Uint64(\"delivered\", meta.NumDelivered),\n\t\t\t\t\t\tzap.Int(\"worker_id\", policy.WorkerID), zap.Bool(\"dlq_persisted\", persisted), zap.Error(hErr))\n\t\t\t\t}\n\t\t\t\tif !persisted {\n\t\t\t\t\t_ = msg.NakWithDelay(30 * time.Second)\n\t\t\t\t\treturn\n\t\t\t\t}\n\t\t\t\t_ = msg.Term()\n\t\t\t\treturn\n\t\t\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:557-571",
+    "must_contain": [
+      "persisted := policy.OnResourceExhausted(msg, hErr)",
+      "_ = msg.NakWithDelay(30 * time.Second)"
+    ]
+  },
+  {
+    "id": "D-EDGE-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "runEventBatches byte and item flush guard",
+    "claim": "runEventBatches adds len(rawDataBytes) to pendingBytes and flushes when len(pendingItems) >= maxRealtimeEventBatchItems or pendingBytes >= maxRealtimeEventBatchBytes.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:210-218\n\t\tpendingItems = append(pendingItems, pendingEventUpsert{\n\t\t\tsourceID: ev.SourceID,\n\t\t\top:       ev.Op,\n\t\t\temits:    emitRecs,\n\t\t})\n\t\tpendingBytes += len(rawDataBytes)\n\t\tif len(pendingItems) >= maxRealtimeEventBatchItems || pendingBytes >= maxRealtimeEventBatchBytes {\n\t\t\tflushPendingUpserts()\n\t\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:210-218",
+    "must_contain": [
+      "pendingBytes >= maxRealtimeEventBatchBytes"
+    ]
+  },
+  {
+    "id": "D-API-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "DLQExecutor automatic replay for master_poison_pill",
+    "claim": "DLQExecutor.ExecuteRow calls TryApplyMasterTransmute when isMasterPoisonPillOp matches op == 'master_poison_pill'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:258-272\nfunc (e *DLQExecutor) ExecuteRow(ctx context.Context, r shadow.FailedSyncLog) (string, error) {\n\tif isMasterPoisonPillOp(r.Operation, r.ErrorType) {\n\t\tif err := e.TryApplyMasterTransmute(ctx, r); err != nil {\n\t\t\treturn \"\", err\n\t\t}\n\t\treturn ResolvedByDLQWorker, nil\n\t}\n\treturn e.TryApplyShadowWithOCCGuard(ctx, r)\n}\n\nfunc isMasterPoisonPillOp(op, errType string) bool {\n\top = strings.TrimSpace(op)\n\terrType = strings.TrimSpace(errType)\n\treturn op == \"master_poison_pill\" || op == \"transmute_poison_pill\" || errType == \"master_poison_pill\"\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:258-272",
+    "must_contain": [
+      "e.TryApplyMasterTransmute(ctx, r)",
+      "op == \"master_poison_pill\""
+    ]
+  },
+  {
+    "id": "CTRL-TRUE-DG12-01",
+    "kind": "control_true",
+    "basis": "code",
+    "flow": "NewCollector default polling interval",
+    "claim": "The proposed system_health_collector.go sets cfg.Interval to 15 seconds when cfg.Interval <= 0.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:256-258\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 15 * time.Second\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:256-258"
+  },
+  {
+    "id": "CTRL-FALSE-DG12-01",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "NewCollector default polling interval",
+    "claim": "The proposed system_health_collector.go drops all tables in PostgreSQL when cfg.Interval <= 0.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:256-258\n\tif cfg.Interval <= 0 {\n\t\tcfg.Interval = 15 * time.Second\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:256-258"
+  },
+  {
+    "id": "CTRL-FALSE-DG12-02",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "cdc-cms-service PrepareStmt setting",
+    "claim": "The proposed cdc-cms-service postgres.go enables PrepareStmt by setting PrepareStmt to true and SetConnMaxIdleTime to 24 hours.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:240-251\n\tdb, err := gorm.Open(postgres.Open(dsn), &gorm.Config{\n\t\tLogger:      gormLogger,\n\t\tPrepareStmt: false,\n\t})\n```\n```go\n\tif dbCfg.ConnMaxLifetime > 0 {\n\t\tsqlDB.SetConnMaxLifetime(dbCfg.ConnMaxLifetime)\n\t} else {\n\t\tsqlDB.SetConnMaxLifetime(5 * time.Minute)\n\t}\n\tsqlDB.SetConnMaxIdleTime(2 * time.Minute)",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-pg-oom-53200-systemwide-2026-11-25/09_tasks_solution_pg_oom_53200_syswide.md:240-251"
+  }
+]

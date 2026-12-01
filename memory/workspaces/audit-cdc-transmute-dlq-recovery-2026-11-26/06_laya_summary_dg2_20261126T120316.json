@@ -1,0 +1,200 @@
+{
+  "mode": "claim",
+  "stage": "dg2",
+  "workspace": "audit-cdc-transmute-dlq-recovery-2026-11-26",
+  "ts": "20261126T120316",
+  "engine_url": "http://127.0.0.1:8200/v1/predict",
+  "engine_mode": "auto",
+  "trusted_rounds": [
+    "r3"
+  ],
+  "raw_file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/audit-cdc-transmute-dlq-recovery-2026-11-26/06_laya_raw_dg1_20261126T120316.json",
+  "claims": [
+    {
+      "id": "S-RC-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "In transmute_consumer_pool.go, finalizeJetStreamMessage terminates messages reaching MaxDeliver without persisting them to failed_sync_logs.",
+      "decision": "FLAG",
+      "resolved": "Verified directly at REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_consumer_pool.go:360-372 where finalizeJetStreamMessage calls _ = msg.Term() when NumDelivered >= MaxDeliver without persisting to failed_sync_logs.",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "INCORRECT",
+          "confidence": 0.1284
+        },
+        "r2": {
+          "choice": "INCORRECT",
+          "confidence": 0.0487
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.1532
+        }
+      }
+    },
+    {
+      "id": "S-FIX-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "In the V2 design, finalizeJetStreamMessageWithTargets calls msg.Ack only when evacuateExhaustedJetStreamMessage returns nil, and calls msg.NakWithDelay without Ack or Term when evacuation returns an error.",
+      "decision": "ACCEPT",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.5758
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.2485
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.5344
+        }
+      }
+    },
+    {
+      "id": "S-FIX-2",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "evacuateExhaustedJetStreamMessage detaches from parent context cancellation using context.WithoutCancel with a 10 second timeout and returns the error from policy.OnExhausted.",
+      "decision": "ACCEPT",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.7356
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.4806
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8726
+        }
+      }
+    },
+    {
+      "id": "S-IMPACT-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "In the V2 transmuter.go fix, bypassOCC is false when runType equals dlq-retry even when chunkIDs is non-empty, keeping OCC protection active during DLQ replay.",
+      "decision": "FLAG",
+      "resolved": "Verified directly at REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/audit-cdc-transmute-dlq-recovery-2026-11-26/09_tasks_solution_cdc_transmute_dlq_recovery.md:432-434 where bypassOCC := runType == \"full\" || (len(chunkIDs) > 0 && runType != \"dlq-retry\") evaluates to false when runType == \"dlq-retry\".",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.4621
+        },
+        "r2": {
+          "choice": "INCORRECT",
+          "confidence": 0.0793
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.3679
+        }
+      }
+    },
+    {
+      "id": "S-PATTERN-1",
+      "kind": "solution",
+      "basis": "code",
+      "claim": "In the V2 design, cdc-cms-service system_health_alerts.go is the sole owner of DLQDeadLetter and DLQUnresolvedBacklog alerts in cdc_alerts, removing direct alert writes from centralized-data-service.",
+      "decision": "ACCEPT",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.9183
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.3305
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8679
+        }
+      }
+    },
+    {
+      "id": "D-BEHAV-1",
+      "kind": "demo",
+      "basis": "code",
+      "claim": "recordBadTransmutePayloadDLQ persists corrupt payloads directly with status dead_letter, error_type transmute_bad_payload, and NextRetryAt set to nil.",
+      "decision": "FLAG",
+      "resolved": "Verified directly at REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/audit-cdc-transmute-dlq-recovery-2026-11-26/09_tasks_solution_cdc_transmute_dlq_recovery.md:319-334 where FailedSyncLog sets ErrorType: ErrorTypeTransmuteBadPayload, Status: \"dead_letter\", and NextRetryAt: nil.",
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.608
+        },
+        "r2": {
+          "choice": "INCORRECT",
+          "confidence": 0.1741
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.1292
+        }
+      }
+    },
+    {
+      "id": "D-EDGE-1",
+      "kind": "demo",
+      "basis": "code",
+      "claim": "TryApplyMasterTransmuteWithOutcome replays rows from Shadow via e.transmuter.Run with runType dlq-retry, skips targets superseded by a newer Master _source_ts, and returns ResolvedByOCCSuperseded when all targets are superseded.",
+      "decision": "ACCEPT",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.6126
+        },
+        "r2": {
+          "choice": "UNSUPPORTED",
+          "confidence": 0.1651
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.5737
+        }
+      }
+    },
+    {
+      "id": "D-API-1",
+      "kind": "demo",
+      "basis": "code",
+      "claim": "EvacuateExhaustedMessage intersects request record IDs with allowedIDs parsed from msg.Data and passes transmuteDLQCooldown when persisting DLQ rows.",
+      "decision": "ACCEPT",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.4266
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.483
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8111
+        }
+      }
+    }
+  ],
+  "gate": "PASS",
+  "summary_file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/audit-cdc-transmute-dlq-recovery-2026-11-26/06_laya_summary_dg1_20261126T120316.json"
+}

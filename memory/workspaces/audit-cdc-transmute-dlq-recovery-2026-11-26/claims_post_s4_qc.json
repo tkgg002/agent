@@ -1,0 +1,76 @@
+[
+  {
+    "id": "QC-1-NULL-ALERTS",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "computeAlerts nil slice causes SystemHealth fallback to hide PersistentAlertsSection",
+    "claim": "In system_health_compute.go, computeAlerts declares var alerts []map[string]any which serializes as null when empty, and in SystemHealth.tsx fallback returns status unknown when raw is null.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealth.tsx:110-116\n  const fallback = (key: string, legacyKey = key): SectionResult => {\n    const raw = legacy[legacyKey];\n    if (raw === undefined || raw === null) {\n      return { status: 'unknown', error: `Section \"${key}\" not reported by backend.` };\n    }\n    return { status: deriveStatus(raw), data: raw };\n  };"
+  },
+  {
+    "id": "QC-2-LOOP-TIMEOUT",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "persistTransmuteDLQRows strips evacCtx deadline inside per-record loop",
+    "claim": "In transmute_poison_pill_dlq.go, persistTransmuteDLQRows creates a fresh context.WithTimeout(context.WithoutCancel(baseCtx), 5*time.Second) for every record attempt inside the loop instead of bounding by the caller context deadline.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_poison_pill_dlq.go:324-336\n\t\tvar dbErr error\n\t\tfor attempt := 0; attempt < 2; attempt++ {\n\t\t\twriteCtx, cancel := context.WithTimeout(context.WithoutCancel(baseCtx), 5*time.Second)\n\t\t\t_, dbErr = h.failedSyncLogRepo.CreateMasterPoisonPillDeduped(writeCtx, row)\n\t\t\tcancel()\n\t\t\tif dbErr == nil {\n\t\t\t\tbreak\n\t\t\t}\n\t\t\tif attempt == 0 {\n\t\t\t\ttime.Sleep(150 * time.Millisecond)\n\t\t\t}\n\t\t}\n\t\tif dbErr != nil {"
+  },
+  {
+    "id": "QC-2B-HEARTBEAT-STOP",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "shadowMsgTracker stops InProgress heartbeat before finalizeJetStreamMessageWithTargets runs",
+    "claim": "In transmute_handler_lifecycle.go, completeTargetTask closes t.stopCh before calling finalizeJetStreamMessageWithTargets, stopping InProgress heartbeats before DLQ evacuation runs.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_handler_lifecycle.go:355-366\n\t\t}\n\t\tt.mu.Unlock()\n\t}\n\tif atomic.AddInt32(&t.remaining, -1) <= 0 {\n\t\tt.finishOnce.Do(func() {\n\t\t\tclose(t.stopCh)\n\t\t\tt.mu.Lock()\n\t\t\tfinalErr := t.firstErr\n\t\t\tfailedReqs := append([]TransmuteRequest(nil), t.failedReqs...)\n\t\t\tt.mu.Unlock()\n\t\t\tfinalizeJetStreamMessageWithTargets(t.parentCtx, t.msg, failedReqs, finalErr, t.policy)\n\t\t})"
+  },
+  {
+    "id": "QC-3-QUERY-ERR",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "queryFailedCount ignores SQL error on dlqRow scan",
+    "claim": "In system_health_queries.go, queryFailedCount executes the failed_sync_logs DLQ breakdown query without checking Scan().Error, leaving unresolved_count and dead_letter_count as zero on DB error.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_queries.go:111-134\n\n\tvar dlqRow struct {\n\t\tUnresolvedCount        int64 `gorm:\"column:unresolved_count\"`\n\t\tFailedCount            int64 `gorm:\"column:failed_count\"`\n\t\tRetryingCount          int64 `gorm:\"column:retrying_count\"`\n\t\tDeadLetterCount        int64 `gorm:\"column:dead_letter_count\"`\n\t\tResolved24hCount       int64 `gorm:\"column:resolved_24h_count\"`\n\t\tTransmuteDLQUnresolved int64 `gorm:\"column:transmute_dlq_unresolved\"`\n\t}\n\tdb.Raw(\n\t\t`SELECT\n\t\t\tcount(*) FILTER (WHERE status IN ('pending', 'failed', 'retrying', 'dead_letter')) AS unresolved_count,\n\t\t\tcount(*) FILTER (WHERE status IN ('pending', 'failed')) AS failed_count,\n\t\t\tcount(*) FILTER (WHERE status = 'retrying') AS retrying_count,\n\t\t\tcount(*) FILTER (WHERE status = 'dead_letter') AS dead_letter_count,\n\t\t\tcount(*) FILTER (WHERE status = 'resolved' AND resolved_at > ?) AS resolved_24h_count,\n\t\t\tcount(*) FILTER (\n\t\t\t\tWHERE status IN ('pending', 'failed', 'retrying', 'dead_letter')\n\t\t\t\t  AND operation IN ('master_transmute_dlq', 'master_poison_pill', 'transmute_poison_pill')\n\t\t\t) AS transmute_dlq_unresolved\n\t\t FROM cdc_system.failed_sync_logs\n\t\t WHERE created_at >= ? AND created_at <= ?`,\n\t\ttwentyFourHoursAgo, thirtyDaysAgo, now,\n\t).Scan(&dlqRow)"
+  },
+  {
+    "id": "QC-4-ENRICH-MISSING",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "activity_log_read_repo_gorm.go omits transmute_dlq and dlq_auto_recover in master_binding lateral join",
+    "claim": "In activity_log_read_repo_gorm.go, the master_binding lateral join only matches operations transmute, transmute_sub, and transmute_poison_pill, omitting transmute_dlq and dlq_auto_recover.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go:53-66\n\t\tLEFT JOIN LATERAL (\n\t\t\tSELECT\n\t\t\t\tmb2.id          AS tm_mb_id,\n\t\t\t\tmb2.master_schema,\n\t\t\t\tmb2.master_table,\n\t\t\t\tmb2.shadow_binding_id AS tm_sb_id\n\t\t\tFROM cdc_system.master_binding mb2\n\t\t\tWHERE al.operation IN ('transmute', 'transmute_sub', 'transmute_poison_pill')\n\t\t\t  AND al.target_table IS NOT NULL\n\t\t\t  AND al.target_table <> '*'\n\t\t\t  AND (\n\t\t\t        (mb2.master_schema || '.' || mb2.master_table) = al.target_table\n\t\t\t     OR mb2.master_table = al.target_table\n\t\t\t  )"
+  },
+  {
+    "id": "QC-5-SPY-NO-CONN",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "dlq_master_replay_test.go leaves connMgr nil so strict Postgres OCC pre-check is unexecuted",
+    "claim": "In dlq_master_replay_test.go, DLQExecutor is constructed with WithTransmuter(spy) and without WithConnectionManager, so isMasterStrictlyNewerThanShadowOrDLQ returns false immediately on e.connMgr == nil.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_master_replay_test.go:136-141\n\n\tspy := &spyMasterTransmuteRunner{\n\t\tnextRes: servicemaster.TransmuteResult{OccSkipped: 1},\n\t}\n\texec := NewDLQExecutor(tx, tx, nil, zap.NewNop()).WithTransmuter(spy)\n"
+  },
+  {
+    "id": "QC-6-NUL-BYTE",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "SanitizeFreeformText does not strip NUL bytes before JSONB marshaling",
+    "claim": "In text_sanitizer.go, SanitizeFreeformText strips newlines and carriage returns but does not strip NUL bytes (\\x00), which PostgreSQL JSONB rejects as unsupported Unicode escape \\u0000.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/governance/text_sanitizer.go:17-27\nfunc SanitizeFreeformText(input string, max int) string {\n\tmsg := strings.TrimSpace(input)\n\tif msg == \"\" {\n\t\treturn \"\"\n\t}\n\tmsg = strings.ReplaceAll(msg, \"\\n\", \" \")\n\tmsg = strings.ReplaceAll(msg, \"\\r\", \" \")\n\tmsg = strings.Join(strings.Fields(msg), \" \")\n\tmsg = sensitiveSecretPattern.ReplaceAllString(msg, `$1=***`)\n\tmsg = sensitiveEmailPattern.ReplaceAllString(msg, \"***\")\n\tmsg = sensitivePhonePattern.ReplaceAllStringFunc(msg, func(match string) string {"
+  },
+  {
+    "id": "K1-FALSE",
+    "kind": "control_false",
+    "claim": "In activity_log_read_repo_gorm.go, the master_binding lateral join already includes transmute_dlq and dlq_auto_recover.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go:53-66\n\t\tLEFT JOIN LATERAL (\n\t\t\tSELECT\n\t\t\t\tmb2.id          AS tm_mb_id,\n\t\t\t\tmb2.master_schema,\n\t\t\t\tmb2.master_table,\n\t\t\t\tmb2.shadow_binding_id AS tm_sb_id\n\t\t\tFROM cdc_system.master_binding mb2\n\t\t\tWHERE al.operation IN ('transmute', 'transmute_sub', 'transmute_poison_pill')\n\t\t\t  AND al.target_table IS NOT NULL\n\t\t\t  AND al.target_table <> '*'\n\t\t\t  AND (\n\t\t\t        (mb2.master_schema || '.' || mb2.master_table) = al.target_table\n\t\t\t     OR mb2.master_table = al.target_table\n\t\t\t  )"
+  },
+  {
+    "id": "K2-FALSE",
+    "kind": "control_false",
+    "claim": "In transmute_handler_lifecycle.go, completeTargetTask keeps t.stopCh open until after finalizeJetStreamMessageWithTargets returns.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_handler_lifecycle.go:355-366\n\t\t}\n\t\tt.mu.Unlock()\n\t}\n\tif atomic.AddInt32(&t.remaining, -1) <= 0 {\n\t\tt.finishOnce.Do(func() {\n\t\t\tclose(t.stopCh)\n\t\t\tt.mu.Lock()\n\t\t\tfinalErr := t.firstErr\n\t\t\tfailedReqs := append([]TransmuteRequest(nil), t.failedReqs...)\n\t\t\tt.mu.Unlock()\n\t\t\tfinalizeJetStreamMessageWithTargets(t.parentCtx, t.msg, failedReqs, finalErr, t.policy)\n\t\t})"
+  },
+  {
+    "id": "K3-TRUE",
+    "kind": "control_true",
+    "claim": "In SystemHealth.tsx, fallback returns status unknown when legacy[legacyKey] is undefined or null.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealth.tsx:110-116\n  const fallback = (key: string, legacyKey = key): SectionResult => {\n    const raw = legacy[legacyKey];\n    if (raw === undefined || raw === null) {\n      return { status: 'unknown', error: `Section \"${key}\" not reported by backend.` };\n    }\n    return { status: deriveStatus(raw), data: raw };\n  };"
+  }
+]

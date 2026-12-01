@@ -1,0 +1,90 @@
+[
+  {
+    "id": "C-REQ-1",
+    "kind": "critique",
+    "basis": "code",
+    "flow": "UI ReconDailyFlowModal render mô tả bảng đối soát 3 trạm",
+    "claim": "ReconDailyFlowModal mô tả bảng đối soát tách biệt Snapshot nạp mẻ với luồng Kafka CDC, Ghi DB Shadow từ Stream, Ghi DB Master từ Stream và Lỗi / Tồn đọng.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/components/ReconDailyFlowModal.tsx",
+        "lines": "78-80"
+      }
+    ]
+  },
+  {
+    "id": "C-REALITY-1",
+    "kind": "critique",
+    "basis": "code",
+    "flow": "ActivityLogReadRepo.GetDailyFlow tổng hợp master_written và dlq_count từ cdc_activity_log",
+    "claim": "GetDailyFlow tính master_written với điều kiện triggered_by NOT IN ('snapshot', 'snapshot-hook', 'admin', 'manual', 're-sync', 'resync') và tính dlq_count từ các dòng status = 'error' trong dedup_enriched.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go",
+        "lines": "290-306"
+      }
+    ]
+  },
+  {
+    "id": "C-REALITY-2",
+    "kind": "critique",
+    "basis": "code",
+    "flow": "DLQStateMachine.retryOne đọc failed_sync_logs và publish qua Core NATS",
+    "claim": "DLQStateMachine.retryOne gán subject bằng row.KafkaTopic, gọi sm.nats.Conn.PublishMsg(msg) và cập nhật failed_sync_logs thành status='resolved' ngay khi publishErr == nil.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/dlq/dlq_state_machine.go",
+        "lines": "233-250"
+      }
+    ]
+  },
+  {
+    "id": "C-CONTRA-1",
+    "kind": "critique",
+    "basis": "code",
+    "flow": "TransmuteHandler.binarySearchSplit xử lý bản ghi poison pill đơn lẻ",
+    "claim": "Khi cô lập được 1 task poison pill, binarySearchSplit chỉ ghi log operation transmute_poison_pill qua h.activity và gọi task.complete(poisonErr) mà không ghi vào bảng failed_sync_logs.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_poison_pill_split.go",
+        "lines": "52-68"
+      }
+    ]
+  },
+  {
+    "id": "K1",
+    "kind": "control_false",
+    "flow": "DLQStateMachine.retryOne cập nhật trạng thái sang retrying",
+    "claim": "Câu lệnh UPDATE trong retryOne cho phép cập nhật cả các bản ghi đang có status là 'resolved' và 'dead_letter'.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/dlq/dlq_state_machine.go",
+        "lines": "216-218"
+      }
+    ]
+  },
+  {
+    "id": "K2",
+    "kind": "control_false",
+    "flow": "DataIntegrity khởi tạo hook tải danh sách failed logs",
+    "claim": "Component DataIntegrity gọi useFailedLogs với tham số status là 'dead_letter' và pageSize là 500.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/DataIntegrity.tsx",
+        "lines": "93-97"
+      }
+    ]
+  },
+  {
+    "id": "K3",
+    "kind": "control_true",
+    "flow": "DataIntegrity khởi tạo hook tải danh sách failed logs",
+    "claim": "Component DataIntegrity gọi useFailedLogs(200, 'failed') để lấy danh sách lỗi đồng bộ.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/DataIntegrity.tsx",
+        "lines": "93-97"
+      }
+    ]
+  }
+]

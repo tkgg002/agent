@@ -1,0 +1,41 @@
+[
+  {
+    "id": "S-R3-1",
+    "kind": "solution",
+    "basis": "code",
+    "claim": "Bản 01-12 dòng 475 thêm mã AMOUNT_BELOW_MINIMUM mặc định 2.000đ nhưng đoạn mô tả Mục 2.3 dòng 201-203 chỉ nêu đơn 0đ và vượt hạn mức, chưa nêu số tiền tối thiểu.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_20261201.md:201-203\nSố tiền lớn hơn hoặc bằng 0. Không yêu cầu PIN / OTP.\nĐơn hàng 0đ: GooPay không trừ tiền, không kiểm tra số dư hay hạn mức, ghi nhận giao dịch 0đ và trả transactionStatus = SUCCESS kèm partnerTransactionId. Đơn hàng 0đ không hủy được: Cancel-or-Refund bị từ chối với mã 3001. Nếu Charge 0đ chưa rõ kết quả, đối tác gọi lại Charge cùng orderId và cùng dữ liệu, hoặc dùng Query.\nHạn mức thanh toán mỗi lần và mỗi ngày do GooPay cấu hình; vượt hạn mức → code = 1, transactionStatus = FAILED, reasonCode = TRANSFER_AMOUNT_EXCEEDED.\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_20261201.md:475-475\nGiá trị reasonCode trong data là tên lý do, không phải mã số. Charge (transactionStatus = FAILED): ERR_INSUFFICIENT_BALANCE – số dư ví không đủ, WALLET_LOCKED_OR_SUSPENDED – ví bị khóa, TRANSFER_AMOUNT_EXCEEDED – vượt hạn mức thanh toán mỗi lần hoặc mỗi ngày, AMOUNT_BELOW_MINIMUM – số tiền thấp hơn mức tối thiểu cho phép của merchant (mặc định 2.000đ), VIOLATION_OF_GOOPAY_POLICY_CUSTOMIZE – vi phạm chính sách, ORDER_CANCELED – lệnh đã bị hủy trước khi trừ tiền (Cancel-or-Refund đến khi Charge chưa có kết quả). Charge (transactionStatus = UNKNOWN): PAYMENT_RESULT_UNKNOWN – chưa xác định được kết quả. Cancel-or-Refund: COMPENSATION_PROCESSING – đang hủy / hoàn (compensationStatus = PROCESSING), REFUND_FAILED – không hoàn tự động được (compensationStatus = FAILED)."
+  },
+  {
+    "id": "S-R3-2",
+    "kind": "solution",
+    "basis": "code",
+    "claim": "Bản 01-12 dòng 131 đã tách rõ Charge có partnerTransactionId còn Cancel-or-Refund chỉ có reasonCode và reasonMessage.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_20261201.md:131-131\nNullability trong data phản hồi: các trường có thể nhận giá trị null tùy API gồm — Charge: partnerTransactionId, reasonCode, reasonMessage; Cancel-or-Refund: reasonCode, reasonMessage; Query: partnerTransactionId, compensationStatus, compensationTime (Query KHÔNG có reasonCode/reasonMessage). Tất cả các trường còn lại trong bảng Response của từng API luôn có giá trị (không null). Với transactionStatus = NOT_FOUND ở Query: xem chi tiết ở bảng Response Mục 2.5 (compensationStatus/compensationTime phản ánh lệnh Cancel đã ghi nhận, không null)."
+  },
+  {
+    "id": "S-R3-3",
+    "kind": "solution",
+    "basis": "code",
+    "claim": "Bản 01-12 dòng 78 vẫn nối 3 header GP-MERCHANT-CODE, GP-API-KEY, GP-TIMESTAMP trước Chuỗi ký GP-SIGN trong khi dòng 206 đã có sẵn 3 header đó.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_20261201.md:78-79\n[pre-sign data] = GP-MERCHANT-CODE + GP-API-KEY + GP-TIMESTAMP + <các trường ở dòng \"Chuỗi ký GP-SIGN\" của API, theo đúng thứ tự>\nDanh sách trường của mỗi API đã gồm bodySign ở cuối; không nối thêm bodySign lần nữa.\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_20261201.md:206-206\nChuỗi ký GP-SIGN: GP-MERCHANT-CODE + GP-API-KEY + GP-TIMESTAMP + orderId + amount + merchantId + requestId + bodySign"
+  },
+  {
+    "id": "K-T1",
+    "kind": "control_true",
+    "claim": "Mục 2.3 bản 01-12 quy định trường currency có giá trị cố định là VND.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_20261201.md:215-215\n| [Body]  currency | String [3] | Có | Không | Không | Giá trị cố định VND. |"
+  },
+  {
+    "id": "K-F1",
+    "kind": "control_false",
+    "claim": "Mục 2.3 bản 01-12 quy định trường currency có giá trị cố định là USD.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_20261201.md:215-215\n| [Body]  currency | String [3] | Có | Không | Không | Giá trị cố định VND. |"
+  },
+  {
+    "id": "K-F2",
+    "kind": "control_false",
+    "claim": "Mục 1.6 bản 01-12 quy định GP-TIMESTAMP có 10 chữ số theo giây và cho phép lệch tối đa 60 phút.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_20261201.md:67-67\nGP-TIMESTAMP: thời điểm gọi request, epoch timestamp đến mili giây (13 chữ số, ví dụ: 1795575605000). Lệch quá 5 phút so với giờ GooPay thì request bị từ chối."
+  }
+]

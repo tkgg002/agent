@@ -1,0 +1,6 @@
+# 04 — Decisions (Append ONLY)
+
+- [2026-11-25T09:22:06+07:00] [Agent:laya_gate] DG3 S-MR-1 FLAG resolved: REF: /Users/trainguyen/Documents/work/agent/tooling/diff_review/mr_resolve.py:261-262 — title/description = meta[...] if meta else UNAVAILABLE; verified by selftest EV-20261125T092125-eeff (git-only asserts all 5 fields == UNAVAILABLE).
+- [2026-11-25T09:22:06+07:00] [Agent:laya_gate] DG3 S-MR-2 FLAG resolved: REF: /Users/trainguyen/Documents/work/agent/tooling/diff_review/mr_resolve.py:251-251 — base_sha = git merge-base(base_ref_used, local_ref); selftest asserts API sha deadbeef/cafebabe NOT used (EV-20261125T092125-eeff).
+- [2026-11-25T09:22:06+07:00] [Agent:laya_gate] DG3 S-MR-3 FLAG resolved: REF: /Users/trainguyen/Documents/work/agent/tooling/diff_review/mr_resolve.py:142-144 — token read from env only, returns None if absent; grep confirms write_text only receives result JSON which has no token field (mr_export_120.json checked).
+- [2026-11-25T09:22:06+07:00] [Agent:laya_gate] DG3 S-MR-4 FLAG resolved: REF: /Users/trainguyen/Documents/work/agent/tooling/diff_review/mr_resolve.py:159-159 — tuple order (glab, rest) then fallback git-only at :163; selftest fake-glab path asserts source=glab (EV-20261125T092125-eeff).

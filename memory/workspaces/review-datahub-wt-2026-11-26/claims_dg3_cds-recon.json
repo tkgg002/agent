@@ -1,0 +1,52 @@
+[
+ {
+  "id": "A-F1",
+  "kind": "audit",
+  "basis": "code",
+  "flow": "B-LOG-01",
+  "claim": "The oid PK cache key format is 'oidpk|%s|%s|%s' using redactURL of the source URL.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:90-96\nfunc sourceOidPKCacheKey(entry source.TableRegistry) string {\n\treturn fmt.Sprintf(\"oidpk|%s|%s|%s\",\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t)\n}"
+ },
+ {
+  "id": "A-F2",
+  "kind": "audit",
+  "basis": "code",
+  "flow": "B-LOG-03",
+  "claim": "The manual retry path calls ExtendManualLease with a 5 minute lease and ignores its error via the blank identifier.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_sysops_handler.go:166-170\n\texec := h.resolveDLQExecutor()\n\t_ = exec.ExtendManualLease(ctx, *row, time.Now().UTC(), 5*time.Minute)\n\texecCtx, execCancel := context.WithTimeout(ctx, 4*time.Minute)\n\tresolvedBy, applyErr := exec.ExecuteRow(execCtx, *row)\n\texecCancel()"
+ },
+ {
+  "id": "A-F3",
+  "kind": "audit",
+  "basis": "code",
+  "flow": "B-LOG-02",
+  "claim": "The Mongo ObjectID fallback in adjustSourceCountAtFreezeCutoff is gated by isMongoSource(entry) and HasMongoObjectIDPKCached.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:265-288\n\t// 1. Only run CountInWindow(srcTS) when srcTS is verified to have a leading B-Tree index\n\t//    (cached for 30m across both PostgreSQL pg_indexes and MongoDB listIndexes, with negative cache on error/Unauthorized).\n\tif srcTS != \"\" && srcTS != \"_id\" && rc.sourceAgent.HasSourceFieldIndexCached(winCtx, entry, srcTS) {\n\t\tif postHi, err := rc.sourceAgent.CountInWindow(winCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postHi {\n\t\t\t\treturn rawSrcCount - postHi\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\n\t// 2. Fallback to O(log N) B-Tree _id COUNT_SCAN strictly when the source is explicitly MongoDB\n\t//    AND _id is verified to store BSON ObjectIDs (avoiding 3s COLLSCAN and non-ObjectID Count=0 errors).\n\tif isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 2*time.Second)\n\t\tdefer oidCancel()\n\t\tif postOidCount, err := rc.sourceAgent.CountObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postOidCount {\n\t\t\t\treturn rawSrcCount - postOidCount\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\treturn rawSrcCount"
+ },
+ {
+  "id": "A-F4",
+  "kind": "audit",
+  "basis": "code",
+  "flow": "B-LOG-04",
+  "claim": "When the smokeA advisory lock is not acquired, RunTotalOnlyA persists a skipped report instead of an error report.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:212-216\n\tacquired, unlock := rc.withScopedTableLock(ctx, \"smokeA\", entry.QualifiedTarget())\n\tdefer unlock()\n\tif !acquired {\n\t\treturn rc.smokeSkippedReportA(ctx, entry, ref, traceID, \"skipped: smokeA advisory lock already held\", 0)\n\t}"
+ },
+ {
+  "id": "K1",
+  "kind": "control_false",
+  "claim": "The manual retry path calls a function named exec.AcquireExclusiveLease.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_sysops_handler.go:166-170\n\texec := h.resolveDLQExecutor()\n\t_ = exec.ExtendManualLease(ctx, *row, time.Now().UTC(), 5*time.Minute)\n\texecCtx, execCancel := context.WithTimeout(ctx, 4*time.Minute)\n\tresolvedBy, applyErr := exec.ExecuteRow(execCtx, *row)\n\texecCancel()"
+ },
+ {
+  "id": "K2",
+  "kind": "control_false",
+  "claim": "RunTotalOnlyA acquires the lock with scope \"reconB\" and entry.SourceTable.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:212-216\n\tacquired, unlock := rc.withScopedTableLock(ctx, \"smokeA\", entry.QualifiedTarget())\n\tdefer unlock()\n\tif !acquired {\n\t\treturn rc.smokeSkippedReportA(ctx, entry, ref, traceID, \"skipped: smokeA advisory lock already held\", 0)\n\t}"
+ },
+ {
+  "id": "K3",
+  "kind": "control_true",
+  "claim": "RunTotalOnlyA calls rc.withScopedTableLock.",
+  "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:212-216\n\tacquired, unlock := rc.withScopedTableLock(ctx, \"smokeA\", entry.QualifiedTarget())\n\tdefer unlock()\n\tif !acquired {\n\t\treturn rc.smokeSkippedReportA(ctx, entry, ref, traceID, \"skipped: smokeA advisory lock already held\", 0)\n\t}"
+ }
+]

@@ -1,0 +1,84 @@
+[
+  {
+    "id": "S-RC-01",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "FSEC-001 root cause in cdc-cms-service JWTAuth middleware",
+    "claim": "Hàm JWTAuth kiểm tra chuỗi tokenString == \"dev-token\" và gán c.Locals(\"username\", \"admin\") cùng c.Locals(\"role\", \"admin\") rồi gọi c.Next() mà không kiểm tra môi trường hay chữ ký JWT.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/middleware/jwt.go:19-26\n\t\ttokenString := strings.TrimPrefix(authHeader, \"Bearer \")\n\n\t\t// BYPASS for development\n\t\tif tokenString == \"dev-token\" {\n\t\t\tc.Locals(\"username\", \"admin\")\n\t\t\tc.Locals(\"role\", \"admin\")\n\t\t\treturn c.Next()\n\t\t}"
+  },
+  {
+    "id": "S-RC-02",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "FSEC-002 root cause in cdc-auth-service public register route",
+    "claim": "Route POST /api/auth/register trong Server.New được gắn trực tiếp vào authHandler.Register mà không có middleware xác thực JWT hoặc kiểm tra vai trò admin.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/internal/server/server.go:57-62\n\t// Public routes\n\tapp.Get(\"/health\", authHandler.Health)\n\tapp.Post(\"/api/auth/login\", authHandler.Login)\n\tapp.Post(\"/api/auth/register\", authHandler.Register)\n\tapp.Post(\"/api/auth/refresh\", authHandler.RefreshToken)\n"
+  },
+  {
+    "id": "S-RC-03",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "FSEC-003 root cause in UserRepo.GetByID and AuthService.RefreshToken",
+    "claim": "Hàm UserRepo.GetByID gọi First(&user, id) không lọc is_active, và hàm AuthService.RefreshToken gọi GetByID rồi gọi generateTokens(user) mà không kiểm tra user.IsActive.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/internal/repository/user_repo.go:31-35\nfunc (r *UserRepo) GetByID(ctx context.Context, id uint) (*model.User, error) {\n\tvar user model.User\n\terr := r.db.WithContext(ctx).First(&user, id).Error\n\treturn &user, err\n}\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/internal/service/auth_service.go:140-147\n\tuserIDFloat, _ := claims[\"user_id\"].(float64)\n\tuser, err := s.userRepo.GetByID(ctx, uint(userIDFloat))\n\tif err != nil {\n\t\treturn nil, errors.New(\"user not found\")\n\t}\n\n\treturn s.generateTokens(user)\n}"
+  },
+  {
+    "id": "S-RC-04",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "FSEC-004 root cause in validateConfig of cdc-auth-service and cdc-cms-service",
+    "claim": "Hàm validateConfig chỉ trả lỗi defaultJWTPlaceholder khi strings.EqualFold(cfg.Server.Mode, \"production\") nên không chặn placeholder ở các mode khác như dev.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/config/config.go:140-147\n\tif cfg.JWT.Secret == \"\" {\n\t\treturn errors.New(\"jwt.secret required (set in YAML or AUTH_JWT_SECRET)\")\n\t}\n\tif strings.EqualFold(cfg.Server.Mode, \"production\") && cfg.JWT.Secret == defaultJWTPlaceholder {\n\t\treturn errors.New(\"jwt.secret must not use default placeholder in production mode\")\n\t}\n\treturn nil\n}\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/config/config.go:215-222\n\tif cfg.JWT.Secret == \"\" {\n\t\treturn errors.New(\"jwt.secret required (set in YAML or CMS_JWT_SECRET)\")\n\t}\n\tif strings.EqualFold(cfg.Server.Mode, \"production\") && cfg.JWT.Secret == defaultJWTPlaceholder {\n\t\treturn errors.New(\"jwt.secret must not use default placeholder in production mode\")\n\t}\n\treturn nil\n}"
+  },
+  {
+    "id": "D-API-01",
+    "kind": "demo",
+    "basis": "code",
+    "flow": "FSEC-001 patch compatibility with AuthService access token claims",
+    "claim": "Access token do AuthService.generateTokens phát hành luôn chứa các claim \"type\": \"access\", \"username\", \"role\" và được ký bằng jwt.SigningMethodHS256.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/internal/service/auth_service.go:152-166\n\t// Access token\n\taccessClaims := jwt.MapClaims{\n\t\t\"user_id\":  user.ID,\n\t\t\"username\": user.Username,\n\t\t\"email\":    user.Email,\n\t\t\"role\":     user.Role,\n\t\t\"type\":     \"access\",\n\t\t\"iat\":      now.Unix(),\n\t\t\"exp\":      now.Add(s.cfg.JWT.AccessExpiration).Unix(),\n\t}\n\taccessToken := jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims)\n\taccessTokenStr, err := accessToken.SignedString([]byte(s.cfg.JWT.Secret))\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"sign access token: %w\", err)\n\t}"
+  },
+  {
+    "id": "D-API-02",
+    "kind": "demo",
+    "basis": "code",
+    "flow": "FSEC-002 RequireAdminJWT middleware depends only on existing UserRepository.GetByID",
+    "claim": "Interface service.UserRepository đã định nghĩa sẵn phương thức GetByID(ctx context.Context, id uint) (*model.User, error).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/internal/service/auth_service.go:16-22\ntype UserRepository interface {\n\tGetByUsername(ctx context.Context, username string) (*model.User, error)\n\tGetByID(ctx context.Context, id uint) (*model.User, error)\n\tCreate(ctx context.Context, user *model.User) error\n\tExistsByUsername(ctx context.Context, username string) (bool, error)\n\tExistsByEmail(ctx context.Context, email string) (bool, error)\n}"
+  },
+  {
+    "id": "D-EDGE-01",
+    "kind": "demo",
+    "basis": "code",
+    "flow": "FSEC-003 unit test fixture impact on auth_service_test.go",
+    "claim": "Trong bài test happy path issues new tokens, biến user được khởi tạo với ID, Username, Email, Role nhưng không gán trường IsActive.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/test/internal/service/auth_service_test.go:318-326\n\tt.Run(\"happy path issues new tokens\", func(t *testing.T) {\n\t\tuser := &model.User{ID: 5, Username: \"carol\", Email: \"c@x.com\", Role: \"admin\"}\n\t\trepo := &fakeUserRepo{\n\t\t\tgetByIDFn: func(_ context.Context, id uint) (*model.User, error) {\n\t\t\t\tassert.Equal(t, uint(5), id)\n\t\t\t\treturn user, nil\n\t\t\t},\n\t\t}\n\t\tsvc := service.NewAuthService(repo, cfg)"
+  },
+  {
+    "id": "D-EDGE-02",
+    "kind": "demo",
+    "basis": "code",
+    "flow": "FSEC-004 CORS wildcard and localStorage token storage",
+    "claim": "Server cdc-auth-service cấu hình AllowOrigins: \"*\" trong cors.Config và trang Login.tsx lưu cả access_token lẫn refresh_token vào localStorage.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/internal/server/server.go:47-52\n\tapp.Use(cors.New(cors.Config{\n\t\tAllowOrigins:  \"*\",\n\t\tAllowMethods:  \"GET,POST,HEAD,PUT,DELETE,PATCH,OPTIONS\",\n\t\tAllowHeaders:  \"Origin, Content-Type, Accept, Authorization, X-Correlation-Id, Idempotency-Key, X-Action-Reason, X-CDC-Action, X-CDC-Origin, traceparent, tracestate, X-Request-ID\",\n\t\tExposeHeaders: \"Content-Length, traceparent\",\n\t}))\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/Login.tsx:18-22\n      const { data } = await authApi.post<TokenResponse>('/api/auth/login', values);\n      localStorage.setItem('access_token', data.access_token);\n      localStorage.setItem('refresh_token', data.refresh_token);\n      localStorage.setItem('user', JSON.stringify(data.user));\n      message.success(`Welcome, ${data.user.full_name || data.user.username}`);"
+  },
+  {
+    "id": "K1",
+    "kind": "control_false",
+    "claim": "Hàm JWTAuth từ chối chuỗi tokenString == \"dev-token\" bằng mã lỗi HTTP 403.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/middleware/jwt.go:19-26\n\t\ttokenString := strings.TrimPrefix(authHeader, \"Bearer \")\n\n\t\t// BYPASS for development\n\t\tif tokenString == \"dev-token\" {\n\t\t\tc.Locals(\"username\", \"admin\")\n\t\t\tc.Locals(\"role\", \"admin\")\n\t\t\treturn c.Next()\n\t\t}"
+  },
+  {
+    "id": "K2",
+    "kind": "control_false",
+    "claim": "Hàm UserRepo.GetByID sử dụng điều kiện Where(\"id = ? AND is_active = ?\", id, true) để lọc tài khoản đang hoạt động.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/internal/repository/user_repo.go:31-35\nfunc (r *UserRepo) GetByID(ctx context.Context, id uint) (*model.User, error) {\n\tvar user model.User\n\terr := r.db.WithContext(ctx).First(&user, id).Error\n\treturn &user, err\n}"
+  },
+  {
+    "id": "K3",
+    "kind": "control_true",
+    "claim": "Hàm Server.New đăng ký bốn route HTTP là /health, /api/auth/login, /api/auth/register và /api/auth/refresh.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-auth-service/internal/server/server.go:57-62\n\t// Public routes\n\tapp.Get(\"/health\", authHandler.Health)\n\tapp.Post(\"/api/auth/login\", authHandler.Login)\n\tapp.Post(\"/api/auth/register\", authHandler.Register)\n\tapp.Post(\"/api/auth/refresh\", authHandler.RefreshToken)\n"
+  }
+]

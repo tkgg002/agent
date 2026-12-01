@@ -1,0 +1,243 @@
+{
+  "mode": "claim",
+  "stage": "dg3",
+  "workspace": "review-auto-reconcile-service-mr56-20261130",
+  "ts": "20261130T162920",
+  "engine_url": "http://127.0.0.1:8200/v1/predict",
+  "engine_mode": "auto",
+  "trusted_rounds": [],
+  "raw_file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/review-auto-reconcile-service-mr56-20261130/06_laya_raw_dg3_20261130T162920.json",
+  "claims": [
+    {
+      "id": "F01-merchant-read-unapproved-and-internal-fields",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "GetPeriodForMerchant only filters rows by merchantCode without restricting period.Status to post-approval states or period.FeeMode to LIVE, and embeds the full internal PeriodView (including createdBy, statusReason, approvalNo, configFeeId, feeMode) in MerchantPeriodView.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.4502
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.3813
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8615
+        }
+      }
+    },
+    {
+      "id": "F02-approval-callback-no-auto-retry-and-order",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "RecordApprovalDecision calls requirePartnerConfirm and fires alertConfirmFlagUnavailable before checking approvalNo or PostApprovalStatuses, and assumes approval-service will automatically retry on error even though approval-service TemplateExecutor.Execute marks ActionFailed and returns without retrying.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.3166
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.1118
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.9085
+        }
+      }
+    },
+    {
+      "id": "F03-decision-lease-loss-and-cancelled-ctx-history",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "recordDecisionLocked neither checks lease.Done() before Save/saveDecisionRowWithRetry nor detaches ctx with context.WithoutCancel when persisting the applied=1 history row after periods.Save succeeds, and returns immediately if periods.Save errors without verifying whether the write landed.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.7265
+        },
+        "r2": {
+          "choice": "INCORRECT",
+          "confidence": 0.9072
+        },
+        "r3": {
+          "choice": "NO",
+          "confidence": 0.103
+        }
+      }
+    },
+    {
+      "id": "F04-nil-params-panic-get-period-merchant",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "getReconcilePeriodForMerchantAction calls params.Get(\"txnSize\").Int() directly without checking params != nil, causing a nil-interface panic when params is nil.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.917
+        },
+        "r2": {
+          "choice": "INCORRECT",
+          "confidence": 0.3505
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.7786
+        }
+      }
+    },
+    {
+      "id": "F05-unbounded-input-and-applied0-insert-flood",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "merchantDecisionAction and RecordDecision enforce no max length or format validation on external reason/evidence fields, and omit RequestID on Portal calls so repeated calls on an already-decided period insert unbounded applied=0 rows into ClickHouse MergeTree.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.6039
+        },
+        "r2": {
+          "choice": "UNSUPPORTED",
+          "confidence": 0.5379
+        },
+        "r3": {
+          "choice": "NO",
+          "confidence": 0.4013
+        }
+      }
+    },
+    {
+      "id": "F06-mixed-flows-zero-settlement-null-txns-float",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "In GetPeriodForMerchant mixedFlows branch, view.SettlementAmount is overwritten with 0 (indistinguishable from a real 0 VND settlement), txnCodes remains nil (serializing as JSON null instead of []), and totals are recomputed with float64 entities.Amount.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.3241
+        },
+        "r2": {
+          "choice": "UNSUPPORTED",
+          "confidence": 0.0067
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.3967
+        }
+      }
+    },
+    {
+      "id": "F07-god-files-service-and-broker",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "The MR adds +515 LOC to internal/service/reconcileperiod/service.go (now 1931 LOC) and +120 LOC to internal/infrastructure/moleculer/broker.go (now 1166 LOC), further growing god-files well above the 600-LOC threshold instead of splitting cohesive files.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.609
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.0456
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.7674
+        }
+      }
+    },
+    {
+      "id": "F08-missing-request-timeout-moleculer-actions",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "getReconcilePeriodForMerchantAction and merchantDecisionAction pass context.Background() without any deadline into Handle, so lock-wait and DB retries continue running even after the Moleculer caller times out.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.8056
+        },
+        "r2": {
+          "choice": "CORRECT",
+          "confidence": 0.5992
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.8435
+        }
+      }
+    },
+    {
+      "id": "F09-missing-repo-sql-and-broker-action-tests",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "The three new ClickHouse repository methods SaveDecision, DecisionByRequestID, and LatestAppliedDecision have no SQL dry-run tests in reconcile_period_sql_test.go or write-guard coverage in ch_write_guard_test.go.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.6803
+        },
+        "r2": {
+          "choice": "UNSUPPORTED",
+          "confidence": 0.505
+        },
+        "r3": {
+          "choice": "NO",
+          "confidence": 0.8644
+        }
+      }
+    },
+    {
+      "id": "F10-cross-repo-gateway-error-envelope",
+      "kind": "claim",
+      "basis": "code",
+      "claim": "merchant-portal-gateway ResponseHelper.resGateway returns error message at top-level message (with HTTP 417) rather than data.errorMessage as stated in broker.go comment, while forwarding dataService.data (errorCode) intact.",
+      "decision": "UNVALIDATED",
+      "resolved": null,
+      "evidence_error": "",
+      "rounds": {
+        "r1": {
+          "choice": "CORRECT",
+          "confidence": 0.2599
+        },
+        "r2": {
+          "choice": "INCORRECT",
+          "confidence": 0.0432
+        },
+        "r3": {
+          "choice": "YES",
+          "confidence": 0.3768
+        }
+      }
+    }
+  ],
+  "gate": "UNVALIDATED"
+}

@@ -1,0 +1,131 @@
+[
+  {
+    "id": "S-RC-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "Root cause of single-key map key loss in Avro unwrapper",
+    "claim": "avro_helper.go unwrapAvroUnion and sinkworker/utils.go unwrapAvroUnion unwrap any 1-key map whose key does not start with '$', and pkgs/kafka/avro.go UnwrapAvroUnion unwraps any 1-key map unconditionally, causing business objects like {\"name\": \"samsung s23\"} to lose their key.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/kafka/avro.go:117-129\n// UnwrapAvroUnion extracts value from goavro union decode.\n// goavro decodes union [\"null\",\"string\"] as nil or map[string]interface{}{\"string\": \"value\"}\nfunc UnwrapAvroUnion(v interface{}) interface{} {\n\tif v == nil {\n\t\treturn nil\n\t}\n\tif m, ok := v.(map[string]interface{}); ok && len(m) == 1 {\n\t\tfor _, val := range m {\n\t\t\treturn val\n\t\t}\n\t}\n\treturn v\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/kafka/avro.go:117-129",
+    "must_contain": [
+      "if m, ok := v.(map[string]interface{}); ok && len(m) == 1",
+      "return val"
+    ]
+  },
+  {
+    "id": "S-FIX-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "Single-source-of-truth Avro union type guard in pkgs/kafka/avro.go",
+    "claim": "The solution centralizes Avro union unwrapping in pkgs/kafka/avro.go with isAvroUnionEntry validating Avro primitive/complex type names against runtime value types plus qualified Avro type names, and rejects single-key business maps like {\"name\": \"samsung s23\"} and $-prefixed ExtJSON maps.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:54-95\nfunc UnwrapAvroUnion(v interface{}) interface{} {\n\tif v == nil {\n\t\treturn nil\n\t}\n\tm, ok := v.(map[string]interface{})\n\tif !ok || len(m) != 1 {\n\t\treturn v\n\t}\n\tfor k, val := range m {\n\t\tif isAvroUnionEntry(k, val) {\n\t\t\treturn val\n\t\t}\n\t\treturn v\n\t}\n\treturn v\n}\n\nfunc isAvroUnionEntry(key string, val interface{}) bool {\n\tif key == \"\" || strings.HasPrefix(key, \"$\") {\n\t\treturn false\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:54-95",
+    "must_contain": [
+      "if isAvroUnionEntry(k, val)",
+      "strings.HasPrefix(key, \"$\")"
+    ]
+  },
+  {
+    "id": "S-IMPACT-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "pkgs/kafka has no internal imports so internal/handler/shadow and internal/sinkworker can share it without import cycles",
+    "claim": "pkgs/kafka/avro.go imports only standard library packages, github.com/linkedin/goavro/v2, and go.uber.org/zap, with zero internal package imports, allowing internal/handler/shadow and internal/sinkworker to delegate to pkgs/kafka.UnwrapAvroUnion without import cycles.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/kafka/avro.go:1-15\npackage kafka\n\nimport (\n\t\"encoding/binary\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"io\"\n\t\"net/http\"\n\t\"strings\"\n\t\"sync\"\n\n\t\"github.com/linkedin/goavro/v2\"\n\t\"go.uber.org/zap\"\n)",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/kafka/avro.go:1-15",
+    "must_contain": [
+      "package kafka",
+      "\"github.com/linkedin/goavro/v2\""
+    ]
+  },
+  {
+    "id": "S-PATTERN-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "KafkaConsumer tracks isAvro so plain JSON payloads never invoke Avro union unwrapping",
+    "claim": "In the solution for kafka_consumer.go, processMessage sets isAvro = true only when len(value) > 5 && value[0] == 0 and skips unwrapAvroUnion and unwrapAvroUnionMap for plain JSON messages.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:160-210\n\tisAvro := false\n\tvar event map[string]interface{}\n\tif len(value) > 5 && value[0] == 0 {\n\t\tisAvro = true\n\t\t// ... decode Confluent Avro binary ...\n\t} else {\n\t\tif err := json.Unmarshal(value, &event); err != nil {\n\t\t\treturn 0, fmt.Errorf(\"parse kafka message as JSON: %w\", err)\n\t\t}\n\t}\n\n\top := event[\"op\"]\n\tafterRaw := event[\"after\"]\n\tbeforeRaw := event[\"before\"]\n\tsourceRaw := event[\"source\"]\n\tif isAvro {\n\t\top = unwrapAvroUnion(op)\n\t\tafterRaw = unwrapAvroUnion(afterRaw)\n\t\tbeforeRaw = unwrapAvroUnion(beforeRaw)\n\t\tsourceRaw = unwrapAvroUnion(sourceRaw)\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:160-210",
+    "must_contain": [
+      "isAvro := false",
+      "if isAvro {"
+    ]
+  },
+  {
+    "id": "D-BEHAV-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "Code Demo preserves all keys when marshalling composite Go and BSON values to Shadow TEXT columns",
+    "claim": "The Code Demo adds marshalCompositeToText and normalizeBSONForJSON in schema_adapter_coerce.go so map[string]interface{}, []interface{}, []map[string]interface{}, bson.M, bson.A, and bson.D are JSON-marshalled with keys preserved for TEXT/VARCHAR columns in both DynamicMapper.convertType and SchemaAdapter.CoerceValue.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:230-285\nfunc marshalCompositeToText(val interface{}) (string, bool) {\n\tswitch v := val.(type) {\n\tcase map[string]interface{}, []interface{}, []map[string]interface{}:\n\t\tif b, err := json.Marshal(v); err == nil {\n\t\t\treturn string(b), true\n\t\t}\n\tcase bson.M, bson.A, bson.D:\n\t\tif b, err := json.Marshal(normalizeBSONForJSON(v)); err == nil {\n\t\t\treturn string(b), true\n\t\t}\n\t}\n\treturn \"\", false\n}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:230-285",
+    "must_contain": [
+      "func marshalCompositeToText(val interface{}) (string, bool)",
+      "case bson.M, bson.A, bson.D:"
+    ]
+  },
+  {
+    "id": "D-EDGE-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "Code Demo guards unwrapMongoTypes with len(m) != 1 to avoid stripping keys from multi-key documents",
+    "claim": "The Code Demo updates unwrapMongoTypes in dynamic_mapper.go to return val unchanged when !ok || len(m) != 1, preventing multi-key objects containing a $ key from losing sibling keys.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:286-305\n// internal/service/shadow/dynamic_mapper.go (unwrapMongoTypes lines 369-374)\nfunc unwrapMongoTypes(val interface{}) interface{} {\n\tm, ok := val.(map[string]interface{})\n\tif !ok || len(m) != 1 {\n\t\treturn val\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:286-305",
+    "must_contain": [
+      "if !ok || len(m) != 1"
+    ]
+  },
+  {
+    "id": "D-API-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "Existing public function signatures are preserved across avro_helper, sinkworker, and pkgs/kafka",
+    "claim": "The Code Demo keeps existing exported function signatures unchanged (pkgs/kafka.UnwrapAvroUnion, UnwrapAvroUnionForTest, UnwrapAvroUnionMapForTest) and preserves backward compatibility with existing Avro unit tests.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/avro_helper_test.go:8-24\nfunc TestUnwrapAvroUnion_StandardUnion(t *testing.T) {\n\t// Standard Avro unions: single key map where key is type name\n\ttests := []struct {\n\t\tname string\n\t\tin   interface{}\n\t\twant interface{}\n\t}{\n\t\t{\"nil\", nil, nil},\n\t\t{\"scalar string\", \"hello\", \"hello\"},\n\t\t{\"scalar int\", 123, 123},\n\t\t{\"avro string union\", map[string]interface{}{\"string\": \"val\"}, \"val\"},\n\t\t{\"avro long union\", map[string]interface{}{\"long\": int64(456)}, int64(456)},\n\t\t{\"avro int union\", map[string]interface{}{\"int\": 789}, 789},\n\t\t{\"avro double union\", map[string]interface{}{\"double\": 3.14}, 3.14},\n\t\t{\"multi-key map untouched\", map[string]interface{}{\"a\": 1, \"b\": 2}, map[string]interface{}{\"a\": 1, \"b\": 2}},\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/avro_helper_test.go:8-24",
+    "must_contain": [
+      "{\"avro string union\", map[string]interface{}{\"string\": \"val\"}, \"val\"}",
+      "{\"avro double union\", map[string]interface{}{\"double\": 3.14}, 3.14}"
+    ]
+  },
+  {
+    "id": "CTRL-T-01",
+    "kind": "control_true",
+    "basis": "code",
+    "flow": "Existing sinkworker test TestIsSnapshotEvent tests Avro union wrapped snapshot string",
+    "claim": "TestIsSnapshotEvent includes an avro-union-wrapped-true test case where source.snapshot is map[string]any{\"string\": \"true\"} and expects true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/test/internal/sinkworker/sinkworker_test.go:220-230\n\t\t{\"avro-union-wrapped-true\", map[string]any{\n\t\t\t\"source\": map[string]any{\n\t\t\t\t\"snapshot\": map[string]any{\"string\": \"true\"},\n\t\t\t\t\"dummy\":    \"val\",\n\t\t\t},\n\t\t}, true},\n\t\t{\"bool-true\", map[string]any{\n\t\t\t\"source\": map[string]any{\"snapshot\": true, \"dummy\": \"val\"},\n\t\t}, true},",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/test/internal/sinkworker/sinkworker_test.go:220-230",
+    "must_contain": [
+      "\"avro-union-wrapped-true\"",
+      "map[string]any{\"string\": \"true\"}"
+    ]
+  },
+  {
+    "id": "CTRL-F-01",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "False: pkgs/kafka/avro.go imports internal/service/shadow and executes SQL DELETE",
+    "claim": "pkgs/kafka/avro.go imports internal/service/shadow and executes SQL DELETE statements against PostgreSQL.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/kafka/avro.go:1-15\npackage kafka\n\nimport (\n\t\"encoding/binary\"\n\t\"encoding/json\"\n\t\"fmt\"\n\t\"io\"\n\t\"net/http\"\n\t\"strings\"\n\t\"sync\"\n\n\t\"github.com/linkedin/goavro/v2\"\n\t\"go.uber.org/zap\"\n)",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/kafka/avro.go:1-15",
+    "must_contain": [
+      "package kafka",
+      "\"github.com/linkedin/goavro/v2\""
+    ]
+  },
+  {
+    "id": "CTRL-F-02",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "False: solution proposes executing ALTER TABLE inside BatchBuffer runtime",
+    "claim": "The solution proposes executing ALTER TABLE DDL inside BatchBuffer runtime and dropping the _raw_data column.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:36-50\n### Kiến trúc thống nhất (Single Source of Truth, Minimal Impact, Zero God-File Growth)\n1. **Tập trung hóa chuẩn hóa Avro Union vào 1 nguồn duy nhất tại `pkgs/kafka/avro.go` (`UnwrapAvroUnion` + `isAvroUnionEntry`):**\n   - Chỉ unwrap `map[string]interface{}{k: val}` khi `len(m) == 1` **VÀ** `isAvroUnionEntry(k, val) == true`:\n     - `k` là 1 trong 10 tên kiểu Avro chuẩn (`\"null\"`, `\"boolean\"`, `\"int\"`, `\"long\"`, `\"float\"`, `\"double\"`, `\"bytes\"`, `\"string\"`, `\"array\"`, `\"map\"`) **khớp kiểu runtime Go của `val`**, **HOẶC**\n     - `k` là tên kiểu Avro có namespace / logical type hợp lệ (chứa dấu `.`, không bắt đầu bằng `$`, mỗi đoạn khớp `[A-Za-z_][A-Za-z0-9_-]*` — VD: `io.debezium.connector.postgresql.Source`, `cdc_goopay.orders.Value`, `long.timestamp-millis`, `bytes.decimal`).\n   - Mọi business object 1-key như `{\"name\": \"samsung s23\"}`, `{\"snapshot\": \"true\"}`, `{\"$oid\": \"...\"}` đều trả về `false` ⇒ **GIỮ NGUYÊN 100% KEY**.",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-mongo-jsonb-to-shadow-text-key-loss-2026-11-26/09_tasks_solution_avro_unwrap_key_loss.md:36-50",
+    "must_contain": [
+      "UnwrapAvroUnion",
+      "isAvroUnionEntry"
+    ]
+  }
+]

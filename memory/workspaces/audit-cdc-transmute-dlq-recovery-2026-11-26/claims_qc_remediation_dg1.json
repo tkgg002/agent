@@ -1,0 +1,53 @@
+[
+  {
+    "id": "S-RC-QC1",
+    "claim": "computeAlerts declares var alerts []map[string]any which serializes to JSON null when empty, causing SystemHealth.tsx fallback('alerts') to return status unknown and HealthSection to short-circuit without rendering PersistentAlertsSection.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_compute.go:19-21 ; REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealth.tsx:110-158",
+    "expected": "true"
+  },
+  {
+    "id": "S-FIX-QC2",
+    "claim": "persistTransmuteDLQRows wraps context.WithoutCancel(baseCtx) with 5s timeout per record inside the for-loop over recordIDs, stripping the 10s deadline of evacCtx; and completeTargetTask closes t.stopCh before calling finalizeJetStreamMessageWithTargets.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_poison_pill_dlq.go:324-336 ; REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_handler_lifecycle.go:358-367",
+    "expected": "true"
+  },
+  {
+    "id": "S-IMPACT-QC3-QC4",
+    "claim": "queryFailedCount ignores the error returned by db.Raw(...).Scan(&dlqRow) so transient DB errors produce zero counts that trigger evaluateAlerts to auto-resolve DLQ alerts; and activity_log_read_repo_gorm.go enrichmentFromClause only filters transmute, transmute_sub, and transmute_poison_pill, omitting transmute_dlq and dlq_auto_recover.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_queries.go:120-134 ; REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go:53-65",
+    "expected": "true"
+  },
+  {
+    "id": "D-BEHAV-QC6-QC7",
+    "claim": "sanitizeCorruptPayloadJSON only calls governance.SanitizeFreeformText without stripping NUL bytes (\\x00) before json.Marshal, while FailedSyncLogColumns allows retrying dead_letter rows regardless of error_type transmute_bad_payload.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_poison_pill_dlq.go:487-494 ; REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/components/recon/FailedSyncLogColumns.tsx:236-245",
+    "expected": "true"
+  },
+  {
+    "id": "D-EDGE-QC7-ACT",
+    "claim": "ActivityLogger provides a Quick(operation, targetTable, triggeredBy, status, rowsAffected, details, errMsg) method that inserts a complete activity log entry in a single DB statement.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/governance/activity_logger.go:116-142",
+    "expected": "true"
+  },
+  {
+    "id": "CTRL-T1",
+    "claim": "SystemHealth.tsx already instantiates const queryClient = useQueryClient() at the top of the SystemHealth component.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealth.tsx:332-336",
+    "expected": "true",
+    "control": "control_true"
+  },
+  {
+    "id": "CTRL-F1",
+    "claim": "computeAlerts initializes alerts using make([]map[string]any, 0) so the JSON field is always an empty array instead of null.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_compute.go:19-21",
+    "expected": "false",
+    "control": "control_false"
+  },
+  {
+    "id": "CTRL-F2",
+    "claim": "activity_log_read_repo_gorm.go enrichmentFromClause already includes transmute_dlq and dlq_auto_recover in its WHERE al.operation IN clause.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go:58-63",
+    "expected": "false",
+    "control": "control_false"
+  }
+]

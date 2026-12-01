@@ -1,0 +1,88 @@
+{
+  "claims": [
+    {
+      "id": "C-REQ-01",
+      "kind": "claim",
+      "claim": "GetPaymentBillExportAuxiliaryHandler exports DEFAULT_BILL_LOOKUP_LIMIT = 1000 and when query.merchantTransId is non-empty it runs Bill.find with a case-insensitive escaped regex on merchantTransId, selects only _id, and caps results with .limit(cap) without any sort or date filter.",
+      "flow": "GetPaymentBillExportAuxiliaryHandler.execute merchantTransId branch",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/domain/handlers/payment-bill/GetPaymentBillExportAuxiliaryHandler.ts",
+          "lines": "6-34"
+        }
+      ]
+    },
+    {
+      "id": "C-REALITY-01",
+      "kind": "claim",
+      "claim": "PartnerCollectionTransExportPure exports BILL_LOOKUP_LIMIT = 1000, pre-filters merchantTransId once in getConfig via GetPaymentBillExportAuxiliaryQuery, and also configures per-chunk enrichment with subQueryClass GetPaymentBillExportAuxiliaryQuery, chunkSize 500, and mergeData setting merchantTransId from bill.merchantTransId.",
+      "flow": "PartnerCollectionTransExportPure.getConfig pre-filter and per-chunk enrichment",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/logics/export/trans-his/partner-collection-trans-export.pure.ts",
+          "lines": "11-13"
+        },
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/logics/export/trans-his/partner-collection-trans-export.pure.ts",
+          "lines": "121-152"
+        },
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/logics/export/trans-his/partner-collection-trans-export.pure.ts",
+          "lines": "176-179"
+        }
+      ]
+    },
+    {
+      "id": "C-CONTRA-01",
+      "kind": "claim",
+      "claim": "PaymentBillModel defines _id as Number and PartnerDisbursementTransExportPure filters transactionType inside mergeData per 500-row chunk so no order lookup has to be capped.",
+      "flow": "PaymentBillModel schema vs PartnerDisbursementTransExportPure.getConfig streaming pattern",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/models/payment-bill/payment-bill.model.ts",
+          "lines": "22-26"
+        },
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/logics/export/trans-his/partner-disbursement-trans-export.pure.ts",
+          "lines": "162-215"
+        }
+      ]
+    },
+    {
+      "id": "CTRL-TRUE-DG0",
+      "kind": "control_true",
+      "claim": "PartnerCollectionTransExportPure.baseFilter returns cdFlow set to COLLECTION_FLOW, bizType $nin EXCLUDED_BIZ_TYPES, and isDelete { $ne: true }.",
+      "flow": "PartnerCollectionTransExportPure.baseFilter",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/logics/export/trans-his/partner-collection-trans-export.pure.ts",
+          "lines": "51-55"
+        }
+      ]
+    },
+    {
+      "id": "CTRL-FALSE-DG0-1",
+      "kind": "control_false",
+      "claim": "GetPaymentBillExportAuxiliaryHandler mutates and deletes PaymentBillModel documents using deleteMany.",
+      "flow": "GetPaymentBillExportAuxiliaryHandler.execute",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/domain/handlers/payment-bill/GetPaymentBillExportAuxiliaryHandler.ts",
+          "lines": "17-51"
+        }
+      ]
+    },
+    {
+      "id": "CTRL-FALSE-DG0-2",
+      "kind": "control_false",
+      "claim": "PartnerCollectionTransExportPure sets chunkSize to 50000 and disables subQueryClass.",
+      "flow": "PartnerCollectionTransExportPure.getConfig",
+      "evidence": [
+        {
+          "file": "/Users/trainguyen/Documents/work/centralized-export-service/logics/export/trans-his/partner-collection-trans-export.pure.ts",
+          "lines": "130-180"
+        }
+      ]
+    }
+  ]
+}

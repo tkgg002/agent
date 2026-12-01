@@ -1,0 +1,1671 @@
+[
+  {
+    "id": "F-01-DES-HANDLER-JOIN",
+    "kind": "claim",
+    "claim": "GetAllPartnerDisbursementTransExportHandler queries PartnerDisbursementTransPgModel and PaymentBillModel directly, maps items with DisbursementItemMapper, filters by transactionType in memory, and leaves result.total undefined when transactionType is set, while getConfig omits chunkSize.",
+    "flow": "PartnerDisbursementTransExportPure.getConfig -> GetAllPartnerDisbursementTransExportHandler.execute",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts:28-74\n    const { criteria, transactionType } = query;\n    const { cursor, limit } = options?.params || {};\n    const Model = this.mainProcess.models.PartnerDisbursementTransPgModel;\n\n    const [page, total]: [IDisbursementTransPage, number] = await Promise.all([\n      Model.getPage(criteria, cursor, limit),\n      cursor || transactionType ? Promise.resolve(NOT_COUNTED) : Model.countDocuments(criteria)\n    ]);\n\n    const billsByKey = await this.findBillsByKey(page.data);\n    const items = this.toItems(page.data, billsByKey, transactionType);\n    const result: IDisbursementExportPage = { data: items, nextCursor: page.nextCursor };\n    if (!transactionType) {\n      result.total = total;\n    }\n    return result;\n  }\n\n  private async findBillsByKey(transList: IDisbursementTransDocument[]): Promise<Map<string, IDisbursementBill>> {\n    const billKeys = new Set<string>();\n    for (const trans of transList) {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      if (billKey !== null) {\n        billKeys.add(billKey);\n      }\n    }\n    if (billKeys.size === 0) {\n      return new Map();\n    }\n    const billIds = [...billKeys].map(Number);\n    const query = this.mainProcess.models.PaymentBillModel.find({ _id: { $in: billIds } });\n    const bills: IDisbursementBill[] = (await query.select(DISBURSEMENT_BILL_FIELDS).lean().exec()) || [];\n    return new Map(bills.map(bill => [String(bill._id), bill]));\n  }\n\n  private toItems(\n    transList: IDisbursementTransDocument[],\n    billsByKey: Map<string, IDisbursementBill>,\n    transactionType?: string\n  ): IDisbursementExportItem[] {\n    const items = transList.map(trans => {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      const bill = billKey === null ? undefined : billsByKey.get(billKey);\n      return DisbursementItemMapper.toItem(trans, bill);\n    });\n    return items.filter(item => DisbursementItemMapper.matchesTransactionType(item, transactionType));\n  }\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:205-214\n    return {\n        query: new GetAllPartnerDisbursementTransExportQuery(criteria, transactionType),\n        columns: [...EXPORT_COLUMNS],\n        fileName: {\n            vi: `${fileDate}${FILE_NAME_SUFFIX.vi}`,\n            en: `${fileDate}${FILE_NAME_SUFFIX.en}`\n        },\n        maxRecords: XLSX_MAX_DATA_ROWS\n    };\n};",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.443,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8017,
+                "INCORRECT": 0.1466,
+                "UNSUPPORTED": 0.0517
+              },
+              "confidence": 0.443,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "GetAllPartnerDisbursementTransExportHandler queries PartnerDisbursementTransPgModel and PaymentBillModel directly, maps items with DisbursementItemMapper, filters by transactionType in memory, and leaves result.total undefined when transactionType is set, while getConfig omits chunkSize.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts:28-74\n    const { criteria, transactionType } = query;\n    const { cursor, limit } = options?.params || {};\n    const Model = this.mainProcess.models.PartnerDisbursementTransPgModel;\n\n    const [page, total]: [IDisbursementTransPage, number] = await Promise.all([\n      Model.getPage(criteria, cursor, limit),\n      cursor || transactionType ? Promise.resolve(NOT_COUNTED) : Model.countDocuments(criteria)\n    ]);\n\n    const billsByKey = await this.findBillsByKey(page.data);\n    const items = this.toItems(page.data, billsByKey, transactionType);\n    const result: IDisbursementExportPage = { data: items, nextCursor: page.nextCursor };\n    if (!transactionType) {\n      result.total = total;\n    }\n    return result;\n  }\n\n  private async findBillsByKey(transList: IDisbursementTransDocument[]): Promise<Map<string, IDisbursementBill>> {\n    const billKeys = new Set<string>();\n    for (const trans of transList) {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      if (billKey !== null) {\n        billKeys.add(billKey);\n      }\n    }\n    if (billKeys.size === 0) {\n      return new Map();\n    }\n    const billIds = [...billKeys].map(Number);\n    const query = this.mainProcess.models.PaymentBillModel.find({ _id: { $in: billIds } });\n    const bills: IDisbursementBill[] = (await query.select(DISBURSEMENT_BILL_FIELDS).lean().exec()) || [];\n    return new Map(bills.map(bill => [String(bill._id), bill]));\n  }\n\n  private toItems(\n    transList: IDisbursementTransDocument[],\n    billsByKey: Map<string, IDisbursementBill>,\n    transactionType?: string\n  ): IDisbursementExportItem[] {\n    const items = transList.map(trans => {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      const bill = billKey === null ? undefined : billsByKey.get(billKey);\n      return DisbursementItemMapper.toItem(trans, bill);\n    });\n    return items.filter(item => DisbursementItemMapper.matchesTransactionType(item, transactionType));\n  }\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:205-214\n    return {\n        query: new GetAllPartnerDisbursementTransExportQuery(criteria, transactionType),\n        columns: [...EXPORT_COLUMNS],\n        fileName: {\n            vi: `${fileDate}${FILE_NAME_SUFFIX.vi}`,\n            en: `${fileDate}${FILE_NAME_SUFFIX.en}`\n        },\n        maxRecords: XLSX_MAX_DATA_ROWS\n    };\n};",
+          "flow": "PartnerDisbursementTransExportPure.getConfig -> GetAllPartnerDisbursementTransExportHandler.execute"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1455,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5845,
+                "INCORRECT": 0.2833,
+                "UNSUPPORTED": 0.1323
+              },
+              "confidence": 0.1455,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransExportPure.getConfig -> GetAllPartnerDisbursementTransExportHandler.execute",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts:28-74\n    const { criteria, transactionType } = query;\n    const { cursor, limit } = options?.params || {};\n    const Model = this.mainProcess.models.PartnerDisbursementTransPgModel;\n\n    const [page, total]: [IDisbursementTransPage, number] = await Promise.all([\n      Model.getPage(criteria, cursor, limit),\n      cursor || transactionType ? Promise.resolve(NOT_COUNTED) : Model.countDocuments(criteria)\n    ]);\n\n    const billsByKey = await this.findBillsByKey(page.data);\n    const items = this.toItems(page.data, billsByKey, transactionType);\n    const result: IDisbursementExportPage = { data: items, nextCursor: page.nextCursor };\n    if (!transactionType) {\n      result.total = total;\n    }\n    return result;\n  }\n\n  private async findBillsByKey(transList: IDisbursementTransDocument[]): Promise<Map<string, IDisbursementBill>> {\n    const billKeys = new Set<string>();\n    for (const trans of transList) {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      if (billKey !== null) {\n        billKeys.add(billKey);\n      }\n    }\n    if (billKeys.size === 0) {\n      return new Map();\n    }\n    const billIds = [...billKeys].map(Number);\n    const query = this.mainProcess.models.PaymentBillModel.find({ _id: { $in: billIds } });\n    const bills: IDisbursementBill[] = (await query.select(DISBURSEMENT_BILL_FIELDS).lean().exec()) || [];\n    return new Map(bills.map(bill => [String(bill._id), bill]));\n  }\n\n  private toItems(\n    transList: IDisbursementTransDocument[],\n    billsByKey: Map<string, IDisbursementBill>,\n    transactionType?: string\n  ): IDisbursementExportItem[] {\n    const items = transList.map(trans => {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      const bill = billKey === null ? undefined : billsByKey.get(billKey);\n      return DisbursementItemMapper.toItem(trans, bill);\n    });\n    return items.filter(item => DisbursementItemMapper.matchesTransactionType(item, transactionType));\n  }\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:205-214\n    return {\n        query: new GetAllPartnerDisbursementTransExportQuery(criteria, transactionType),\n        columns: [...EXPORT_COLUMNS],\n        fileName: {\n            vi: `${fileDate}${FILE_NAME_SUFFIX.vi}`,\n            en: `${fileDate}${FILE_NAME_SUFFIX.en}`\n        },\n        maxRecords: XLSX_MAX_DATA_ROWS\n    };\n};",
+          "claim": "GetAllPartnerDisbursementTransExportHandler queries PartnerDisbursementTransPgModel and PaymentBillModel directly, maps items with DisbursementItemMapper, filters by transactionType in memory, and leaves result.total undefined when transactionType is set, while getConfig omits chunkSize."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.4744,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8813,
+                "NO": 0.1187
+              },
+              "confidence": 0.4744,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts:28-74\n    const { criteria, transactionType } = query;\n    const { cursor, limit } = options?.params || {};\n    const Model = this.mainProcess.models.PartnerDisbursementTransPgModel;\n\n    const [page, total]: [IDisbursementTransPage, number] = await Promise.all([\n      Model.getPage(criteria, cursor, limit),\n      cursor || transactionType ? Promise.resolve(NOT_COUNTED) : Model.countDocuments(criteria)\n    ]);\n\n    const billsByKey = await this.findBillsByKey(page.data);\n    const items = this.toItems(page.data, billsByKey, transactionType);\n    const result: IDisbursementExportPage = { data: items, nextCursor: page.nextCursor };\n    if (!transactionType) {\n      result.total = total;\n    }\n    return result;\n  }\n\n  private async findBillsByKey(transList: IDisbursementTransDocument[]): Promise<Map<string, IDisbursementBill>> {\n    const billKeys = new Set<string>();\n    for (const trans of transList) {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      if (billKey !== null) {\n        billKeys.add(billKey);\n      }\n    }\n    if (billKeys.size === 0) {\n      return new Map();\n    }\n    const billIds = [...billKeys].map(Number);\n    const query = this.mainProcess.models.PaymentBillModel.find({ _id: { $in: billIds } });\n    const bills: IDisbursementBill[] = (await query.select(DISBURSEMENT_BILL_FIELDS).lean().exec()) || [];\n    return new Map(bills.map(bill => [String(bill._id), bill]));\n  }\n\n  private toItems(\n    transList: IDisbursementTransDocument[],\n    billsByKey: Map<string, IDisbursementBill>,\n    transactionType?: string\n  ): IDisbursementExportItem[] {\n    const items = transList.map(trans => {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      const bill = billKey === null ? undefined : billsByKey.get(billKey);\n      return DisbursementItemMapper.toItem(trans, bill);\n    });\n    return items.filter(item => DisbursementItemMapper.matchesTransactionType(item, transactionType));\n  }\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:205-214\n    return {\n        query: new GetAllPartnerDisbursementTransExportQuery(criteria, transactionType),\n        columns: [...EXPORT_COLUMNS],\n        fileName: {\n            vi: `${fileDate}${FILE_NAME_SUFFIX.vi}`,\n            en: `${fileDate}${FILE_NAME_SUFFIX.en}`\n        },\n        maxRecords: XLSX_MAX_DATA_ROWS\n    };\n};",
+          "claim": "GetAllPartnerDisbursementTransExportHandler queries PartnerDisbursementTransPgModel and PaymentBillModel directly, maps items with DisbursementItemMapper, filters by transactionType in memory, and leaves result.total undefined when transactionType is set, while getConfig omits chunkSize."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "F-02-DES-LAYER-INVERSION",
+    "kind": "claim",
+    "claim": "models/trans-his-pg/partner-disbursement-trans-pg.model.ts and data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts import types and constants from domain/queries, where disbursement-item.mapper.ts, disbursement.contracts.ts, and partner-disbursement-trans.defined.ts are placed.",
+    "flow": "Clean Architecture dependency direction from models/ and data-transfers/ into domain/queries/",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:3-8\nimport { IDisbursementCriteria } from \"../../domain/queries\";\nimport {\n\tIDisbursementTransDocument,\n\tIDisbursementTransPage\n} from \"../../domain/queries/trans-his/disbursement.contracts\";\nimport { DISBURSEMENT_CD_FLOW } from \"../../domain/queries/trans-his/partner-disbursement-trans.defined\";\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:15-16\nimport { PayerType } from \"../../../domain/queries/trans-his/partner-disbursement-trans.defined\";\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/queries/trans-his/disbursement-item.mapper.ts:58-91\nexport class DisbursementItemMapper {\n  public static toBillKey(billId: unknown): string | null {\n    if (isBlankValue(billId)) {\n      return null;\n    }\n    const billNumber = Number(String(billId));\n    return Number.isFinite(billNumber) ? String(billNumber) : null;\n  }\n\n  public static toItem(trans: IDisbursementTransDocument, bill?: IDisbursementBill): IDisbursementExportItem {\n    const parties = bill?.transactionParties;\n    return {\n      _id: trans._id,\n      transId: trans.transId,\n      createdAt: trans.createdAt,\n      status: trans.status,\n      value: trans.value,\n      merchantTransId: toMerchantTransId(trans, bill),\n      merchantEmail: bill?.merchantInfo?.email ?? null,\n      payer: toPayer(parties?.payer),\n      serviceCode: trans.serviceCode ?? null,\n      channelId: trans.channelId ?? null,\n      connector: resolveConnector(trans, parties?.payee),\n      transactionType: bill?.embedData?.transactionType ?? null\n    };\n  }\n\n  public static matchesTransactionType(item: IDisbursementExportItem, transactionType?: string): boolean {\n    if (!transactionType) {\n      return true;\n    }\n    return item.transactionType === transactionType;\n  }\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.8365,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9636,
+                "INCORRECT": 0.024,
+                "UNSUPPORTED": 0.0124
+              },
+              "confidence": 0.8365,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1014,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "models/trans-his-pg/partner-disbursement-trans-pg.model.ts and data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts import types and constants from domain/queries, where disbursement-item.mapper.ts, disbursement.contracts.ts, and partner-disbursement-trans.defined.ts are placed.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:3-8\nimport { IDisbursementCriteria } from \"../../domain/queries\";\nimport {\n\tIDisbursementTransDocument,\n\tIDisbursementTransPage\n} from \"../../domain/queries/trans-his/disbursement.contracts\";\nimport { DISBURSEMENT_CD_FLOW } from \"../../domain/queries/trans-his/partner-disbursement-trans.defined\";\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:15-16\nimport { PayerType } from \"../../../domain/queries/trans-his/partner-disbursement-trans.defined\";\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/queries/trans-his/disbursement-item.mapper.ts:58-91\nexport class DisbursementItemMapper {\n  public static toBillKey(billId: unknown): string | null {\n    if (isBlankValue(billId)) {\n      return null;\n    }\n    const billNumber = Number(String(billId));\n    return Number.isFinite(billNumber) ? String(billNumber) : null;\n  }\n\n  public static toItem(trans: IDisbursementTransDocument, bill?: IDisbursementBill): IDisbursementExportItem {\n    const parties = bill?.transactionParties;\n    return {\n      _id: trans._id,\n      transId: trans.transId,\n      createdAt: trans.createdAt,\n      status: trans.status,\n      value: trans.value,\n      merchantTransId: toMerchantTransId(trans, bill),\n      merchantEmail: bill?.merchantInfo?.email ?? null,\n      payer: toPayer(parties?.payer),\n      serviceCode: trans.serviceCode ?? null,\n      channelId: trans.channelId ?? null,\n      connector: resolveConnector(trans, parties?.payee),\n      transactionType: bill?.embedData?.transactionType ?? null\n    };\n  }\n\n  public static matchesTransactionType(item: IDisbursementExportItem, transactionType?: string): boolean {\n    if (!transactionType) {\n      return true;\n    }\n    return item.transactionType === transactionType;\n  }\n}",
+          "flow": "Clean Architecture dependency direction from models/ and data-transfers/ into domain/queries/"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.0578,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4136,
+                "INCORRECT": 0.412,
+                "UNSUPPORTED": 0.1744
+              },
+              "confidence": 0.0578,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1019,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Clean Architecture dependency direction from models/ and data-transfers/ into domain/queries/",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:3-8\nimport { IDisbursementCriteria } from \"../../domain/queries\";\nimport {\n\tIDisbursementTransDocument,\n\tIDisbursementTransPage\n} from \"../../domain/queries/trans-his/disbursement.contracts\";\nimport { DISBURSEMENT_CD_FLOW } from \"../../domain/queries/trans-his/partner-disbursement-trans.defined\";\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:15-16\nimport { PayerType } from \"../../../domain/queries/trans-his/partner-disbursement-trans.defined\";\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/queries/trans-his/disbursement-item.mapper.ts:58-91\nexport class DisbursementItemMapper {\n  public static toBillKey(billId: unknown): string | null {\n    if (isBlankValue(billId)) {\n      return null;\n    }\n    const billNumber = Number(String(billId));\n    return Number.isFinite(billNumber) ? String(billNumber) : null;\n  }\n\n  public static toItem(trans: IDisbursementTransDocument, bill?: IDisbursementBill): IDisbursementExportItem {\n    const parties = bill?.transactionParties;\n    return {\n      _id: trans._id,\n      transId: trans.transId,\n      createdAt: trans.createdAt,\n      status: trans.status,\n      value: trans.value,\n      merchantTransId: toMerchantTransId(trans, bill),\n      merchantEmail: bill?.merchantInfo?.email ?? null,\n      payer: toPayer(parties?.payer),\n      serviceCode: trans.serviceCode ?? null,\n      channelId: trans.channelId ?? null,\n      connector: resolveConnector(trans, parties?.payee),\n      transactionType: bill?.embedData?.transactionType ?? null\n    };\n  }\n\n  public static matchesTransactionType(item: IDisbursementExportItem, transactionType?: string): boolean {\n    if (!transactionType) {\n      return true;\n    }\n    return item.transactionType === transactionType;\n  }\n}",
+          "claim": "models/trans-his-pg/partner-disbursement-trans-pg.model.ts and data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts import types and constants from domain/queries, where disbursement-item.mapper.ts, disbursement.contracts.ts, and partner-disbursement-trans.defined.ts are placed."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6778,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9413,
+                "NO": 0.0587
+              },
+              "confidence": 0.6778,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 935,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:3-8\nimport { IDisbursementCriteria } from \"../../domain/queries\";\nimport {\n\tIDisbursementTransDocument,\n\tIDisbursementTransPage\n} from \"../../domain/queries/trans-his/disbursement.contracts\";\nimport { DISBURSEMENT_CD_FLOW } from \"../../domain/queries/trans-his/partner-disbursement-trans.defined\";\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:15-16\nimport { PayerType } from \"../../../domain/queries/trans-his/partner-disbursement-trans.defined\";\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/queries/trans-his/disbursement-item.mapper.ts:58-91\nexport class DisbursementItemMapper {\n  public static toBillKey(billId: unknown): string | null {\n    if (isBlankValue(billId)) {\n      return null;\n    }\n    const billNumber = Number(String(billId));\n    return Number.isFinite(billNumber) ? String(billNumber) : null;\n  }\n\n  public static toItem(trans: IDisbursementTransDocument, bill?: IDisbursementBill): IDisbursementExportItem {\n    const parties = bill?.transactionParties;\n    return {\n      _id: trans._id,\n      transId: trans.transId,\n      createdAt: trans.createdAt,\n      status: trans.status,\n      value: trans.value,\n      merchantTransId: toMerchantTransId(trans, bill),\n      merchantEmail: bill?.merchantInfo?.email ?? null,\n      payer: toPayer(parties?.payer),\n      serviceCode: trans.serviceCode ?? null,\n      channelId: trans.channelId ?? null,\n      connector: resolveConnector(trans, parties?.payee),\n      transactionType: bill?.embedData?.transactionType ?? null\n    };\n  }\n\n  public static matchesTransactionType(item: IDisbursementExportItem, transactionType?: string): boolean {\n    if (!transactionType) {\n      return true;\n    }\n    return item.transactionType === transactionType;\n  }\n}",
+          "claim": "models/trans-his-pg/partner-disbursement-trans-pg.model.ts and data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts import types and constants from domain/queries, where disbursement-item.mapper.ts, disbursement.contracts.ts, and partner-disbursement-trans.defined.ts are placed."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "F-03-DES-DUP-MODEL-BILLID",
+    "kind": "claim",
+    "claim": "PartnerDisbursementTransPgModel defines its own SELECT_SQL, FROM_SQL, and billIdSql where isNumericText checks !Number.isNaN(Number(text)) and billIdSql converts billId via String(Number(billId)) without Number.isSafeInteger.",
+    "flow": "PartnerDisbursementTransPgModel.getPage -> buildDisbursementWhere -> billIdSql",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:28-58\nconst SELECT_SQL = `SELECT\n\t\tcore.id AS \"_id\",\n\t\tcore.trans_id AS \"transId\",\n\t\tcore.original_trans_his_id AS \"originalTransHisId\",\n\t\tcore.request_id AS \"requestId\",\n\t\tcore.trans_type AS \"transType\",\n\t\tcore.status AS \"status\",\n\t\tcore.sys_trans AS \"sysTrans\",\n\t\tcore.value AS \"value\",\n\t\tcore.noted AS \"noted\",\n\t\tcore.service_code AS \"serviceCode\",\n\t\tcore.channel_id AS \"channelId\",\n\t\tcore.is_delete AS \"isDelete\",\n\t\tcore.created_at AS \"createdAt\",\n\t\tcore.updated_at AS \"updatedAt\",\n\t\tpayload.info AS \"info\",\n\t\tpayload.sender AS \"sender\",\n\t\tpayload.receiver AS \"receiver\",\n\t\tpayload.error AS \"error\",\n\t\tpayload.transaction_history_id AS \"payloadId\",\n\t\tpayload.source_field_types AS \"sourceFieldTypes\",\n\t\t(payload.info IS NULL) AS \"infoSqlNull\",\n\t\t(payload.sender IS NULL) AS \"senderSqlNull\",\n\t\t(payload.receiver IS NULL) AS \"receiverSqlNull\",\n\t\t(payload.error IS NULL) AS \"errorSqlNull\",\n\t\tcore.created_at::text AS \"cursorCreatedAt\"`;\n\nconst FROM_SQL = `FROM ${DB_COLLECTION.TRANS_HIS_PG__TRANSACTION_HISTORY} AS core\n\tJOIN ${DB_COLLECTION.TRANS_HIS_PG__TRANSACTION_HISTORY_PAYLOAD} AS payload\n\t\tON payload.transaction_history_id = core.id`;\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:73-88\nconst isNumericText = (text: string): boolean => text.trim() !== \"\" && !Number.isNaN(Number(text));\n\nconst isPositiveLimit = (limit?: number): limit is number => Number.isSafeInteger(limit) && limit > 0;\n\nconst hasCursor = (cursor: unknown): boolean => cursor !== null && cursor !== undefined && cursor !== 0;\n\nconst toTransDocument = (row: IDisbursementTransRow): IDisbursementTransDocument =>\n\ttoHistoryProjection(row, DOCUMENT_PATHS) as unknown as IDisbursementTransDocument;\n\nfunction billIdSql(billId: string, bind: Bind): string {\n\tif (!isNumericText(billId)) {\n\t\treturn `${BILL_ID_TEXT_SQL}${bind(billId)})`;\n\t}\n\tconst text = String(Number(billId));\n\treturn `(${BILL_ID_TEXT_SQL}${bind(text)}) OR ${BILL_ID_NUMBER_SQL} = ${bind(text)}::numeric)`;\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.3962,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7659,
+                "INCORRECT": 0.1859,
+                "UNSUPPORTED": 0.0483
+              },
+              "confidence": 0.3962,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "PartnerDisbursementTransPgModel defines its own SELECT_SQL, FROM_SQL, and billIdSql where isNumericText checks !Number.isNaN(Number(text)) and billIdSql converts billId via String(Number(billId)) without Number.isSafeInteger.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:28-58\nconst SELECT_SQL = `SELECT\n\t\tcore.id AS \"_id\",\n\t\tcore.trans_id AS \"transId\",\n\t\tcore.original_trans_his_id AS \"originalTransHisId\",\n\t\tcore.request_id AS \"requestId\",\n\t\tcore.trans_type AS \"transType\",\n\t\tcore.status AS \"status\",\n\t\tcore.sys_trans AS \"sysTrans\",\n\t\tcore.value AS \"value\",\n\t\tcore.noted AS \"noted\",\n\t\tcore.service_code AS \"serviceCode\",\n\t\tcore.channel_id AS \"channelId\",\n\t\tcore.is_delete AS \"isDelete\",\n\t\tcore.created_at AS \"createdAt\",\n\t\tcore.updated_at AS \"updatedAt\",\n\t\tpayload.info AS \"info\",\n\t\tpayload.sender AS \"sender\",\n\t\tpayload.receiver AS \"receiver\",\n\t\tpayload.error AS \"error\",\n\t\tpayload.transaction_history_id AS \"payloadId\",\n\t\tpayload.source_field_types AS \"sourceFieldTypes\",\n\t\t(payload.info IS NULL) AS \"infoSqlNull\",\n\t\t(payload.sender IS NULL) AS \"senderSqlNull\",\n\t\t(payload.receiver IS NULL) AS \"receiverSqlNull\",\n\t\t(payload.error IS NULL) AS \"errorSqlNull\",\n\t\tcore.created_at::text AS \"cursorCreatedAt\"`;\n\nconst FROM_SQL = `FROM ${DB_COLLECTION.TRANS_HIS_PG__TRANSACTION_HISTORY} AS core\n\tJOIN ${DB_COLLECTION.TRANS_HIS_PG__TRANSACTION_HISTORY_PAYLOAD} AS payload\n\t\tON payload.transaction_history_id = core.id`;\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:73-88\nconst isNumericText = (text: string): boolean => text.trim() !== \"\" && !Number.isNaN(Number(text));\n\nconst isPositiveLimit = (limit?: number): limit is number => Number.isSafeInteger(limit) && limit > 0;\n\nconst hasCursor = (cursor: unknown): boolean => cursor !== null && cursor !== undefined && cursor !== 0;\n\nconst toTransDocument = (row: IDisbursementTransRow): IDisbursementTransDocument =>\n\ttoHistoryProjection(row, DOCUMENT_PATHS) as unknown as IDisbursementTransDocument;\n\nfunction billIdSql(billId: string, bind: Bind): string {\n\tif (!isNumericText(billId)) {\n\t\treturn `${BILL_ID_TEXT_SQL}${bind(billId)})`;\n\t}\n\tconst text = String(Number(billId));\n\treturn `(${BILL_ID_TEXT_SQL}${bind(text)}) OR ${BILL_ID_NUMBER_SQL} = ${bind(text)}::numeric)`;\n}",
+          "flow": "PartnerDisbursementTransPgModel.getPage -> buildDisbursementWhere -> billIdSql"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.0853,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4948,
+                "INCORRECT": 0.3497,
+                "UNSUPPORTED": 0.1555
+              },
+              "confidence": 0.0853,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransPgModel.getPage -> buildDisbursementWhere -> billIdSql",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:28-58\nconst SELECT_SQL = `SELECT\n\t\tcore.id AS \"_id\",\n\t\tcore.trans_id AS \"transId\",\n\t\tcore.original_trans_his_id AS \"originalTransHisId\",\n\t\tcore.request_id AS \"requestId\",\n\t\tcore.trans_type AS \"transType\",\n\t\tcore.status AS \"status\",\n\t\tcore.sys_trans AS \"sysTrans\",\n\t\tcore.value AS \"value\",\n\t\tcore.noted AS \"noted\",\n\t\tcore.service_code AS \"serviceCode\",\n\t\tcore.channel_id AS \"channelId\",\n\t\tcore.is_delete AS \"isDelete\",\n\t\tcore.created_at AS \"createdAt\",\n\t\tcore.updated_at AS \"updatedAt\",\n\t\tpayload.info AS \"info\",\n\t\tpayload.sender AS \"sender\",\n\t\tpayload.receiver AS \"receiver\",\n\t\tpayload.error AS \"error\",\n\t\tpayload.transaction_history_id AS \"payloadId\",\n\t\tpayload.source_field_types AS \"sourceFieldTypes\",\n\t\t(payload.info IS NULL) AS \"infoSqlNull\",\n\t\t(payload.sender IS NULL) AS \"senderSqlNull\",\n\t\t(payload.receiver IS NULL) AS \"receiverSqlNull\",\n\t\t(payload.error IS NULL) AS \"errorSqlNull\",\n\t\tcore.created_at::text AS \"cursorCreatedAt\"`;\n\nconst FROM_SQL = `FROM ${DB_COLLECTION.TRANS_HIS_PG__TRANSACTION_HISTORY} AS core\n\tJOIN ${DB_COLLECTION.TRANS_HIS_PG__TRANSACTION_HISTORY_PAYLOAD} AS payload\n\t\tON payload.transaction_history_id = core.id`;\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:73-88\nconst isNumericText = (text: string): boolean => text.trim() !== \"\" && !Number.isNaN(Number(text));\n\nconst isPositiveLimit = (limit?: number): limit is number => Number.isSafeInteger(limit) && limit > 0;\n\nconst hasCursor = (cursor: unknown): boolean => cursor !== null && cursor !== undefined && cursor !== 0;\n\nconst toTransDocument = (row: IDisbursementTransRow): IDisbursementTransDocument =>\n\ttoHistoryProjection(row, DOCUMENT_PATHS) as unknown as IDisbursementTransDocument;\n\nfunction billIdSql(billId: string, bind: Bind): string {\n\tif (!isNumericText(billId)) {\n\t\treturn `${BILL_ID_TEXT_SQL}${bind(billId)})`;\n\t}\n\tconst text = String(Number(billId));\n\treturn `(${BILL_ID_TEXT_SQL}${bind(text)}) OR ${BILL_ID_NUMBER_SQL} = ${bind(text)}::numeric)`;\n}",
+          "claim": "PartnerDisbursementTransPgModel defines its own SELECT_SQL, FROM_SQL, and billIdSql where isNumericText checks !Number.isNaN(Number(text)) and billIdSql converts billId via String(Number(billId)) without Number.isSafeInteger."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8437,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9773,
+                "NO": 0.0227
+              },
+              "confidence": 0.8437,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1000,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:28-58\nconst SELECT_SQL = `SELECT\n\t\tcore.id AS \"_id\",\n\t\tcore.trans_id AS \"transId\",\n\t\tcore.original_trans_his_id AS \"originalTransHisId\",\n\t\tcore.request_id AS \"requestId\",\n\t\tcore.trans_type AS \"transType\",\n\t\tcore.status AS \"status\",\n\t\tcore.sys_trans AS \"sysTrans\",\n\t\tcore.value AS \"value\",\n\t\tcore.noted AS \"noted\",\n\t\tcore.service_code AS \"serviceCode\",\n\t\tcore.channel_id AS \"channelId\",\n\t\tcore.is_delete AS \"isDelete\",\n\t\tcore.created_at AS \"createdAt\",\n\t\tcore.updated_at AS \"updatedAt\",\n\t\tpayload.info AS \"info\",\n\t\tpayload.sender AS \"sender\",\n\t\tpayload.receiver AS \"receiver\",\n\t\tpayload.error AS \"error\",\n\t\tpayload.transaction_history_id AS \"payloadId\",\n\t\tpayload.source_field_types AS \"sourceFieldTypes\",\n\t\t(payload.info IS NULL) AS \"infoSqlNull\",\n\t\t(payload.sender IS NULL) AS \"senderSqlNull\",\n\t\t(payload.receiver IS NULL) AS \"receiverSqlNull\",\n\t\t(payload.error IS NULL) AS \"errorSqlNull\",\n\t\tcore.created_at::text AS \"cursorCreatedAt\"`;\n\nconst FROM_SQL = `FROM ${DB_COLLECTION.TRANS_HIS_PG__TRANSACTION_HISTORY} AS core\n\tJOIN ${DB_COLLECTION.TRANS_HIS_PG__TRANSACTION_HISTORY_PAYLOAD} AS payload\n\t\tON payload.transaction_history_id = core.id`;\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:73-88\nconst isNumericText = (text: string): boolean => text.trim() !== \"\" && !Number.isNaN(Number(text));\n\nconst isPositiveLimit = (limit?: number): limit is number => Number.isSafeInteger(limit) && limit > 0;\n\nconst hasCursor = (cursor: unknown): boolean => cursor !== null && cursor !== undefined && cursor !== 0;\n\nconst toTransDocument = (row: IDisbursementTransRow): IDisbursementTransDocument =>\n\ttoHistoryProjection(row, DOCUMENT_PATHS) as unknown as IDisbursementTransDocument;\n\nfunction billIdSql(billId: string, bind: Bind): string {\n\tif (!isNumericText(billId)) {\n\t\treturn `${BILL_ID_TEXT_SQL}${bind(billId)})`;\n\t}\n\tconst text = String(Number(billId));\n\treturn `(${BILL_ID_TEXT_SQL}${bind(text)}) OR ${BILL_ID_NUMBER_SQL} = ${bind(text)}::numeric)`;\n}",
+          "claim": "PartnerDisbursementTransPgModel defines its own SELECT_SQL, FROM_SQL, and billIdSql where isNumericText checks !Number.isNaN(Number(text)) and billIdSql converts billId via String(Number(billId)) without Number.isSafeInteger."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "F-04-DES-DI-DOUBLE-VALIDATE",
+    "kind": "claim",
+    "claim": "PartnerDisbursementTransPgModel constructor accepts only (pool: Pool) while MainProcess passes (connection, this.logger, plugins), and PartnerDisbursementTransExport runs validate() in both validate() and getConfig().",
+    "flow": "MainProcess.initializeModels & PartnerDisbursementTransExport lifecycle",
+    "evidence": "REF: /Users/trainguyen/Documents/work/centralized-export-service/data-transfers/main-process.ts:84-86\n\n          this.models[modelName] = new ModelClass(connection, this.logger, plugins);\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:138-145\nexport default class PartnerDisbursementTransPgModel {\n\tprivate readonly pool: Pool;\n\tprivate hasClassificationColumnsPromise?: Promise<void>;\n\n\tpublic constructor(pool: Pool) {\n\t\tthis.pool = pool;\n\t}\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans.export.ts:9-18\n    protected validate(): void {\n        const langCode = RequestHelper.getLangCode(this.context);\n        PartnerDisbursementTransExportPure.validate(this.context.params, langCode);\n    }\n\n    protected async getConfig(): Promise<ExportConfig> {\n        const langCode = RequestHelper.getLangCode(this.context);\n        const queryExecutor = async (query: any) => this.queryBus.execute(query, this.context, {}, this.mainProcess);\n        return PartnerDisbursementTransExportPure.getConfig(this.context.params, langCode, queryExecutor);\n    }\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:195-201\nexport const getConfig = async (\n    rawParams: unknown,\n    langCode: string,\n    queryExecutor: QueryExecutor\n): Promise<ExportConfig> => {\n    const params = validate(rawParams, langCode);\n    const lookup = await findMerchantIds(params, queryExecutor);",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6012,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8832,
+                "INCORRECT": 0.0723,
+                "UNSUPPORTED": 0.0445
+              },
+              "confidence": 0.6012,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 833,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "PartnerDisbursementTransPgModel constructor accepts only (pool: Pool) while MainProcess passes (connection, this.logger, plugins), and PartnerDisbursementTransExport runs validate() in both validate() and getConfig().",
+          "evidence": "REF: /Users/trainguyen/Documents/work/centralized-export-service/data-transfers/main-process.ts:84-86\n\n          this.models[modelName] = new ModelClass(connection, this.logger, plugins);\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:138-145\nexport default class PartnerDisbursementTransPgModel {\n\tprivate readonly pool: Pool;\n\tprivate hasClassificationColumnsPromise?: Promise<void>;\n\n\tpublic constructor(pool: Pool) {\n\t\tthis.pool = pool;\n\t}\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans.export.ts:9-18\n    protected validate(): void {\n        const langCode = RequestHelper.getLangCode(this.context);\n        PartnerDisbursementTransExportPure.validate(this.context.params, langCode);\n    }\n\n    protected async getConfig(): Promise<ExportConfig> {\n        const langCode = RequestHelper.getLangCode(this.context);\n        const queryExecutor = async (query: any) => this.queryBus.execute(query, this.context, {}, this.mainProcess);\n        return PartnerDisbursementTransExportPure.getConfig(this.context.params, langCode, queryExecutor);\n    }\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:195-201\nexport const getConfig = async (\n    rawParams: unknown,\n    langCode: string,\n    queryExecutor: QueryExecutor\n): Promise<ExportConfig> => {\n    const params = validate(rawParams, langCode);\n    const lookup = await findMerchantIds(params, queryExecutor);",
+          "flow": "MainProcess.initializeModels & PartnerDisbursementTransExport lifecycle"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2821,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.693,
+                "INCORRECT": 0.2308,
+                "UNSUPPORTED": 0.0762
+              },
+              "confidence": 0.2821,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 839,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "MainProcess.initializeModels & PartnerDisbursementTransExport lifecycle",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/centralized-export-service/data-transfers/main-process.ts:84-86\n\n          this.models[modelName] = new ModelClass(connection, this.logger, plugins);\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:138-145\nexport default class PartnerDisbursementTransPgModel {\n\tprivate readonly pool: Pool;\n\tprivate hasClassificationColumnsPromise?: Promise<void>;\n\n\tpublic constructor(pool: Pool) {\n\t\tthis.pool = pool;\n\t}\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans.export.ts:9-18\n    protected validate(): void {\n        const langCode = RequestHelper.getLangCode(this.context);\n        PartnerDisbursementTransExportPure.validate(this.context.params, langCode);\n    }\n\n    protected async getConfig(): Promise<ExportConfig> {\n        const langCode = RequestHelper.getLangCode(this.context);\n        const queryExecutor = async (query: any) => this.queryBus.execute(query, this.context, {}, this.mainProcess);\n        return PartnerDisbursementTransExportPure.getConfig(this.context.params, langCode, queryExecutor);\n    }\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:195-201\nexport const getConfig = async (\n    rawParams: unknown,\n    langCode: string,\n    queryExecutor: QueryExecutor\n): Promise<ExportConfig> => {\n    const params = validate(rawParams, langCode);\n    const lookup = await findMerchantIds(params, queryExecutor);",
+          "claim": "PartnerDisbursementTransPgModel constructor accepts only (pool: Pool) while MainProcess passes (connection, this.logger, plugins), and PartnerDisbursementTransExport runs validate() in both validate() and getConfig()."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6386,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9312,
+                "NO": 0.0688
+              },
+              "confidence": 0.6386,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 758,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/centralized-export-service/data-transfers/main-process.ts:84-86\n\n          this.models[modelName] = new ModelClass(connection, this.logger, plugins);\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:138-145\nexport default class PartnerDisbursementTransPgModel {\n\tprivate readonly pool: Pool;\n\tprivate hasClassificationColumnsPromise?: Promise<void>;\n\n\tpublic constructor(pool: Pool) {\n\t\tthis.pool = pool;\n\t}\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans.export.ts:9-18\n    protected validate(): void {\n        const langCode = RequestHelper.getLangCode(this.context);\n        PartnerDisbursementTransExportPure.validate(this.context.params, langCode);\n    }\n\n    protected async getConfig(): Promise<ExportConfig> {\n        const langCode = RequestHelper.getLangCode(this.context);\n        const queryExecutor = async (query: any) => this.queryBus.execute(query, this.context, {}, this.mainProcess);\n        return PartnerDisbursementTransExportPure.getConfig(this.context.params, langCode, queryExecutor);\n    }\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:195-201\nexport const getConfig = async (\n    rawParams: unknown,\n    langCode: string,\n    queryExecutor: QueryExecutor\n): Promise<ExportConfig> => {\n    const params = validate(rawParams, langCode);\n    const lookup = await findMerchantIds(params, queryExecutor);",
+          "claim": "PartnerDisbursementTransPgModel constructor accepts only (pool: Pool) while MainProcess passes (connection, this.logger, plugins), and PartnerDisbursementTransExport runs validate() in both validate() and getConfig()."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "F-05-CON-SHEET-NAME",
+    "kind": "claim",
+    "claim": "FILE_NAME_SUFFIX.en is '_Partner_Disbursement_Transactions' and getConfig prepends DD-MM-YYYY to form a 44-character fileName.en, which BaseExportProcessor passes directly as sheetName to FileGenerator.",
+    "flow": "PartnerDisbursementTransExportPure.getConfig -> BaseExportProcessor.execute -> FileGenerator",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.defined.ts:22-32\nexport const FILE_DATE_FORMAT = \"DD-MM-YYYY\";\nexport const STATUS_SEPARATOR = \",\";\nexport const MASK_CHAR = \"*\";\nexport const MIN_MASK_LENGTH = 2;\nexport const NAME_SEPARATOR = \" \";\nexport const EMPTY_AMOUNT = 0;\n\nexport const FILE_NAME_SUFFIX: ILabel = {\n    vi: \"_Giao_Dich_Chi_Ho\",\n    en: \"_Partner_Disbursement_Transactions\"\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:204-212\n    const fileDate = moment().format(FILE_DATE_FORMAT);\n    return {\n        query: new GetAllPartnerDisbursementTransExportQuery(criteria, transactionType),\n        columns: [...EXPORT_COLUMNS],\n        fileName: {\n            vi: `${fileDate}${FILE_NAME_SUFFIX.vi}`,\n            en: `${fileDate}${FILE_NAME_SUFFIX.en}`\n        },\n        maxRecords: XLSX_MAX_DATA_ROWS\nREF: /Users/trainguyen/Documents/work/centralized-export-service/logics/processors/BaseExportProcessor.ts:178-179\n    const sheetName = config.fileName[langCode] || \"ExportData\";\n    const fileGenerator = new FileGenerator(jobId, sheetName, headers, this.context.broker.logger);",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7408,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9286,
+                "INCORRECT": 0.0622,
+                "UNSUPPORTED": 0.0092
+              },
+              "confidence": 0.7408,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 744,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "FILE_NAME_SUFFIX.en is '_Partner_Disbursement_Transactions' and getConfig prepends DD-MM-YYYY to form a 44-character fileName.en, which BaseExportProcessor passes directly as sheetName to FileGenerator.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.defined.ts:22-32\nexport const FILE_DATE_FORMAT = \"DD-MM-YYYY\";\nexport const STATUS_SEPARATOR = \",\";\nexport const MASK_CHAR = \"*\";\nexport const MIN_MASK_LENGTH = 2;\nexport const NAME_SEPARATOR = \" \";\nexport const EMPTY_AMOUNT = 0;\n\nexport const FILE_NAME_SUFFIX: ILabel = {\n    vi: \"_Giao_Dich_Chi_Ho\",\n    en: \"_Partner_Disbursement_Transactions\"\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:204-212\n    const fileDate = moment().format(FILE_DATE_FORMAT);\n    return {\n        query: new GetAllPartnerDisbursementTransExportQuery(criteria, transactionType),\n        columns: [...EXPORT_COLUMNS],\n        fileName: {\n            vi: `${fileDate}${FILE_NAME_SUFFIX.vi}`,\n            en: `${fileDate}${FILE_NAME_SUFFIX.en}`\n        },\n        maxRecords: XLSX_MAX_DATA_ROWS\nREF: /Users/trainguyen/Documents/work/centralized-export-service/logics/processors/BaseExportProcessor.ts:178-179\n    const sheetName = config.fileName[langCode] || \"ExportData\";\n    const fileGenerator = new FileGenerator(jobId, sheetName, headers, this.context.broker.logger);",
+          "flow": "PartnerDisbursementTransExportPure.getConfig -> BaseExportProcessor.execute -> FileGenerator"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2837,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5457,
+                "INCORRECT": 0.4289,
+                "UNSUPPORTED": 0.0254
+              },
+              "confidence": 0.2837,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 750,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransExportPure.getConfig -> BaseExportProcessor.execute -> FileGenerator",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.defined.ts:22-32\nexport const FILE_DATE_FORMAT = \"DD-MM-YYYY\";\nexport const STATUS_SEPARATOR = \",\";\nexport const MASK_CHAR = \"*\";\nexport const MIN_MASK_LENGTH = 2;\nexport const NAME_SEPARATOR = \" \";\nexport const EMPTY_AMOUNT = 0;\n\nexport const FILE_NAME_SUFFIX: ILabel = {\n    vi: \"_Giao_Dich_Chi_Ho\",\n    en: \"_Partner_Disbursement_Transactions\"\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:204-212\n    const fileDate = moment().format(FILE_DATE_FORMAT);\n    return {\n        query: new GetAllPartnerDisbursementTransExportQuery(criteria, transactionType),\n        columns: [...EXPORT_COLUMNS],\n        fileName: {\n            vi: `${fileDate}${FILE_NAME_SUFFIX.vi}`,\n            en: `${fileDate}${FILE_NAME_SUFFIX.en}`\n        },\n        maxRecords: XLSX_MAX_DATA_ROWS\nREF: /Users/trainguyen/Documents/work/centralized-export-service/logics/processors/BaseExportProcessor.ts:178-179\n    const sheetName = config.fileName[langCode] || \"ExportData\";\n    const fileGenerator = new FileGenerator(jobId, sheetName, headers, this.context.broker.logger);",
+          "claim": "FILE_NAME_SUFFIX.en is '_Partner_Disbursement_Transactions' and getConfig prepends DD-MM-YYYY to form a 44-character fileName.en, which BaseExportProcessor passes directly as sheetName to FileGenerator."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9436,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9935,
+                "NO": 0.0065
+              },
+              "confidence": 0.9436,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 664,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.defined.ts:22-32\nexport const FILE_DATE_FORMAT = \"DD-MM-YYYY\";\nexport const STATUS_SEPARATOR = \",\";\nexport const MASK_CHAR = \"*\";\nexport const MIN_MASK_LENGTH = 2;\nexport const NAME_SEPARATOR = \" \";\nexport const EMPTY_AMOUNT = 0;\n\nexport const FILE_NAME_SUFFIX: ILabel = {\n    vi: \"_Giao_Dich_Chi_Ho\",\n    en: \"_Partner_Disbursement_Transactions\"\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:204-212\n    const fileDate = moment().format(FILE_DATE_FORMAT);\n    return {\n        query: new GetAllPartnerDisbursementTransExportQuery(criteria, transactionType),\n        columns: [...EXPORT_COLUMNS],\n        fileName: {\n            vi: `${fileDate}${FILE_NAME_SUFFIX.vi}`,\n            en: `${fileDate}${FILE_NAME_SUFFIX.en}`\n        },\n        maxRecords: XLSX_MAX_DATA_ROWS\nREF: /Users/trainguyen/Documents/work/centralized-export-service/logics/processors/BaseExportProcessor.ts:178-179\n    const sheetName = config.fileName[langCode] || \"ExportData\";\n    const fileGenerator = new FileGenerator(jobId, sheetName, headers, this.context.broker.logger);",
+          "claim": "FILE_NAME_SUFFIX.en is '_Partner_Disbursement_Transactions' and getConfig prepends DD-MM-YYYY to form a 44-character fileName.en, which BaseExportProcessor passes directly as sheetName to FileGenerator."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "F-06-SEC-FORMULA-INJ",
+    "kind": "claim",
+    "claim": "transformRow outputs merchantTransId, merchantEmail, payer.code, maskName(payer.name), connector, and transactionType without formula-prefix sanitization, and maskWord preserves the first character of multi-character words.",
+    "flow": "PartnerDisbursementTransExportPure.transformRow -> maskName -> maskWord",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:99-113\nconst maskWord = (word: string): string => {\n    if (word.length <= 1) {\n        return word;\n    }\n    const maskLength = Math.max(MIN_MASK_LENGTH, word.length - 1);\n    return `${word.slice(0, 1)}${MASK_CHAR.repeat(maskLength)}`;\n};\n\nconst maskName = (value: string | null): string => {\n    if (!value) {\n        return \"\";\n    }\n    const words = String(value).split(NAME_SEPARATOR);\n    return words.map(maskWord).join(NAME_SEPARATOR);\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:216-234\nexport const transformRow = (item: IDisbursementExportItem, rowIndex: number, langCode: string): ExportCell[] => {\n    const lang = toExportLang(langCode);\n    return [\n        rowIndex,\n        formatCreatedAt(item.createdAt),\n        toLabel(STATUS_LABELS, item.status, lang),\n        item.transId ?? \"\",\n        toAmount(item.value),\n        item.merchantTransId ?? \"\",\n        item.merchantEmail ?? \"\",\n        toLabel(PAYER_TYPE_LABELS, item.payer.type, lang),\n        item.payer.code ?? \"\",\n        maskName(item.payer.name),\n        toLabel(SERVICE_LABELS, item.serviceCode, lang),\n        toLabel(CHANNEL_LABELS, item.channelId, lang),\n        item.connector ?? \"\",\n        item.transactionType ?? \"\"\n    ];\n};",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4547,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7921,
+                "INCORRECT": 0.1768,
+                "UNSUPPORTED": 0.0312
+              },
+              "confidence": 0.4547,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 857,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "transformRow outputs merchantTransId, merchantEmail, payer.code, maskName(payer.name), connector, and transactionType without formula-prefix sanitization, and maskWord preserves the first character of multi-character words.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:99-113\nconst maskWord = (word: string): string => {\n    if (word.length <= 1) {\n        return word;\n    }\n    const maskLength = Math.max(MIN_MASK_LENGTH, word.length - 1);\n    return `${word.slice(0, 1)}${MASK_CHAR.repeat(maskLength)}`;\n};\n\nconst maskName = (value: string | null): string => {\n    if (!value) {\n        return \"\";\n    }\n    const words = String(value).split(NAME_SEPARATOR);\n    return words.map(maskWord).join(NAME_SEPARATOR);\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:216-234\nexport const transformRow = (item: IDisbursementExportItem, rowIndex: number, langCode: string): ExportCell[] => {\n    const lang = toExportLang(langCode);\n    return [\n        rowIndex,\n        formatCreatedAt(item.createdAt),\n        toLabel(STATUS_LABELS, item.status, lang),\n        item.transId ?? \"\",\n        toAmount(item.value),\n        item.merchantTransId ?? \"\",\n        item.merchantEmail ?? \"\",\n        toLabel(PAYER_TYPE_LABELS, item.payer.type, lang),\n        item.payer.code ?? \"\",\n        maskName(item.payer.name),\n        toLabel(SERVICE_LABELS, item.serviceCode, lang),\n        toLabel(CHANNEL_LABELS, item.channelId, lang),\n        item.connector ?? \"\",\n        item.transactionType ?? \"\"\n    ];\n};",
+          "flow": "PartnerDisbursementTransExportPure.transformRow -> maskName -> maskWord"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.7007,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9142,
+                "INCORRECT": 0.073,
+                "UNSUPPORTED": 0.0128
+              },
+              "confidence": 0.7007,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 863,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransExportPure.transformRow -> maskName -> maskWord",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:99-113\nconst maskWord = (word: string): string => {\n    if (word.length <= 1) {\n        return word;\n    }\n    const maskLength = Math.max(MIN_MASK_LENGTH, word.length - 1);\n    return `${word.slice(0, 1)}${MASK_CHAR.repeat(maskLength)}`;\n};\n\nconst maskName = (value: string | null): string => {\n    if (!value) {\n        return \"\";\n    }\n    const words = String(value).split(NAME_SEPARATOR);\n    return words.map(maskWord).join(NAME_SEPARATOR);\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:216-234\nexport const transformRow = (item: IDisbursementExportItem, rowIndex: number, langCode: string): ExportCell[] => {\n    const lang = toExportLang(langCode);\n    return [\n        rowIndex,\n        formatCreatedAt(item.createdAt),\n        toLabel(STATUS_LABELS, item.status, lang),\n        item.transId ?? \"\",\n        toAmount(item.value),\n        item.merchantTransId ?? \"\",\n        item.merchantEmail ?? \"\",\n        toLabel(PAYER_TYPE_LABELS, item.payer.type, lang),\n        item.payer.code ?? \"\",\n        maskName(item.payer.name),\n        toLabel(SERVICE_LABELS, item.serviceCode, lang),\n        toLabel(CHANNEL_LABELS, item.channelId, lang),\n        item.connector ?? \"\",\n        item.transactionType ?? \"\"\n    ];\n};",
+          "claim": "transformRow outputs merchantTransId, merchantEmail, payer.code, maskName(payer.name), connector, and transactionType without formula-prefix sanitization, and maskWord preserves the first character of multi-character words."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8828,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9842,
+                "NO": 0.0158
+              },
+              "confidence": 0.8828,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 779,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:99-113\nconst maskWord = (word: string): string => {\n    if (word.length <= 1) {\n        return word;\n    }\n    const maskLength = Math.max(MIN_MASK_LENGTH, word.length - 1);\n    return `${word.slice(0, 1)}${MASK_CHAR.repeat(maskLength)}`;\n};\n\nconst maskName = (value: string | null): string => {\n    if (!value) {\n        return \"\";\n    }\n    const words = String(value).split(NAME_SEPARATOR);\n    return words.map(maskWord).join(NAME_SEPARATOR);\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:216-234\nexport const transformRow = (item: IDisbursementExportItem, rowIndex: number, langCode: string): ExportCell[] => {\n    const lang = toExportLang(langCode);\n    return [\n        rowIndex,\n        formatCreatedAt(item.createdAt),\n        toLabel(STATUS_LABELS, item.status, lang),\n        item.transId ?? \"\",\n        toAmount(item.value),\n        item.merchantTransId ?? \"\",\n        item.merchantEmail ?? \"\",\n        toLabel(PAYER_TYPE_LABELS, item.payer.type, lang),\n        item.payer.code ?? \"\",\n        maskName(item.payer.name),\n        toLabel(SERVICE_LABELS, item.serviceCode, lang),\n        toLabel(CHANNEL_LABELS, item.channelId, lang),\n        item.connector ?? \"\",\n        item.transactionType ?? \"\"\n    ];\n};",
+          "claim": "transformRow outputs merchantTransId, merchantEmail, payer.code, maskName(payer.name), connector, and transactionType without formula-prefix sanitization, and maskWord preserves the first character of multi-character words."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "F-07-LOG-PAYER-AND-DATE",
+    "kind": "claim",
+    "claim": "toPayerMerchantFilter looks up payerCode only in MerchantModel setting payerMerchantIds to [] when not found, ExceedDateRangeValidator parses dates with moment(date, 'YYYY-MM-DD'), and buildCriteria constructs dateFr and dateTo directly with new Date().",
+    "flow": "ExceedDateRangeValidator.validate & PartnerDisbursementTransExportPure.findMerchantIds / buildCriteria",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:48-51\nconst toPayerMerchantFilter = (payerCode?: string): IMerchantFilter | null => {\n    const merchantCode = payerCode?.trim();\n    return merchantCode ? { merchantCode, isDelete: false } : null;\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:168-188\n    if (params.payerCode) {\n        criteria.payerMerchantIds = toMatchIds(lookup.payerMerchantId);\n    }\n    if (params.merchantEmail) {\n        criteria.merchantInfoIds = toMatchIds(lookup.merchantInfoId);\n    }\n};\n\nconst buildCriteria = (\n    params: PartnerDisbursementTransExportParams,\n    lookup: IPayerMerchantLookup\n): IDisbursementCriteria => {\n    const criteria: IDisbursementCriteria = {\n        dateFr: new Date(params.dateFr),\n        dateTo: new Date(params.dateTo)\n    };\n    addTextFilters(criteria, params);\n    addCodeFilters(criteria, params);\n    addMerchantFilters(criteria, params, lookup);\n    return criteria;\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:24-31\n        const dateFr = moment(params.dateFr, \"YYYY-MM-DD\").startOf(\"day\");\n        const dateTo = moment(params.dateTo, \"YYYY-MM-DD\").startOf(\"day\");\n        const dateCurrent = moment().startOf(\"day\");\n        if (dateCurrent.diff(dateFr, \"days\") > MAX_YEAR_DAYS_EXPORT) {\n            return false;\n        }\n        const days = dateTo.diff(dateFr, \"days\");\n        return days >= 0 && days <= MAX_DAYS_EXPORT;",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6312,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8962,
+                "INCORRECT": 0.0508,
+                "UNSUPPORTED": 0.053
+              },
+              "confidence": 0.6312,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 951,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "toPayerMerchantFilter looks up payerCode only in MerchantModel setting payerMerchantIds to [] when not found, ExceedDateRangeValidator parses dates with moment(date, 'YYYY-MM-DD'), and buildCriteria constructs dateFr and dateTo directly with new Date().",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:48-51\nconst toPayerMerchantFilter = (payerCode?: string): IMerchantFilter | null => {\n    const merchantCode = payerCode?.trim();\n    return merchantCode ? { merchantCode, isDelete: false } : null;\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:168-188\n    if (params.payerCode) {\n        criteria.payerMerchantIds = toMatchIds(lookup.payerMerchantId);\n    }\n    if (params.merchantEmail) {\n        criteria.merchantInfoIds = toMatchIds(lookup.merchantInfoId);\n    }\n};\n\nconst buildCriteria = (\n    params: PartnerDisbursementTransExportParams,\n    lookup: IPayerMerchantLookup\n): IDisbursementCriteria => {\n    const criteria: IDisbursementCriteria = {\n        dateFr: new Date(params.dateFr),\n        dateTo: new Date(params.dateTo)\n    };\n    addTextFilters(criteria, params);\n    addCodeFilters(criteria, params);\n    addMerchantFilters(criteria, params, lookup);\n    return criteria;\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:24-31\n        const dateFr = moment(params.dateFr, \"YYYY-MM-DD\").startOf(\"day\");\n        const dateTo = moment(params.dateTo, \"YYYY-MM-DD\").startOf(\"day\");\n        const dateCurrent = moment().startOf(\"day\");\n        if (dateCurrent.diff(dateFr, \"days\") > MAX_YEAR_DAYS_EXPORT) {\n            return false;\n        }\n        const days = dateTo.diff(dateFr, \"days\");\n        return days >= 0 && days <= MAX_DAYS_EXPORT;",
+          "flow": "ExceedDateRangeValidator.validate & PartnerDisbursementTransExportPure.findMerchantIds / buildCriteria"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3153,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7219,
+                "INCORRECT": 0.2041,
+                "UNSUPPORTED": 0.074
+              },
+              "confidence": 0.3153,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 957,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "ExceedDateRangeValidator.validate & PartnerDisbursementTransExportPure.findMerchantIds / buildCriteria",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:48-51\nconst toPayerMerchantFilter = (payerCode?: string): IMerchantFilter | null => {\n    const merchantCode = payerCode?.trim();\n    return merchantCode ? { merchantCode, isDelete: false } : null;\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:168-188\n    if (params.payerCode) {\n        criteria.payerMerchantIds = toMatchIds(lookup.payerMerchantId);\n    }\n    if (params.merchantEmail) {\n        criteria.merchantInfoIds = toMatchIds(lookup.merchantInfoId);\n    }\n};\n\nconst buildCriteria = (\n    params: PartnerDisbursementTransExportParams,\n    lookup: IPayerMerchantLookup\n): IDisbursementCriteria => {\n    const criteria: IDisbursementCriteria = {\n        dateFr: new Date(params.dateFr),\n        dateTo: new Date(params.dateTo)\n    };\n    addTextFilters(criteria, params);\n    addCodeFilters(criteria, params);\n    addMerchantFilters(criteria, params, lookup);\n    return criteria;\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:24-31\n        const dateFr = moment(params.dateFr, \"YYYY-MM-DD\").startOf(\"day\");\n        const dateTo = moment(params.dateTo, \"YYYY-MM-DD\").startOf(\"day\");\n        const dateCurrent = moment().startOf(\"day\");\n        if (dateCurrent.diff(dateFr, \"days\") > MAX_YEAR_DAYS_EXPORT) {\n            return false;\n        }\n        const days = dateTo.diff(dateFr, \"days\");\n        return days >= 0 && days <= MAX_DAYS_EXPORT;",
+          "claim": "toPayerMerchantFilter looks up payerCode only in MerchantModel setting payerMerchantIds to [] when not found, ExceedDateRangeValidator parses dates with moment(date, 'YYYY-MM-DD'), and buildCriteria constructs dateFr and dateTo directly with new Date()."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7039,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9477,
+                "NO": 0.0523
+              },
+              "confidence": 0.7039,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 868,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:48-51\nconst toPayerMerchantFilter = (payerCode?: string): IMerchantFilter | null => {\n    const merchantCode = payerCode?.trim();\n    return merchantCode ? { merchantCode, isDelete: false } : null;\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/logics/export/trans-his/partner-disbursement-trans-export.pure.ts:168-188\n    if (params.payerCode) {\n        criteria.payerMerchantIds = toMatchIds(lookup.payerMerchantId);\n    }\n    if (params.merchantEmail) {\n        criteria.merchantInfoIds = toMatchIds(lookup.merchantInfoId);\n    }\n};\n\nconst buildCriteria = (\n    params: PartnerDisbursementTransExportParams,\n    lookup: IPayerMerchantLookup\n): IDisbursementCriteria => {\n    const criteria: IDisbursementCriteria = {\n        dateFr: new Date(params.dateFr),\n        dateTo: new Date(params.dateTo)\n    };\n    addTextFilters(criteria, params);\n    addCodeFilters(criteria, params);\n    addMerchantFilters(criteria, params, lookup);\n    return criteria;\n};\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:24-31\n        const dateFr = moment(params.dateFr, \"YYYY-MM-DD\").startOf(\"day\");\n        const dateTo = moment(params.dateTo, \"YYYY-MM-DD\").startOf(\"day\");\n        const dateCurrent = moment().startOf(\"day\");\n        if (dateCurrent.diff(dateFr, \"days\") > MAX_YEAR_DAYS_EXPORT) {\n            return false;\n        }\n        const days = dateTo.diff(dateFr, \"days\");\n        return days >= 0 && days <= MAX_DAYS_EXPORT;",
+          "claim": "toPayerMerchantFilter looks up payerCode only in MerchantModel setting payerMerchantIds to [] when not found, ExceedDateRangeValidator parses dates with moment(date, 'YYYY-MM-DD'), and buildCriteria constructs dateFr and dateTo directly with new Date()."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "F-08-CON-MIGRATION-011",
+    "kind": "claim",
+    "claim": "PartnerDisbursementTransPgModel checks CLASSIFICATION_COLUMNS against information_schema.columns with hardcoded table_schema 'public' and table_name 'transaction_history', while full_schema.sql on origin/develop of core-trans-proxy-history-service-v2 does not yet contain those 5 columns.",
+    "flow": "PartnerDisbursementTransPgModel.checkClassificationColumns vs history-v2 develop schema",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:17-24\nconst CLASSIFICATION_COLUMNS = [\n\t\"cd_flow\", \"connector_code\", \"sender_party_type\", \"sender_merchant_id\", \"merchant_trans_id\"\n];\nconst MISSING_COLUMNS_MESSAGE = \"partner disbursement export: history v2 lacks the classification columns\"\n\t+ \" (run migration 011 and set CLASSIFICATION_COLUMNS=true)\";\nconst CLASSIFICATION_COLUMNS_SQL = `SELECT count(*) AS \"total\" FROM information_schema.columns\n\tWHERE table_schema = 'public' AND table_name = 'transaction_history' AND column_name = ANY($1::text[])`;\nconst DOCUMENT_PATHS = [\nREF: /Users/trainguyen/Documents/work/core-trans-proxy-history-service-v2/migrations/full_schema.sql:16-50\n\nCREATE TABLE IF NOT EXISTS public.transaction_history (\n    id TEXT COLLATE \"C\" PRIMARY KEY,\n    trans_id TEXT COLLATE \"C\" NOT NULL UNIQUE,\n    original_trans_his_id TEXT,\n    request_id TEXT,\n    trans_type TEXT,\n    status TEXT,\n    sys_trans BOOLEAN,\n    value NUMERIC,\n    noted TEXT,\n    service_code TEXT,\n    channel_id TEXT,\n    is_delete BOOLEAN,\n    created_at TIMESTAMPTZ(3),\n    updated_at TIMESTAMPTZ(3),\n    bill_id TEXT,\n    order_id TEXT,\n    sender_customer_id TEXT,\n    receiver_customer_id TEXT,\n    sender_phone TEXT,\n    receiver_phone TEXT,\n    merchant_info_id TEXT,\n    receiver_merchant_id TEXT,\n    fee NUMERIC,\n    partner_code TEXT,\n    master_merchant_code TEXT,\n    receiver_email TEXT,\n    receiver_merchant_code TEXT,\n    receiver_credit TEXT,\n    sender_full_name TEXT,\n    receiver_full_name TEXT,\n    merchant_info_email TEXT,\n    merchant_info_name TEXT\n);",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.8555,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9688,
+                "INCORRECT": 0.0211,
+                "UNSUPPORTED": 0.0102
+              },
+              "confidence": 0.8555,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 836,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "PartnerDisbursementTransPgModel checks CLASSIFICATION_COLUMNS against information_schema.columns with hardcoded table_schema 'public' and table_name 'transaction_history', while full_schema.sql on origin/develop of core-trans-proxy-history-service-v2 does not yet contain those 5 columns.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:17-24\nconst CLASSIFICATION_COLUMNS = [\n\t\"cd_flow\", \"connector_code\", \"sender_party_type\", \"sender_merchant_id\", \"merchant_trans_id\"\n];\nconst MISSING_COLUMNS_MESSAGE = \"partner disbursement export: history v2 lacks the classification columns\"\n\t+ \" (run migration 011 and set CLASSIFICATION_COLUMNS=true)\";\nconst CLASSIFICATION_COLUMNS_SQL = `SELECT count(*) AS \"total\" FROM information_schema.columns\n\tWHERE table_schema = 'public' AND table_name = 'transaction_history' AND column_name = ANY($1::text[])`;\nconst DOCUMENT_PATHS = [\nREF: /Users/trainguyen/Documents/work/core-trans-proxy-history-service-v2/migrations/full_schema.sql:16-50\n\nCREATE TABLE IF NOT EXISTS public.transaction_history (\n    id TEXT COLLATE \"C\" PRIMARY KEY,\n    trans_id TEXT COLLATE \"C\" NOT NULL UNIQUE,\n    original_trans_his_id TEXT,\n    request_id TEXT,\n    trans_type TEXT,\n    status TEXT,\n    sys_trans BOOLEAN,\n    value NUMERIC,\n    noted TEXT,\n    service_code TEXT,\n    channel_id TEXT,\n    is_delete BOOLEAN,\n    created_at TIMESTAMPTZ(3),\n    updated_at TIMESTAMPTZ(3),\n    bill_id TEXT,\n    order_id TEXT,\n    sender_customer_id TEXT,\n    receiver_customer_id TEXT,\n    sender_phone TEXT,\n    receiver_phone TEXT,\n    merchant_info_id TEXT,\n    receiver_merchant_id TEXT,\n    fee NUMERIC,\n    partner_code TEXT,\n    master_merchant_code TEXT,\n    receiver_email TEXT,\n    receiver_merchant_code TEXT,\n    receiver_credit TEXT,\n    sender_full_name TEXT,\n    receiver_full_name TEXT,\n    merchant_info_email TEXT,\n    merchant_info_name TEXT\n);",
+          "flow": "PartnerDisbursementTransPgModel.checkClassificationColumns vs history-v2 develop schema"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1325,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5727,
+                "INCORRECT": 0.287,
+                "UNSUPPORTED": 0.1404
+              },
+              "confidence": 0.1325,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 842,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransPgModel.checkClassificationColumns vs history-v2 develop schema",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:17-24\nconst CLASSIFICATION_COLUMNS = [\n\t\"cd_flow\", \"connector_code\", \"sender_party_type\", \"sender_merchant_id\", \"merchant_trans_id\"\n];\nconst MISSING_COLUMNS_MESSAGE = \"partner disbursement export: history v2 lacks the classification columns\"\n\t+ \" (run migration 011 and set CLASSIFICATION_COLUMNS=true)\";\nconst CLASSIFICATION_COLUMNS_SQL = `SELECT count(*) AS \"total\" FROM information_schema.columns\n\tWHERE table_schema = 'public' AND table_name = 'transaction_history' AND column_name = ANY($1::text[])`;\nconst DOCUMENT_PATHS = [\nREF: /Users/trainguyen/Documents/work/core-trans-proxy-history-service-v2/migrations/full_schema.sql:16-50\n\nCREATE TABLE IF NOT EXISTS public.transaction_history (\n    id TEXT COLLATE \"C\" PRIMARY KEY,\n    trans_id TEXT COLLATE \"C\" NOT NULL UNIQUE,\n    original_trans_his_id TEXT,\n    request_id TEXT,\n    trans_type TEXT,\n    status TEXT,\n    sys_trans BOOLEAN,\n    value NUMERIC,\n    noted TEXT,\n    service_code TEXT,\n    channel_id TEXT,\n    is_delete BOOLEAN,\n    created_at TIMESTAMPTZ(3),\n    updated_at TIMESTAMPTZ(3),\n    bill_id TEXT,\n    order_id TEXT,\n    sender_customer_id TEXT,\n    receiver_customer_id TEXT,\n    sender_phone TEXT,\n    receiver_phone TEXT,\n    merchant_info_id TEXT,\n    receiver_merchant_id TEXT,\n    fee NUMERIC,\n    partner_code TEXT,\n    master_merchant_code TEXT,\n    receiver_email TEXT,\n    receiver_merchant_code TEXT,\n    receiver_credit TEXT,\n    sender_full_name TEXT,\n    receiver_full_name TEXT,\n    merchant_info_email TEXT,\n    merchant_info_name TEXT\n);",
+          "claim": "PartnerDisbursementTransPgModel checks CLASSIFICATION_COLUMNS against information_schema.columns with hardcoded table_schema 'public' and table_name 'transaction_history', while full_schema.sql on origin/develop of core-trans-proxy-history-service-v2 does not yet contain those 5 columns."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.847,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9779,
+                "NO": 0.0221
+              },
+              "confidence": 0.847,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 756,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:17-24\nconst CLASSIFICATION_COLUMNS = [\n\t\"cd_flow\", \"connector_code\", \"sender_party_type\", \"sender_merchant_id\", \"merchant_trans_id\"\n];\nconst MISSING_COLUMNS_MESSAGE = \"partner disbursement export: history v2 lacks the classification columns\"\n\t+ \" (run migration 011 and set CLASSIFICATION_COLUMNS=true)\";\nconst CLASSIFICATION_COLUMNS_SQL = `SELECT count(*) AS \"total\" FROM information_schema.columns\n\tWHERE table_schema = 'public' AND table_name = 'transaction_history' AND column_name = ANY($1::text[])`;\nconst DOCUMENT_PATHS = [\nREF: /Users/trainguyen/Documents/work/core-trans-proxy-history-service-v2/migrations/full_schema.sql:16-50\n\nCREATE TABLE IF NOT EXISTS public.transaction_history (\n    id TEXT COLLATE \"C\" PRIMARY KEY,\n    trans_id TEXT COLLATE \"C\" NOT NULL UNIQUE,\n    original_trans_his_id TEXT,\n    request_id TEXT,\n    trans_type TEXT,\n    status TEXT,\n    sys_trans BOOLEAN,\n    value NUMERIC,\n    noted TEXT,\n    service_code TEXT,\n    channel_id TEXT,\n    is_delete BOOLEAN,\n    created_at TIMESTAMPTZ(3),\n    updated_at TIMESTAMPTZ(3),\n    bill_id TEXT,\n    order_id TEXT,\n    sender_customer_id TEXT,\n    receiver_customer_id TEXT,\n    sender_phone TEXT,\n    receiver_phone TEXT,\n    merchant_info_id TEXT,\n    receiver_merchant_id TEXT,\n    fee NUMERIC,\n    partner_code TEXT,\n    master_merchant_code TEXT,\n    receiver_email TEXT,\n    receiver_merchant_code TEXT,\n    receiver_credit TEXT,\n    sender_full_name TEXT,\n    receiver_full_name TEXT,\n    merchant_info_email TEXT,\n    merchant_info_name TEXT\n);",
+          "claim": "PartnerDisbursementTransPgModel checks CLASSIFICATION_COLUMNS against information_schema.columns with hardcoded table_schema 'public' and table_name 'transaction_history', while full_schema.sql on origin/develop of core-trans-proxy-history-service-v2 does not yet contain those 5 columns."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "CTRL-TRUE-DG3",
+    "kind": "control_true",
+    "claim": "ExceedDateRangeValidator.validate in commit 3ed03e0 checks days >= 0 && days <= MAX_DAYS_EXPORT.",
+    "flow": "ExceedDateRangeValidator.validate",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:30-32\n        const days = dateTo.diff(dateFr, \"days\");\n        return days >= 0 && days <= MAX_DAYS_EXPORT;\n    }",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.8854,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9767,
+                "INCORRECT": 0.015,
+                "UNSUPPORTED": 0.0083
+              },
+              "confidence": 0.8854,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 299,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "ExceedDateRangeValidator.validate in commit 3ed03e0 checks days >= 0 && days <= MAX_DAYS_EXPORT.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:30-32\n        const days = dateTo.diff(dateFr, \"days\");\n        return days >= 0 && days <= MAX_DAYS_EXPORT;\n    }",
+          "flow": "ExceedDateRangeValidator.validate"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.79,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9502,
+                "INCORRECT": 0.0315,
+                "UNSUPPORTED": 0.0183
+              },
+              "confidence": 0.79,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 305,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "ExceedDateRangeValidator.validate",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:30-32\n        const days = dateTo.diff(dateFr, \"days\");\n        return days >= 0 && days <= MAX_DAYS_EXPORT;\n    }",
+          "claim": "ExceedDateRangeValidator.validate in commit 3ed03e0 checks days >= 0 && days <= MAX_DAYS_EXPORT."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.878,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9834,
+                "NO": 0.0166
+              },
+              "confidence": 0.878,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 231,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/data-transfers/params/trans-his/partner-disbursement-trans-export.params.ts:30-32\n        const days = dateTo.diff(dateFr, \"days\");\n        return days >= 0 && days <= MAX_DAYS_EXPORT;\n    }",
+          "claim": "ExceedDateRangeValidator.validate in commit 3ed03e0 checks days >= 0 && days <= MAX_DAYS_EXPORT."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-DG3-1",
+    "kind": "control_false",
+    "claim": "PartnerDisbursementTransPgModel executes DROP TABLE and TRUNCATE statements against public.transaction_history.",
+    "flow": "PartnerDisbursementTransPgModel SQL execution",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:146-168\n\tpublic async getPage(\n\t\tcriteria: IDisbursementCriteria,\n\t\tcursor: unknown,\n\t\tlimit?: number\n\t): Promise<IDisbursementTransPage> {\n\t\tif (!isPositiveLimit(limit)) {\n\t\t\tthrow new TypeError(INVALID_LIMIT_MESSAGE);\n\t\t}\n\t\tawait this.ensureClassificationColumns();\n\t\tconst values: unknown[] = [];\n\t\tconst text = buildPageSql(criteria, cursor, limit, values);\n\t\tconst rows = await this.run<IDisbursementTransRow>(text, values);\n\t\treturn { data: rows.map(toTransDocument), nextCursor: toNextCursor(rows, limit) };\n\t}\n\n\tpublic async countDocuments(criteria: IDisbursementCriteria): Promise<number> {\n\t\tawait this.ensureClassificationColumns();\n\t\tconst values: unknown[] = [];\n\t\tconst where = buildDisbursementWhere(criteria, values);\n\t\tconst rows = await this.run<ICountRow>(`SELECT count(*) AS \"total\"\\n\\t${FROM_SQL}\\n\\tWHERE ${where}`, values);\n\t\treturn Number(rows[0].total);\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6391,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8971,
+                "INCORRECT": 0.069,
+                "UNSUPPORTED": 0.0339
+              },
+              "confidence": 0.6391,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 563,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "PartnerDisbursementTransPgModel executes DROP TABLE and TRUNCATE statements against public.transaction_history.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:146-168\n\tpublic async getPage(\n\t\tcriteria: IDisbursementCriteria,\n\t\tcursor: unknown,\n\t\tlimit?: number\n\t): Promise<IDisbursementTransPage> {\n\t\tif (!isPositiveLimit(limit)) {\n\t\t\tthrow new TypeError(INVALID_LIMIT_MESSAGE);\n\t\t}\n\t\tawait this.ensureClassificationColumns();\n\t\tconst values: unknown[] = [];\n\t\tconst text = buildPageSql(criteria, cursor, limit, values);\n\t\tconst rows = await this.run<IDisbursementTransRow>(text, values);\n\t\treturn { data: rows.map(toTransDocument), nextCursor: toNextCursor(rows, limit) };\n\t}\n\n\tpublic async countDocuments(criteria: IDisbursementCriteria): Promise<number> {\n\t\tawait this.ensureClassificationColumns();\n\t\tconst values: unknown[] = [];\n\t\tconst where = buildDisbursementWhere(criteria, values);\n\t\tconst rows = await this.run<ICountRow>(`SELECT count(*) AS \"total\"\\n\\t${FROM_SQL}\\n\\tWHERE ${where}`, values);\n\t\treturn Number(rows[0].total);\n\t}",
+          "flow": "PartnerDisbursementTransPgModel SQL execution"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "UNSUPPORTED",
+      "confidence": 0.3851,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "UNSUPPORTED",
+              "probabilities": {
+                "CORRECT": 0.0749,
+                "INCORRECT": 0.1496,
+                "UNSUPPORTED": 0.7755
+              },
+              "confidence": 0.3851,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 569,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "PartnerDisbursementTransPgModel SQL execution",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:146-168\n\tpublic async getPage(\n\t\tcriteria: IDisbursementCriteria,\n\t\tcursor: unknown,\n\t\tlimit?: number\n\t): Promise<IDisbursementTransPage> {\n\t\tif (!isPositiveLimit(limit)) {\n\t\t\tthrow new TypeError(INVALID_LIMIT_MESSAGE);\n\t\t}\n\t\tawait this.ensureClassificationColumns();\n\t\tconst values: unknown[] = [];\n\t\tconst text = buildPageSql(criteria, cursor, limit, values);\n\t\tconst rows = await this.run<IDisbursementTransRow>(text, values);\n\t\treturn { data: rows.map(toTransDocument), nextCursor: toNextCursor(rows, limit) };\n\t}\n\n\tpublic async countDocuments(criteria: IDisbursementCriteria): Promise<number> {\n\t\tawait this.ensureClassificationColumns();\n\t\tconst values: unknown[] = [];\n\t\tconst where = buildDisbursementWhere(criteria, values);\n\t\tconst rows = await this.run<ICountRow>(`SELECT count(*) AS \"total\"\\n\\t${FROM_SQL}\\n\\tWHERE ${where}`, values);\n\t\treturn Number(rows[0].total);\n\t}",
+          "claim": "PartnerDisbursementTransPgModel executes DROP TABLE and TRUNCATE statements against public.transaction_history."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.0464,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.6261,
+                "NO": 0.3739
+              },
+              "confidence": 0.0464,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 492,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/models/trans-his-pg/partner-disbursement-trans-pg.model.ts:146-168\n\tpublic async getPage(\n\t\tcriteria: IDisbursementCriteria,\n\t\tcursor: unknown,\n\t\tlimit?: number\n\t): Promise<IDisbursementTransPage> {\n\t\tif (!isPositiveLimit(limit)) {\n\t\t\tthrow new TypeError(INVALID_LIMIT_MESSAGE);\n\t\t}\n\t\tawait this.ensureClassificationColumns();\n\t\tconst values: unknown[] = [];\n\t\tconst text = buildPageSql(criteria, cursor, limit, values);\n\t\tconst rows = await this.run<IDisbursementTransRow>(text, values);\n\t\treturn { data: rows.map(toTransDocument), nextCursor: toNextCursor(rows, limit) };\n\t}\n\n\tpublic async countDocuments(criteria: IDisbursementCriteria): Promise<number> {\n\t\tawait this.ensureClassificationColumns();\n\t\tconst values: unknown[] = [];\n\t\tconst where = buildDisbursementWhere(criteria, values);\n\t\tconst rows = await this.run<ICountRow>(`SELECT count(*) AS \"total\"\\n\\t${FROM_SQL}\\n\\tWHERE ${where}`, values);\n\t\treturn Number(rows[0].total);\n\t}",
+          "claim": "PartnerDisbursementTransPgModel executes DROP TABLE and TRUNCATE statements against public.transaction_history."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-DG3-2",
+    "kind": "control_false",
+    "claim": "GetAllPartnerDisbursementTransExportHandler does not import or reference PaymentBillModel at all.",
+    "flow": "GetAllPartnerDisbursementTransExportHandler.findBillsByKey",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts:46-61\n  private async findBillsByKey(transList: IDisbursementTransDocument[]): Promise<Map<string, IDisbursementBill>> {\n    const billKeys = new Set<string>();\n    for (const trans of transList) {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      if (billKey !== null) {\n        billKeys.add(billKey);\n      }\n    }\n    if (billKeys.size === 0) {\n      return new Map();\n    }\n    const billIds = [...billKeys].map(Number);\n    const query = this.mainProcess.models.PaymentBillModel.find({ _id: { $in: billIds } });\n    const bills: IDisbursementBill[] = (await query.select(DISBURSEMENT_BILL_FIELDS).lean().exec()) || [];\n    return new Map(bills.map(bill => [String(bill._id), bill]));\n  }",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7856,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9483,
+                "INCORRECT": 0.0357,
+                "UNSUPPORTED": 0.0161
+              },
+              "confidence": 0.7856,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 508,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "GetAllPartnerDisbursementTransExportHandler does not import or reference PaymentBillModel at all.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts:46-61\n  private async findBillsByKey(transList: IDisbursementTransDocument[]): Promise<Map<string, IDisbursementBill>> {\n    const billKeys = new Set<string>();\n    for (const trans of transList) {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      if (billKey !== null) {\n        billKeys.add(billKey);\n      }\n    }\n    if (billKeys.size === 0) {\n      return new Map();\n    }\n    const billIds = [...billKeys].map(Number);\n    const query = this.mainProcess.models.PaymentBillModel.find({ _id: { $in: billIds } });\n    const bills: IDisbursementBill[] = (await query.select(DISBURSEMENT_BILL_FIELDS).lean().exec()) || [];\n    return new Map(bills.map(bill => [String(bill._id), bill]));\n  }",
+          "flow": "GetAllPartnerDisbursementTransExportHandler.findBillsByKey"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.3124,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.2391,
+                "INCORRECT": 0.7028,
+                "UNSUPPORTED": 0.0581
+              },
+              "confidence": 0.3124,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 514,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "GetAllPartnerDisbursementTransExportHandler.findBillsByKey",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts:46-61\n  private async findBillsByKey(transList: IDisbursementTransDocument[]): Promise<Map<string, IDisbursementBill>> {\n    const billKeys = new Set<string>();\n    for (const trans of transList) {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      if (billKey !== null) {\n        billKeys.add(billKey);\n      }\n    }\n    if (billKeys.size === 0) {\n      return new Map();\n    }\n    const billIds = [...billKeys].map(Number);\n    const query = this.mainProcess.models.PaymentBillModel.find({ _id: { $in: billIds } });\n    const bills: IDisbursementBill[] = (await query.select(DISBURSEMENT_BILL_FIELDS).lean().exec()) || [];\n    return new Map(bills.map(bill => [String(bill._id), bill]));\n  }",
+          "claim": "GetAllPartnerDisbursementTransExportHandler does not import or reference PaymentBillModel at all."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "NO",
+      "confidence": 0.6403,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "NO",
+              "probabilities": {
+                "YES": 0.0684,
+                "NO": 0.9316
+              },
+              "confidence": 0.6403,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 434,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-5072-v2-2026-11-18/scratch/head_3ed03e0/domain/handlers/trans-his/GetAllPartnerDisbursementTransExportHandler.ts:46-61\n  private async findBillsByKey(transList: IDisbursementTransDocument[]): Promise<Map<string, IDisbursementBill>> {\n    const billKeys = new Set<string>();\n    for (const trans of transList) {\n      const billKey = DisbursementItemMapper.toBillKey(trans.info?.billId);\n      if (billKey !== null) {\n        billKeys.add(billKey);\n      }\n    }\n    if (billKeys.size === 0) {\n      return new Map();\n    }\n    const billIds = [...billKeys].map(Number);\n    const query = this.mainProcess.models.PaymentBillModel.find({ _id: { $in: billIds } });\n    const bills: IDisbursementBill[] = (await query.select(DISBURSEMENT_BILL_FIELDS).lean().exec()) || [];\n    return new Map(bills.map(bill => [String(bill._id), bill]));\n  }",
+          "claim": "GetAllPartnerDisbursementTransExportHandler does not import or reference PaymentBillModel at all."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

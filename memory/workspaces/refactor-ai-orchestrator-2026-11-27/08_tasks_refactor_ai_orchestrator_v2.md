@@ -1,0 +1,37 @@
+# 08 (v2 Unified). Tasks Breakdown — 3 Đợt · 6 Pha (`P0 → P5`)
+
+> **Trạng thái:** ĐÃ HOÀN TẤT TRỌN VẸN **3 Đợt · 6 Pha (`P0 → P5`)** trên nhánh `refactor/v2-p0-hygiene-security` tại commit **`a5d61a4`** (KHÔNG `git push`, working tree sạch 100%, đã qua đầy đủ `11` biên lai vật lý `EV-...`, live browser smoke `1440px`/`1024px`, `DG3` Mode A & Mode B `PASS`, và `verify_governance.py`).
+
+## Đợt 1 — Ổn định Lõi, An ninh & Dọn Split-Brain (0 Tính năng Mới)
+
+### Pha P0 — Hygiene, Security Baseline & Xóa `internal/tui`
+- **P0.1 — Restore-Point, Dọn rác & Archive/Xóa `internal/tui` (`16,513` LOC):** Chốt local commit cho 3 file VegaML đang sửa dở; xóa 6 file `.bak_*` & `__pycache__`; tạo local tag `git tag archive/tui-20261127` rồi xóa `internal/tui/*` và gỡ import khỏi `cmd/orchestrator/main.go`. **DoD:** `git status` sạch, `go build ./cmd/orchestrator` PASS.
+- **P0.2 — Vá test vỡ `agentgate` & Dynamic Path Resolver:** Hợp nhất `agentgate.CountLessonsInIndex` (sửa `kernel_bridge.go:169-176` đang gây FAIL `direct_kernel_exec_test.go:144`); tạo `internal/config/paths.go` xóa 20+ chuỗi `/Users/trainguyen/...` & username bot cứng. **DoD:** `go test -race ./internal/agentgate/...` PASS; `grep -rn "/Users/" internal/ cmd/ --exclude="*_test.go"` = 0.
+- **P0.3 — Vá `Setpgid`, `claude.go:83`, Bảo mật 4 Lớp & Graceful Shutdown:** Gắn `SysProcAttr{Setpgid: true}` + `syscall.Kill(-pid, SIGKILL)` vào `internal/executil/command.go`; sửa `internal/runner/claude.go:83` sang `executil.CommandContext(ctx, ...)`; triển khai `LocalSecurityMiddleware` (strict `Host` + `Sec-Fetch-Site` + `Content-Type: application/json` + `Origin`/`X-Orch-Request` + Bearer khi `--allow-remote`) + Closed Presets Slot C (`--enable-shell` opt-in) + `KeychainSecretStore`/ENV + `signal.NotifyContext`/`httpSrv.Shutdown` trong `bootstrap.go`. **DoD:** Security unit tests PASS (403 DNS-rebinding/CSRF, 415 non-JSON, 401 remote), `Ctrl+C` tắt sạch `<5s`.
+
+### Pha P1 — Pure Strangler Extraction & Trực quan hóa Design Patterns (0 Tính năng Mới — HOÀN TẤT tại `e1bf53d`)
+- **P1.1 — Core Pattern Primitives & Xóa Dứt điểm Engine A:** Tạo `internal/core/dag` (Topological Wave Scheduler), `internal/core/ports` (Hexagonal Driving/Driven Ports), `internal/core/ringbuf` (Bounded RingBuffer `500`), `internal/app/{architect,auditor,hardgate}` (trích nguyên bản từ `internal/agent/{source_context,review_parse,helpers,toolchain}.go`); xóa sạch `internal/orchestrator/*`, `internal/agent/*`, `internal/beads/*` (`~11.4K` LOC) và chuyển `cmd/orchestrator/main.go` chạy qua 1 lõi SQLite Queue duy nhất.
+- **P1.2 — Thống nhất 8 Runner theo Registry + Strategy + Decorator Stack:** Tạo `internal/runner/registry.go` (`RunnerRegistry` Open-Closed cho cả 8 driver), `internal/runner/model_policy.go` (Strategy + CrossModelAuditCheck), `internal/runner/decorators.go` (`Chain`, `TraceLedgerDecorator` tích hợp `IsLLMErrorText`, `SessionID`, `scout.MaskSecrets`, `CostUSD`), hỗ trợ `CompletionRequest.WorkDir` cho các CLI runner, và chuyển `internal/webui/task_llm_trace.go` dùng chung `RunnerRegistry + TraceLedgerDecorator`.
+- **P1.3 — Pure Strangler Extraction ra khỏi `internal/webui` & Vá Concurrency/Leak:** Trích `internal/app/taskservice/{isolation,lessons_matcher,repo_resolver}.go`, `internal/app/subtask/{overlap_guard,self_heal}.go` (Circuit Breaker Pattern tường minh), `internal/adapters/webui/adapter.go` (Driving Adapter facade); bỏ mutating `ensureTaskIsolation` khỏi `GET /api/dashboard`, đổi `IndexedLessons` sang `atomic.Int64`, dùng `ringbuf.AppendBounded(500)` cho pane logs. **DoD:** 0 file mới `>500 LOC`, `go vet ./...` & `go test -race ./...` PASS, 0 data race, 100% hành vi cũ giữ nguyên.
+
+## Đợt 2 — Engine 3 Tầng, Local-First Queue-Wave, Patch-First & `Wave-Extents`
+
+### Pha P2 — Core Engine Upgrade (`P2a + P2b` — HOÀN TẤT tại `b66f6e7`)
+- **P2.1 — SQLite 11-Table Migration, Backfill & Dual Pool:** Viết migrator `v001→v002` (`VACUUM INTO` backup + backfill disk/dotfiles + migrate/xóa `pending.jsonl`) và `OpenDualPool` (`Write=1` `BEGIN IMMEDIATE`, `Read=4` `mode=ro`). **DoD:** Test migration trên bản copy `.orchestrator/queue.db` thật bảo toàn 68 rows `autopilot_rounds`.
+- **P2.2 — Local-First Queue (`flock` + `boot_id`) & 3 Tầng `Story → Task → SubTask`:** Cài `daemon.lock` (`flock`) + boot recovery sweep; triển khai CRUD `Story` (edit 100% + `story_revisions` + BRD Drift), `Task` (`execution_mode = direct|subtasks` + BRD Description), `SubTask` (optional), khóa cứng `DRAFT_PROPOSED → APPROVED` Guard.
+- **P2.3 — Canonical Lifecycles, Parallel Wave + Multi-Repo Saga & Patch-First Muscle:** Triển khai 3 Canonical Lifecycles + `StepOverride` (`enabled`, `extents`) + `ReRunSingleStep` + `pinned_lifecycle_ver`; Parallel Wave (`errgroup` + Wave Barrier 3-way merge + Conflict Escalation + Multi-Repo Saga Rollback `git reset --hard` + `git clean -fd` trên worktree nhánh task); Global LLM Semaphore + Provider Backoff + Cumulative Cost Cap; `SEARCH/REPLACE` Patch-First Muscle (`180s/300s` + 1 repair + `<400 LOC` fallback).
+- **P2.4 — Python `/brd_review` Bridge & `Wave-Extent` Plugins:** Gắn `fetch_jira.py`/`lint.py`/`trace_check.py` (mask secret trên stdout+stderr); tách `telegram`, `vegaml_flywheel` (SQLite `outbox_events` replay worker), `audit_receipt`, `jira_reader` thành `WaveExtent`. **DoD:** Integration tests cho parallel wave, conflict rollback, worker-free human gate, outbox replay & `unittest` sidecar `25/25` PASS.
+
+## Đợt 3 — CQRS Read API, Bright CMS Extension & Cutover
+
+### Pha P3 — CQRS Read API & Fast Hermetic Tests (`P3.1 + P3.2` + `S5 Self-Healing`)
+- **P3.1:** Dựng `/api/v1/{stories,tasks,subtasks,workflows,extents,dag,agents,settings,stream}` (100% `GET` dùng `readDB`, 0 side-effect) + Typed Delta SSE (`Last-Event-ID`, heartbeat 15s).
+- **P3.2:** Tách live-repo tests sang `//go:build integration`; `go test -race ./...` mặc định `<15s` (`11.11s` thực đo).
+- **P3.S5:** Vá 2 lỗi thực phát hiện trong H7 Stop-Audit: loại trùng `outbox_events` (`vegaml`) trên `handleTaskApprovalDecision`/`handleSubTaskApprovalDecision` (bảo toàn đúng `1` dòng transactional) và tách ngữ cảnh `context.WithoutCancel` + timeout `15s` cho async `WaveExtent` trong `extents.Hub.Dispatch`.
+
+### Pha P4 — UI Extension: Light-First Bright CMS (`web/` → `go:embed` — HOÀN TẤT tại `d072799`)
+- **P4.1:** Dựng `web/` (Vite 6 + React 19 + TS strict + Tailwind v4 + Vitest, 1 bộ token duy nhất `cms-tokens.css` Light-first, 100% file `<= 393 LOC`) xoay quanh `Story (BRD & /brd_review) → Task (Direct/SubTasks) → SubTask` + Step Toggles/Re-run + `Wave-Extent` settings + Developer Drawer → build vào `internal/adapters/webui/dist/` + `internal/adapters/webui/embed.go` (`//go:embed all:dist`). **DoD:** `npm run build && npm test` PASS, browser visual smoke `1440px`/`1024px` (0 console/HTTP errors), rebuild `./bin/orchestrator`.
+
+### Pha P5 — Cutover, Cleanup, CI & S5 Self-Healing (HOÀN TẤT tại `e896e61` → `a5d61a4`)
+- **P5.1:** Xóa toàn bộ `internal/webui/static/*` (`-10,003 LOC`), gỡ `staticFS` khỏi `internal/webui/server.go`, gỡ stub `resume`/`monitor` khỏi `cmd/orchestrator/main.go`, thêm `.github/workflows/ci.yml` + cập nhật `Makefile` (`ui-build` → `build`, `ui-test`, `verify`) + `README.md`.
+- **P5.S5:** Vá 2 lỗi thực tế phát hiện trong live browser audit: trích đúng `agent_panes[slot="C"].lines` trong `DeveloperDrawer.tsx` & điền mặc định `WorkspaceName` + 1-shot startup `Branch` trong `cmd/orchestrator/bootstrap.go`; chạy đủ `11` biên lai `EV-...`, `DG3` Mode A & B `PASS` & `verify_governance.py`.

@@ -1,0 +1,837 @@
+diff --git a/internal/handler/shadow/avro_helper.go b/internal/handler/shadow/avro_helper.go
+index fc6acc8..00461b2 100644
+--- a/internal/handler/shadow/avro_helper.go
++++ b/internal/handler/shadow/avro_helper.go
+@@ -8,6 +8,7 @@ import (
+ 	"strings"
+ 	"time"
+ 
++	kafkapkg "centralized-data-service/pkgs/kafka"
+ 	"github.com/linkedin/goavro/v2"
+ 	"go.uber.org/zap"
+ )
+@@ -63,25 +64,12 @@ func (kc *KafkaConsumer) getAvroCodec(schemaID int32) (*goavro.Codec, error) {
+ 	return codec, nil
+ }
+ 
+-// unwrapAvroUnion extracts value from goavro union type.
++// unwrapAvroUnion delegates to the single type-safe Avro union unwrapper in pkgs/kafka.
+ func unwrapAvroUnion(v interface{}) interface{} {
+-	if v == nil {
+-		return nil
+-	}
+-	if m, ok := v.(map[string]interface{}); ok && len(m) == 1 {
+-		for k, val := range m {
+-			// Guard: MongoDB BSON Extended JSON wrappers ($oid, $date, $numberLong, etc.)
+-			// are never Avro union types (Avro type names cannot start with '$').
+-			if strings.HasPrefix(k, "$") {
+-				return v
+-			}
+-			return val
+-		}
+-	}
+-	return v
++	return kafkapkg.UnwrapAvroUnion(v)
+ }
+ 
+-// unwrapAvroUnionMap applies unwrapAvroUnion to every top-level value in a map.
++// unwrapAvroUnionMap applies unwrapAvroUnion to every top-level value in an Avro record map.
+ func unwrapAvroUnionMap(m map[string]interface{}) map[string]interface{} {
+ 	out := make(map[string]interface{}, len(m))
+ 	for k, v := range m {
+@@ -90,6 +78,62 @@ func unwrapAvroUnionMap(m map[string]interface{}) map[string]interface{} {
+ 	return out
+ }
+ 
++// decodeKafkaEnvelopeFields extracts op, after, before, source, and source_ts_ms
++// from a decoded Debezium or flat Kafka event. Avro union unwrapping runs ONLY
++// when isAvro is true so plain JSON payloads never lose single-key business objects.
++func decodeKafkaEnvelopeFields(event map[string]interface{}, isAvro bool) (string, map[string]interface{}, map[string]interface{}, interface{}, int64) {
++	op := event["op"]
++	afterRaw := event["after"]
++	beforeRaw := event["before"]
++	sourceRaw := event["source"]
++	if isAvro {
++		op = unwrapAvroUnion(op)
++		afterRaw = unwrapAvroUnion(afterRaw)
++		beforeRaw = unwrapAvroUnion(beforeRaw)
++		sourceRaw = unwrapAvroUnion(sourceRaw)
++	}
++
++	if afterRaw == nil && op == nil {
++		// Flat record (e.g. SFTP JSON/Avro phẳng)
++		return "c", event, nil, sourceRaw, 0
++	}
++
++	var afterData, beforeData map[string]interface{}
++	switch v := afterRaw.(type) {
++	case map[string]interface{}:
++		if isAvro {
++			afterData = unwrapAvroUnionMap(v)
++		} else {
++			afterData = v
++		}
++	case string:
++		if canonicalBytes, err := toCanonicalMongoExtJSON(v); err == nil {
++			json.Unmarshal(canonicalBytes, &afterData)
++		} else {
++			json.Unmarshal([]byte(v), &afterData)
++		}
++	}
++
++	switch v := beforeRaw.(type) {
++	case map[string]interface{}:
++		if isAvro {
++			beforeData = unwrapAvroUnionMap(v)
++		} else {
++			beforeData = v
++		}
++	case string:
++		if canonicalBytes, err := toCanonicalMongoExtJSON(v); err == nil {
++			json.Unmarshal(canonicalBytes, &beforeData)
++		} else {
++			json.Unmarshal([]byte(v), &beforeData)
++		}
++	}
++
++	sourceTsMs := extractSourceTsMs(sourceRaw)
++	opStr := fmt.Sprintf("%v", op)
++	return opStr, afterData, beforeData, sourceRaw, sourceTsMs
++}
++
+ // sanitizeAvroSchemaNames replaces invalid chars in Avro name/namespace fields
+ func sanitizeAvroSchemaNames(schema string) string {
+ 	var parsed interface{}
+diff --git a/internal/handler/shadow/avro_helper_test.go b/internal/handler/shadow/avro_helper_test.go
+index dc6e571..28335ad 100644
+--- a/internal/handler/shadow/avro_helper_test.go
++++ b/internal/handler/shadow/avro_helper_test.go
+@@ -85,3 +85,101 @@ func TestUnwrapAvroUnionMap_MixedPayload(t *testing.T) {
+ 		t.Errorf("date expected preserved $date map, got %v", got["date"])
+ 	}
+ }
++
++func TestUnwrapAvroUnion_SingleKeyBusinessObjectPreserved(t *testing.T) {
++	deviceInfo := map[string]interface{}{"name": "samsung s23"}
++	got := unwrapAvroUnion(deviceInfo)
++	if !reflect.DeepEqual(got, deviceInfo) {
++		t.Fatalf("unwrapAvroUnion stripped business key: got %#v, want %#v", got, deviceInfo)
++	}
++
++	in := map[string]interface{}{
++		"_id":        map[string]interface{}{"$oid": "693f8ee6190816bcb7188bc7"},
++		"deviceInfo": map[string]interface{}{"name": "samsung s23"},
++		"col_str":    map[string]interface{}{"string": "regular_value"},
++	}
++	gotMap := unwrapAvroUnionMap(in)
++	if !reflect.DeepEqual(gotMap["deviceInfo"], deviceInfo) {
++		t.Fatalf("unwrapAvroUnionMap stripped deviceInfo key: got %#v, want %#v", gotMap["deviceInfo"], deviceInfo)
++	}
++	if gotMap["col_str"] != "regular_value" {
++		t.Fatalf("expected col_str unwrapped to 'regular_value', got %#v", gotMap["col_str"])
++	}
++}
++
++func TestDecodeKafkaEnvelopeFields_JSONAndAvroKeyPreservation(t *testing.T) {
++	t.Run("plain JSON object after never runs Avro unwrap even for key named string", func(t *testing.T) {
++		event := map[string]interface{}{
++			"op": "c",
++			"after": map[string]interface{}{
++				"_id":        map[string]interface{}{"$oid": "693f8ee6190816bcb7188bc7"},
++				"deviceInfo": map[string]interface{}{"name": "samsung s23"},
++				"edgeObj":    map[string]interface{}{"string": "literal_business_val"},
++			},
++			"source": map[string]interface{}{
++				"db":         "payment-bill-service",
++				"collection": "payment-bills",
++				"ts_ms":      float64(1765773013801),
++			},
++		}
++		opStr, afterData, _, _, tsMs := decodeKafkaEnvelopeFields(event, false)
++		if opStr != "c" {
++			t.Fatalf("op = %q, want c", opStr)
++		}
++		if tsMs != 1765773013801 {
++			t.Fatalf("tsMs = %d, want 1765773013801", tsMs)
++		}
++		if !reflect.DeepEqual(afterData["deviceInfo"], map[string]interface{}{"name": "samsung s23"}) {
++			t.Fatalf("deviceInfo lost key: %#v", afterData["deviceInfo"])
++		}
++		if !reflect.DeepEqual(afterData["edgeObj"], map[string]interface{}{"string": "literal_business_val"}) {
++			t.Fatalf("plain JSON edgeObj with key 'string' must not be unwrapped: %#v", afterData["edgeObj"])
++		}
++	})
++
++	t.Run("Avro record after unwraps unions but preserves 1-key business object", func(t *testing.T) {
++		event := map[string]interface{}{
++			"op": map[string]interface{}{"string": "u"},
++			"after": map[string]interface{}{
++				"cdc.pbs.payment_bills.Value": map[string]interface{}{
++					"_id":        map[string]interface{}{"$oid": "693f8ee6190816bcb7188bc7"},
++					"deviceInfo": map[string]interface{}{"name": "samsung s23"},
++					"state":      map[string]interface{}{"string": "PAID"},
++				},
++			},
++			"source": map[string]interface{}{
++				"io.debezium.connector.mongodb.Source": map[string]interface{}{
++					"db":    map[string]interface{}{"string": "payment-bill-service"},
++					"ts_ms": map[string]interface{}{"long": int64(1765773013801)},
++				},
++			},
++		}
++		opStr, afterData, _, _, tsMs := decodeKafkaEnvelopeFields(event, true)
++		if opStr != "u" {
++			t.Fatalf("op = %q, want u", opStr)
++		}
++		if tsMs != 1765773013801 {
++			t.Fatalf("tsMs = %d, want 1765773013801", tsMs)
++		}
++		if !reflect.DeepEqual(afterData["deviceInfo"], map[string]interface{}{"name": "samsung s23"}) {
++			t.Fatalf("Avro afterData deviceInfo lost key: %#v", afterData["deviceInfo"])
++		}
++		if afterData["state"] != "PAID" {
++			t.Fatalf("Avro union field state = %#v, want PAID", afterData["state"])
++		}
++	})
++
++	t.Run("MongoDB JSON string after preserves deviceInfo key", func(t *testing.T) {
++		event := map[string]interface{}{
++			"op":    "c",
++			"after": `{"_id":{"$oid":"693f8ee6190816bcb7188bc7"},"deviceInfo":{"name":"samsung s23"}}`,
++		}
++		opStr, afterData, _, _, _ := decodeKafkaEnvelopeFields(event, false)
++		if opStr != "c" {
++			t.Fatalf("op = %q, want c", opStr)
++		}
++		if !reflect.DeepEqual(afterData["deviceInfo"], map[string]interface{}{"name": "samsung s23"}) {
++			t.Fatalf("MongoDB JSON string after deviceInfo = %#v", afterData["deviceInfo"])
++		}
++	})
++}
+diff --git a/internal/handler/shadow/kafka_consumer.go b/internal/handler/shadow/kafka_consumer.go
+index fa8bb6d..f88b267 100644
+--- a/internal/handler/shadow/kafka_consumer.go
++++ b/internal/handler/shadow/kafka_consumer.go
+@@ -14,6 +14,8 @@ import (
+ 	"time"
+ 
+ 	"centralized-data-service/internal/activity"
++	shadowmodel "centralized-data-service/internal/model/shadow"
++	reposhadow "centralized-data-service/internal/repository/shadow"
+ 	"centralized-data-service/internal/service/governance"
+ 	"centralized-data-service/internal/service/source"
+ 	"centralized-data-service/pkgs/metrics"
+@@ -62,9 +64,10 @@ type KafkaConsumer struct {
+ 		ResolveConnectionByTopic(topic string) string
+ 		ResolveConnectionByTopicPrefix(topicPrefix string) string
+ 	}
+-	validator    *governance.SchemaValidator
+-	masking      *governance.MaskingService
+-	logger       *zap.Logger
++	validator         *governance.SchemaValidator
++	masking           *governance.MaskingService
++	failedSyncLogRepo *reposhadow.FailedSyncLogRepo
++	logger            *zap.Logger
+ 	readers       []*kafka.Reader
+ 	db            *gorm.DB
+ 	perSourcePool *database.PerSourcePool
+@@ -117,6 +120,10 @@ func (kc *KafkaConsumer) SetMaskingService(masking *governance.MaskingService) {
+ 	kc.masking = masking
+ }
+ 
++func (kc *KafkaConsumer) SetFailedSyncLogRepo(repo *reposhadow.FailedSyncLogRepo) {
++	kc.failedSyncLogRepo = repo
++}
++
+ func (kc *KafkaConsumer) SetBatchFlushSize(n int) {
+ 	kc.batchFlushSize = n
+ }
+@@ -443,12 +450,26 @@ func (kc *KafkaConsumer) Start(ctx context.Context) {
+ 				fmt.Fprintf(os.Stderr, "\n[KAFKA CONSUMER ERROR] topic=%s partition=%d offset=%d payload_bytes=%d err=%s\n\n",
+ 					msg.Topic, msg.Partition, msg.Offset, len(msg.Value), procErr.Error())
+ 
+-				// 2. Ghi một bản ghi lỗi vào cdc_system.cdc_activity_log
++				// 2. Ghi bản ghi lỗi vào cdc_system.cdc_activity_log cho mọi shadow route (kèm shadow_schema, event_date & record_id)
+ 				if kc.db != nil {
++					scopes := kc.resolveDLQTopicScopes(msg.Topic)
++					recID, _, _ := extractDLQMetadata(msg)
++					evDate := shadowmodel.ResolveEventDateHCM(extractDLQSourceTsMs(msg), time.Now().UTC())
+ 					act := governance.NewActivityLogger(kc.db, kc.logger)
+-					logEntry := act.Start("kafka-consumer", msg.Topic, "kafka-consumer")
+-					if logEntry != nil {
+-						act.Fail(logEntry, procErr.Error())
++					for _, sc := range scopes {
++						targetTbl := sc.targetTable
++						if targetTbl == "" {
++							targetTbl = msg.Topic
++						}
++						logEntry := act.Start("kafka-consumer", targetTbl, "kafka-consumer")
++						if logEntry != nil {
++							act.FailWithDetails(logEntry, procErr.Error(), 0, map[string]any{
++								"shadow_schema": sc.shadowSchema,
++								"kafka_topic":   msg.Topic,
++								"event_date":    evDate,
++								"record_id":     recID,
++							})
++						}
+ 					}
+ 				}
+ 
+@@ -554,8 +575,10 @@ func (kc *KafkaConsumer) processMessage(ctx context.Context, msg kafka.Message)
+ 		return 0, nil
+ 	}
+ 
++	isAvro := false
+ 	var event map[string]interface{}
+ 	if len(value) > 5 && value[0] == 0 {
++		isAvro = true
+ 		schemaID := int32(binary.BigEndian.Uint32(value[1:5]))
+ 		avroData := value[5:]
+ 
+@@ -580,47 +603,7 @@ func (kc *KafkaConsumer) processMessage(ctx context.Context, msg kafka.Message)
+ 		}
+ 	}
+ 
+-	op := unwrapAvroUnion(event["op"])
+-	afterRaw := unwrapAvroUnion(event["after"])
+-	beforeRaw := unwrapAvroUnion(event["before"])
+-	sourceRaw := unwrapAvroUnion(event["source"])
+-
+-	var afterData, beforeData map[string]interface{}
+-	var opStr string
+-	var sourceTsMs int64
+-
+-	if afterRaw == nil && op == nil {
+-		// Flat record (e.g. SFTP JSON/Avro phẳng)
+-		afterData = event
+-		opStr = "c"
+-		sourceTsMs = 0
+-	} else {
+-		// Debezium envelope
+-		switch v := afterRaw.(type) {
+-		case map[string]interface{}:
+-			afterData = unwrapAvroUnionMap(v)
+-		case string:
+-			if canonicalBytes, err := toCanonicalMongoExtJSON(v); err == nil {
+-				json.Unmarshal(canonicalBytes, &afterData)
+-			} else {
+-				json.Unmarshal([]byte(v), &afterData)
+-			}
+-		}
+-
+-		switch v := beforeRaw.(type) {
+-		case map[string]interface{}:
+-			beforeData = unwrapAvroUnionMap(v)
+-		case string:
+-			if canonicalBytes, err := toCanonicalMongoExtJSON(v); err == nil {
+-				json.Unmarshal(canonicalBytes, &beforeData)
+-			} else {
+-				json.Unmarshal([]byte(v), &beforeData)
+-			}
+-		}
+-
+-		sourceTsMs = extractSourceTsMs(sourceRaw)
+-		opStr = fmt.Sprintf("%v", op)
+-	}
++	opStr, afterData, beforeData, sourceRaw, sourceTsMs := decodeKafkaEnvelopeFields(event, isAvro)
+ 
+ 	if span := otelTraceSpanFromContext(ctx); span != nil {
+ 		span.SetAttributes(
+diff --git a/internal/service/shadow/dynamic_mapper.go b/internal/service/shadow/dynamic_mapper.go
+index 99d9e81..0cbc175 100644
+--- a/internal/service/shadow/dynamic_mapper.go
++++ b/internal/service/shadow/dynamic_mapper.go
+@@ -68,14 +68,31 @@ func (dm *DynamicMapper) GetRulesForBinding(bindingID int64) []mastermodel.Mappi
+ // MapData applies mapping rules to transform raw CDC event data into structured columns.
+ // Returns mapped typed columns plus masked raw JSON for _raw_data persistence.
+ func (dm *DynamicMapper) MapData(ctx context.Context, bindingID int64, rawData map[string]interface{}) (*MappedData, error) {
++	return dm.mapData(ctx, bindingID, rawData, false)
++}
++
++// MapDataPreMasked applies mapping rules to data whose fields and raw JSON were
++// already masked at ingest time (e.g. DLQ replay), preventing double HMAC/AES masking.
++func (dm *DynamicMapper) MapDataPreMasked(ctx context.Context, bindingID int64, rawData map[string]interface{}) (*MappedData, error) {
++	return dm.mapData(ctx, bindingID, rawData, true)
++}
++
++func (dm *DynamicMapper) mapData(ctx context.Context, bindingID int64, rawData map[string]interface{}, skipMask bool) (*MappedData, error) {
+ 	rules := dm.registry.GetMappingRules(bindingID)
++	marshalRaw := func() []byte {
++		if skipMask {
++			b, _ := json.Marshal(rawData)
++			return b
++		}
++		b, _ := json.Marshal(dm.maskRawData(bindingID, rawData))
++		return b
++	}
+ 	if len(rules) == 0 {
+ 		// No rules — store as raw only
+-		rawJSON, _ := json.Marshal(dm.maskRawData(bindingID, rawData))
+ 		return &MappedData{
+ 			Columns:      make(map[string]interface{}),
+ 			EnrichedData: make(map[string]interface{}),
+-			RawJSON:      rawJSON,
++			RawJSON:      marshalRaw(),
+ 		}, nil
+ 	}
+ 
+@@ -112,19 +129,24 @@ func (dm *DynamicMapper) MapData(ctx context.Context, bindingID int64, rawData m
+ 				zap.String("target_type", rule.DataType),
+ 				zap.Error(err),
+ 			)
+-			columns[rule.TargetColumn] = dm.maybeMaskColumn(bindingID, rule, val)
++			if skipMask {
++				columns[rule.TargetColumn] = val
++			} else {
++				columns[rule.TargetColumn] = dm.maybeMaskColumn(bindingID, rule, val)
++			}
+ 			continue
+ 		}
+-		columns[rule.TargetColumn] = dm.maybeMaskColumn(bindingID, rule, converted)
++		if skipMask {
++			columns[rule.TargetColumn] = converted
++		} else {
++			columns[rule.TargetColumn] = dm.maybeMaskColumn(bindingID, rule, converted)
++		}
+ 	}
+ 
+-	// Lưu nguyên vẹn rawData của nguồn vào _raw_data (sau khi áp dụng masking nếu có)
+-	rawJSON, _ := json.Marshal(dm.maskRawData(bindingID, rawData))
+-
+ 	return &MappedData{
+ 		Columns:      columns,
+ 		EnrichedData: enriched,
+-		RawJSON:      rawJSON,
++		RawJSON:      marshalRaw(),
+ 	}, nil
+ }
+ 
+@@ -231,11 +253,8 @@ func convertType(val interface{}, dataType string) (interface{}, error) {
+ 		// `json.Marshal([]byte)` behaviour which base64-encodes the bytes.
+ 		return val, nil
+ 	default: // TEXT, VARCHAR, etc.
+-		switch val.(type) {
+-		case map[string]interface{}, []interface{}:
+-			if b, err := json.Marshal(val); err == nil {
+-				return string(b), nil
+-			}
++		if jsonText, ok := marshalCompositeToText(val); ok {
++			return jsonText, nil
+ 		}
+ 		return fmt.Sprintf("%v", val), nil
+ 	}
+@@ -346,7 +365,7 @@ func toTimestamp(val interface{}) (interface{}, error) {
+ // {"$date": "2026-01-01T00:00:00Z"} → time.Time
+ func unwrapMongoTypes(val interface{}) interface{} {
+ 	m, ok := val.(map[string]interface{})
+-	if !ok {
++	if !ok || len(m) != 1 {
+ 		return val
+ 	}
+ 	if oid, ok := m["$oid"]; ok {
+diff --git a/internal/service/shadow/schema_adapter_coerce.go b/internal/service/shadow/schema_adapter_coerce.go
+index 497b076..1c629bb 100644
+--- a/internal/service/shadow/schema_adapter_coerce.go
++++ b/internal/service/shadow/schema_adapter_coerce.go
+@@ -8,6 +8,7 @@ import (
+ 	"strings"
+ 	"time"
+ 
++	"go.mongodb.org/mongo-driver/bson"
+ 	"go.uber.org/zap"
+ )
+ 
+@@ -29,15 +30,11 @@ func (sa *SchemaAdapter) CoerceValue(schema *TableSchema, colName string, val in
+ 	}
+ 
+ 	if colType == "character varying" || colType == "text" || colType == "varchar" {
+-		switch val.(type) {
+-		case string:
++		if _, isStr := val.(string); isStr {
+ 			// pass through
+-		case map[string]interface{}, []interface{}:
+-			if b, err := json.Marshal(val); err == nil {
+-				return string(b)
+-			}
+-			return fmt.Sprintf("%v", val)
+-		default:
++		} else if jsonText, ok := marshalCompositeToText(val); ok {
++			return jsonText
++		} else {
+ 			return fmt.Sprintf("%v", val)
+ 		}
+ 	}
+@@ -87,6 +84,14 @@ func coerceToIntOrNull(logger *zap.Logger, colName string, val interface{}) inte
+ 		return int64(v)
+ 	case float64:
+ 		return int64(v)
++	case json.Number:
++		if n, err := v.Int64(); err == nil {
++			return n
++		}
++		if f, err := v.Float64(); err == nil {
++			return int64(f)
++		}
++		return nil
+ 	case bool:
+ 		if v {
+ 			return int64(1)
+@@ -121,6 +126,11 @@ func coerceToFloatOrNull(logger *zap.Logger, colName string, val interface{}) in
+ 	switch v := val.(type) {
+ 	case float32, float64, int, int8, int16, int32, int64, uint, uint8, uint16, uint32, uint64:
+ 		return v
++	case json.Number:
++		if f, err := v.Float64(); err == nil {
++			return f
++		}
++		return nil
+ 	case bool:
+ 		if v {
+ 			return float64(1)
+@@ -395,3 +405,59 @@ func float64ToTime(f float64) time.Time {
+ 	return time.Unix(int64(f), 0).UTC()
+ }
+ 
++// marshalCompositeToText serializes composite Go and BSON values (maps, slices,
++// bson.M/A/D) to JSON strings so TEXT/VARCHAR shadow columns preserve object keys
++// instead of falling back to Go's fmt.Sprintf("%v") ("map[k:v]") format.
++func marshalCompositeToText(val interface{}) (string, bool) {
++	switch v := val.(type) {
++	case map[string]interface{}, []interface{}, []map[string]interface{}, bson.M, bson.A, bson.D:
++		if b, err := json.Marshal(normalizeBSONForJSON(v)); err == nil {
++			return string(b), true
++		}
++	}
++	return "", false
++}
++
++func normalizeBSONForJSON(v interface{}) interface{} {
++	switch x := v.(type) {
++	case bson.D:
++		out := make(map[string]interface{}, len(x))
++		for _, elem := range x {
++			out[elem.Key] = normalizeBSONForJSON(elem.Value)
++		}
++		return out
++	case bson.M:
++		out := make(map[string]interface{}, len(x))
++		for k, item := range x {
++			out[k] = normalizeBSONForJSON(item)
++		}
++		return out
++	case map[string]interface{}:
++		out := make(map[string]interface{}, len(x))
++		for k, item := range x {
++			out[k] = normalizeBSONForJSON(item)
++		}
++		return out
++	case bson.A:
++		out := make([]interface{}, len(x))
++		for i, item := range x {
++			out[i] = normalizeBSONForJSON(item)
++		}
++		return out
++	case []interface{}:
++		out := make([]interface{}, len(x))
++		for i, item := range x {
++			out[i] = normalizeBSONForJSON(item)
++		}
++		return out
++	case []map[string]interface{}:
++		out := make([]interface{}, len(x))
++		for i, item := range x {
++			out[i] = normalizeBSONForJSON(item)
++		}
++		return out
++	default:
++		return v
++	}
++}
++
+diff --git a/internal/sinkworker/utils.go b/internal/sinkworker/utils.go
+index 88be250..3c0fa03 100644
+--- a/internal/sinkworker/utils.go
++++ b/internal/sinkworker/utils.go
+@@ -12,24 +12,12 @@ import (
+ 	"time"
+ 
+ 	"centralized-data-service/internal/naming"
++	kafkapkg "centralized-data-service/pkgs/kafka"
+ 	"go.mongodb.org/mongo-driver/bson"
+ )
+ 
+ func unwrapAvroUnion(v any) any {
+-	if v == nil {
+-		return nil
+-	}
+-	m, ok := v.(map[string]any)
+-	if !ok || len(m) != 1 {
+-		return v
+-	}
+-	for k, val := range m {
+-		if strings.HasPrefix(k, "$") {
+-			return v
+-		}
+-		return val
+-	}
+-	return v
++	return kafkapkg.UnwrapAvroUnion(v)
+ }
+ 
+ func decodeAfter(raw any) (map[string]any, error) {
+diff --git a/pkgs/kafka/avro.go b/pkgs/kafka/avro.go
+index 24203c3..4f0001c 100644
+--- a/pkgs/kafka/avro.go
++++ b/pkgs/kafka/avro.go
+@@ -114,16 +114,117 @@ func fixAvroNames(v interface{}) {
+ 	}
+ }
+ 
+-// UnwrapAvroUnion extracts value from goavro union decode.
+-// goavro decodes union ["null","string"] as nil or map[string]interface{}{"string": "value"}
++// UnwrapAvroUnion extracts the inner value from a goavro union decode.
++// goavro decodes union ["null", T] as nil or map[string]interface{}{"<avroType>": val}.
++// Plain single-key business objects (e.g. {"name": "samsung s23"}) and MongoDB Extended JSON
++// wrappers (e.g. {"$oid": "..."}) are never unwrapped.
+ func UnwrapAvroUnion(v interface{}) interface{} {
+ 	if v == nil {
+ 		return nil
+ 	}
+-	if m, ok := v.(map[string]interface{}); ok && len(m) == 1 {
+-		for _, val := range m {
++	m, ok := v.(map[string]interface{})
++	if !ok || len(m) != 1 {
++		return v
++	}
++	for k, val := range m {
++		if isAvroUnionEntry(k, val) {
+ 			return val
+ 		}
++		return v
+ 	}
+ 	return v
+ }
++
++func isAvroUnionEntry(key string, val interface{}) bool {
++	if key == "" || strings.HasPrefix(key, "$") {
++		return false
++	}
++	switch key {
++	case "null":
++		return val == nil
++	case "boolean":
++		_, ok := val.(bool)
++		return ok
++	case "int":
++		switch val.(type) {
++		case int32, int, int64, float64, json.Number:
++			return true
++		}
++		return false
++	case "long":
++		switch val.(type) {
++		case int64, int, int32, float64, json.Number:
++			return true
++		}
++		return false
++	case "float":
++		switch val.(type) {
++		case float32, float64, json.Number:
++			return true
++		}
++		return false
++	case "double":
++		switch val.(type) {
++		case float64, float32, json.Number:
++			return true
++		}
++		return false
++	case "bytes":
++		switch val.(type) {
++		case []byte, string:
++			return true
++		}
++		return false
++	case "string":
++		_, ok := val.(string)
++		return ok
++	case "array":
++		_, ok := val.([]interface{})
++		return ok
++	case "map":
++		_, ok := val.(map[string]interface{})
++		return ok
++	}
++	return isQualifiedAvroUnionEntry(key, val)
++}
++
++// isQualifiedAvroUnionEntry matches namespaced Avro named types (record/enum/fixed)
++// and goavro logical union keys (e.g. "io.debezium.connector.postgresql.Source",
++// "long.timestamp-millis") while rejecting dotted lowercase business keys such as
++// {"device.name": "samsung s23"}.
++func isQualifiedAvroUnionEntry(key string, val interface{}) bool {
++	if !strings.Contains(key, ".") || strings.HasPrefix(key, ".") || strings.HasSuffix(key, ".") {
++		return false
++	}
++	segs := strings.Split(key, ".")
++	for _, seg := range segs {
++		if len(seg) == 0 {
++			return false
++		}
++		for i := 0; i < len(seg); i++ {
++			c := seg[i]
++			isAlpha := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
++			isDigit := c >= '0' && c <= '9'
++			if i == 0 && !isAlpha {
++				return false
++			}
++			if i > 0 && !isAlpha && !isDigit && c != '-' {
++				return false
++			}
++		}
++	}
++	// goavro logical types: "<primitive>.<logicalType>" (e.g. "long.timestamp-millis", "int.date", "bytes.decimal")
++	if len(segs) == 2 {
++		switch segs[0] {
++		case "int", "long", "bytes", "fixed", "string":
++			return true
++		}
++	}
++	// Namespaced Avro record/fixed values or PascalCase named types (e.g. "...Source", "...Value")
++	switch val.(type) {
++	case map[string]interface{}, []byte:
++		return true
++	}
++	last := segs[len(segs)-1]
++	return len(last) > 0 && last[0] >= 'A' && last[0] <= 'Z'
++}
+diff --git a/pkgs/kafka/avro_test.go b/pkgs/kafka/avro_test.go
+index a7dfa23..71be8a7 100644
+--- a/pkgs/kafka/avro_test.go
++++ b/pkgs/kafka/avro_test.go
+@@ -5,6 +5,7 @@ import (
+ 	"encoding/json"
+ 	"net/http"
+ 	"net/http/httptest"
++	"reflect"
+ 	"testing"
+ 
+ 	"github.com/linkedin/goavro/v2"
+@@ -125,3 +126,71 @@ func TestUnwrapAvroUnion(t *testing.T) {
+ 		t.Errorf("expected 42, got %v", UnwrapAvroUnion(42))
+ 	}
+ }
++
++func TestUnwrapAvroUnion_PreservesBusinessObjectAndExtJSON(t *testing.T) {
++	cases := []struct {
++		name string
++		in   interface{}
++		want interface{}
++	}{
++		{
++			name: "single-key business object deviceInfo preserved",
++			in:   map[string]interface{}{"name": "samsung s23"},
++			want: map[string]interface{}{"name": "samsung s23"},
++		},
++		{
++			name: "single-key BSON oid preserved",
++			in:   map[string]interface{}{"$oid": "693f8ee6190816bcb7188bc7"},
++			want: map[string]interface{}{"$oid": "693f8ee6190816bcb7188bc7"},
++		},
++		{
++			name: "mismatched runtime type for string key preserved",
++			in:   map[string]interface{}{"string": 12345},
++			want: map[string]interface{}{"string": 12345},
++		},
++		{
++			name: "qualified Avro record union unwrapped",
++			in:   map[string]interface{}{"io.debezium.connector.mongodb.Source": map[string]interface{}{"db": "pbs"}},
++			want: map[string]interface{}{"db": "pbs"},
++		},
++		{
++			name: "Avro logical type union unwrapped",
++			in:   map[string]interface{}{"long.timestamp-millis": int64(1765773013801)},
++			want: int64(1765773013801),
++		},
++		{
++			name: "Avro boolean union unwrapped",
++			in:   map[string]interface{}{"boolean": true},
++			want: true,
++		},
++		{
++			name: "Avro int union unwrapped",
++			in:   map[string]interface{}{"int": int32(7)},
++			want: int32(7),
++		},
++		{
++			name: "Avro array union unwrapped",
++			in:   map[string]interface{}{"array": []interface{}{"a", "b"}},
++			want: []interface{}{"a", "b"},
++		},
++		{
++			name: "dotted key starting with digit preserved",
++			in:   map[string]interface{}{"1.0": "release"},
++			want: map[string]interface{}{"1.0": "release"},
++		},
++		{
++			name: "dotted lowercase business key preserved",
++			in:   map[string]interface{}{"device.name": "samsung s23"},
++			want: map[string]interface{}{"device.name": "samsung s23"},
++		},
++	}
++
++	for _, tc := range cases {
++		t.Run(tc.name, func(t *testing.T) {
++			got := UnwrapAvroUnion(tc.in)
++			if !reflect.DeepEqual(got, tc.want) {
++				t.Errorf("UnwrapAvroUnion(%#v) = %#v, want %#v", tc.in, got, tc.want)
++			}
++		})
++	}
++}
+diff --git a/test/internal/sinkworker/sinkworker_test.go b/test/internal/sinkworker/sinkworker_test.go
+index d6cfc80..67a1423 100644
+--- a/test/internal/sinkworker/sinkworker_test.go
++++ b/test/internal/sinkworker/sinkworker_test.go
+@@ -227,6 +227,9 @@ func TestIsSnapshotEvent(t *testing.T) {
+ 		{"bool-true", map[string]any{
+ 			"source": map[string]any{"snapshot": true, "dummy": "val"},
+ 		}, true},
++		{"single-key-source-snapshot-true-without-dummy", map[string]any{
++			"source": map[string]any{"snapshot": "true"},
++		}, true},
+ 	}
+ 	for _, c := range cases {
+ 		if got := sinkworker.IsSnapshotEventForTest(c.env); got != c.want {
+@@ -265,3 +268,31 @@ func TestBuildUpsertSQLSnapshot(t *testing.T) {
+ 		t.Errorf("values len %d != keys len %d", len(values), len(rec))
+ 	}
+ }
++
++func TestDecodeAfter_PreservesSingleKeyDeviceInfo(t *testing.T) {
++	// 1) Avro union wrapped MongoDB JSON string
++	avroAfter := map[string]any{
++		"string": `{"_id":{"$oid":"693f8ee6190816bcb7188bc7"},"deviceInfo":{"name":"samsung s23"}}`,
++	}
++	got, err := sinkworker.DecodeAfterForTest(avroAfter)
++	if err != nil {
++		t.Fatalf("DecodeAfterForTest(avro string) err: %v", err)
++	}
++	dev, ok := got["deviceInfo"].(map[string]any)
++	if !ok || dev["name"] != "samsung s23" {
++		t.Fatalf("expected deviceInfo={name:samsung s23}, got %#v", got["deviceInfo"])
++	}
++
++	// 2) Single-field map after (no Avro union wrapper) must NOT be stripped
++	singleKeyDoc := map[string]any{
++		"deviceInfo": map[string]any{"name": "samsung s23"},
++	}
++	gotObj, err := sinkworker.DecodeAfterForTest(singleKeyDoc)
++	if err != nil {
++		t.Fatalf("DecodeAfterForTest(single-key map) err: %v", err)
++	}
++	devObj, ok := gotObj["deviceInfo"].(map[string]any)
++	if !ok || devObj["name"] != "samsung s23" {
++		t.Fatalf("expected preserved single-key doc deviceInfo={name:samsung s23}, got %#v", gotObj)
++	}
++}

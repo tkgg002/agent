@@ -1,0 +1,1529 @@
+[
+  {
+    "id": "S-RC",
+    "kind": "solution",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 13-23, S1 shows that heal-seg-a, prune-seg-a, recon-heal-legacy, and empty orphan_prune triggered_by fell into hookTrigger = 'kafka-consumer-hook' and were silently skipped by shouldSkipDisabledRealtimeBatch when post_ingest had is_enabled = false.",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "13-23",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:13-23\n### 1.1. `S1` (`B-LOG-03`, `CP-4`) — **ĐÚNG 100% (`VERIFIED` — Lỗi thật làm rơi lệnh Heal/Prune khi tắt `post_ingest`)**\n- **REF:**\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_execute_heal_handler.go:280,311` (`\"heal-seg-a\"`, `\"prune-seg-a\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_check_heal_handler.go:309` (`\"recon-heal-legacy\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:565-573` (không gửi `\"triggered_by\"`, chỉ gửi `\"_source_ids\": orphans`, không có `\"events\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_handler.go:184-196,625` & `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_realtime_gate.go:84-96`\n- **Cơ chế gây lỗi thực tế:**\n  1. Ở bước đầu `handleTransmuteShadowWithOutcome` (`transmute_handler.go:176`), `isRealtimePostIngestTrigger` trả `false` cho `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và `\"\"` $\\rightarrow$ chúng đi qua được cổng 1.\n  2. Nhưng ngay dòng `184-196`, `switch req.TriggeredBy` do em tự đoán `\"heal\"`, `\"recon-heal\"`, `\"execute-heal\"` nên cả 4 luồng thật trên đều rơi vào mặc định `hookTrigger = \"kafka-consumer-hook\"`.\n  3. Khi xuống `runDebouncedGroup` (`transmute_handler.go:625`), `shouldSkipDisabledRealtimeBatch` thấy `triggeredBy == \"kafka-consumer-hook\"` và bảng `cdc_system.transmute_schedule` có dòng `(mode='post_ingest', is_enabled=false)` $\\rightarrow$ trả `true`, gọi `t.complete(nil)` (`Ack`) và bỏ qua toàn bộ mẻ mà không ghi/xóa trên Master!",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6543,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8978,
+                "INCORRECT": 0.0825,
+                "UNSUPPORTED": 0.0196
+              },
+              "confidence": 0.6543,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 917,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 13-23, S1 shows that heal-seg-a, prune-seg-a, recon-heal-legacy, and empty orphan_prune triggered_by fell into hookTrigger = 'kafka-consumer-hook' and were silently skipped by shouldSkipDisabledRealtimeBatch when post_ingest had is_enabled = false.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:13-23\n### 1.1. `S1` (`B-LOG-03`, `CP-4`) — **ĐÚNG 100% (`VERIFIED` — Lỗi thật làm rơi lệnh Heal/Prune khi tắt `post_ingest`)**\n- **REF:**\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_execute_heal_handler.go:280,311` (`\"heal-seg-a\"`, `\"prune-seg-a\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_check_heal_handler.go:309` (`\"recon-heal-legacy\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:565-573` (không gửi `\"triggered_by\"`, chỉ gửi `\"_source_ids\": orphans`, không có `\"events\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_handler.go:184-196,625` & `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_realtime_gate.go:84-96`\n- **Cơ chế gây lỗi thực tế:**\n  1. Ở bước đầu `handleTransmuteShadowWithOutcome` (`transmute_handler.go:176`), `isRealtimePostIngestTrigger` trả `false` cho `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và `\"\"` $\\rightarrow$ chúng đi qua được cổng 1.\n  2. Nhưng ngay dòng `184-196`, `switch req.TriggeredBy` do em tự đoán `\"heal\"`, `\"recon-heal\"`, `\"execute-heal\"` nên cả 4 luồng thật trên đều rơi vào mặc định `hookTrigger = \"kafka-consumer-hook\"`.\n  3. Khi xuống `runDebouncedGroup` (`transmute_handler.go:625`), `shouldSkipDisabledRealtimeBatch` thấy `triggeredBy == \"kafka-consumer-hook\"` và bảng `cdc_system.transmute_schedule` có dòng `(mode='post_ingest', is_enabled=false)` $\\rightarrow$ trả `true`, gọi `t.complete(nil)` (`Ack`) và bỏ qua toàn bộ mẻ mà không ghi/xóa trên Master!",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.1281,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.4142,
+                "INCORRECT": 0.4781,
+                "UNSUPPORTED": 0.1077
+              },
+              "confidence": 0.1281,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 923,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:13-23\n### 1.1. `S1` (`B-LOG-03`, `CP-4`) — **ĐÚNG 100% (`VERIFIED` — Lỗi thật làm rơi lệnh Heal/Prune khi tắt `post_ingest`)**\n- **REF:**\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_execute_heal_handler.go:280,311` (`\"heal-seg-a\"`, `\"prune-seg-a\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_check_heal_handler.go:309` (`\"recon-heal-legacy\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:565-573` (không gửi `\"triggered_by\"`, chỉ gửi `\"_source_ids\": orphans`, không có `\"events\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_handler.go:184-196,625` & `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_realtime_gate.go:84-96`\n- **Cơ chế gây lỗi thực tế:**\n  1. Ở bước đầu `handleTransmuteShadowWithOutcome` (`transmute_handler.go:176`), `isRealtimePostIngestTrigger` trả `false` cho `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và `\"\"` $\\rightarrow$ chúng đi qua được cổng 1.\n  2. Nhưng ngay dòng `184-196`, `switch req.TriggeredBy` do em tự đoán `\"heal\"`, `\"recon-heal\"`, `\"execute-heal\"` nên cả 4 luồng thật trên đều rơi vào mặc định `hookTrigger = \"kafka-consumer-hook\"`.\n  3. Khi xuống `runDebouncedGroup` (`transmute_handler.go:625`), `shouldSkipDisabledRealtimeBatch` thấy `triggeredBy == \"kafka-consumer-hook\"` và bảng `cdc_system.transmute_schedule` có dòng `(mode='post_ingest', is_enabled=false)` $\\rightarrow$ trả `true`, gọi `t.complete(nil)` (`Ack`) và bỏ qua toàn bộ mẻ mà không ghi/xóa trên Master!",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 13-23, S1 shows that heal-seg-a, prune-seg-a, recon-heal-legacy, and empty orphan_prune triggered_by fell into hookTrigger = 'kafka-consumer-hook' and were silently skipped by shouldSkipDisabledRealtimeBatch when post_ingest had is_enabled = false."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9034,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9876,
+                "NO": 0.0124
+              },
+              "confidence": 0.9034,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 856,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:13-23\n### 1.1. `S1` (`B-LOG-03`, `CP-4`) — **ĐÚNG 100% (`VERIFIED` — Lỗi thật làm rơi lệnh Heal/Prune khi tắt `post_ingest`)**\n- **REF:**\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_execute_heal_handler.go:280,311` (`\"heal-seg-a\"`, `\"prune-seg-a\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_check_heal_handler.go:309` (`\"recon-heal-legacy\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:565-573` (không gửi `\"triggered_by\"`, chỉ gửi `\"_source_ids\": orphans`, không có `\"events\"`)\n  - `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_handler.go:184-196,625` & `/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_realtime_gate.go:84-96`\n- **Cơ chế gây lỗi thực tế:**\n  1. Ở bước đầu `handleTransmuteShadowWithOutcome` (`transmute_handler.go:176`), `isRealtimePostIngestTrigger` trả `false` cho `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và `\"\"` $\\rightarrow$ chúng đi qua được cổng 1.\n  2. Nhưng ngay dòng `184-196`, `switch req.TriggeredBy` do em tự đoán `\"heal\"`, `\"recon-heal\"`, `\"execute-heal\"` nên cả 4 luồng thật trên đều rơi vào mặc định `hookTrigger = \"kafka-consumer-hook\"`.\n  3. Khi xuống `runDebouncedGroup` (`transmute_handler.go:625`), `shouldSkipDisabledRealtimeBatch` thấy `triggeredBy == \"kafka-consumer-hook\"` và bảng `cdc_system.transmute_schedule` có dòng `(mode='post_ingest', is_enabled=false)` $\\rightarrow$ trả `true`, gọi `t.complete(nil)` (`Ack`) và bỏ qua toàn bộ mẻ mà không ghi/xóa trên Master!",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 13-23, S1 shows that heal-seg-a, prune-seg-a, recon-heal-legacy, and empty orphan_prune triggered_by fell into hookTrigger = 'kafka-consumer-hook' and were silently skipped by shouldSkipDisabledRealtimeBatch when post_ingest had is_enabled = false."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "S-FIX",
+    "kind": "solution",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 49-56, S1 through S3 map 1-to-1 onto resolveShadowHookTrigger, shadow-only InvalidateConnectionAdapter, SinkWorker subscription tracking and Close(), updated cache comment, and checkRealtimeBatchDisabled with retry-on-error and per-flush memoization.",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "49-56",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:49-56\n| Mục | Tệp sửa | Giải pháp kỹ thuật |\n| :--- | :--- | :--- |\n| **`S1`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go`, `internal/handler/master/transmute_realtime_gate_test.go` | - Viết hàm `resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string` dựa trên kiểm kê 100% điểm phát thật:<br/>  1) `\"batch-buffer\"`, `\"sinkworker\"`, `\"kafka-consumer-hook\"` $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  2) `\"snapshot\"`, `\"snapshot-hook\"` $\\rightarrow$ `\"snapshot-hook\"`.<br/>  3) `\"\"` (rỗng): nếu `!hasEvents` (`recon_tier_a.go:566-572` `orphan_prune` chỉ gửi `_source_ids`) $\\rightarrow$ `\"orphan-prune\"`; nếu `hasEvents` (payload test legacy) $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  4) **Mọi `triggeredBy` khác rỗng còn lại** (`\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"`, `\"heal-segment-a\"`, `\"bridge-oplog\"`, `\"batch-transform\"`, ...) $\\rightarrow$ **giữ nguyên 100% nhãn gốc**, tuyệt đối không ghi đè về `\"kafka-consumer-hook\"`!<br/>- Mở rộng `transmute_realtime_gate_test.go` trên PostgreSQL 15 + JetStream thật để kiểm chứng đủ cả `\"bridge-oplog\"`, `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và payload rỗng không `events` của `orphan_prune` đều chạy thành công vào Master ngay cả khi `post_ingest` đang `is_enabled = false`. |\n| **`S2 #1`** | `internal/handler/shadow/batch_buffer_lifecycle.go`, `internal/handler/shadow/batch_buffer_post_ingest_invalidate_test.go` | - Thu gọn `InvalidateConnectionAdapter(connKey)` chỉ xóa `\"shadow:\" + connKey` đúng với vai trò thật của `BatchBuffer` accompanied bởi doc-comment chuẩn xác; cập nhật unit test tương ứng. |\n| **`S2 #2`** | `internal/sinkworker/worker.go`, `cmd/sinkworker/main.go` | - Lưu `subs []*nats.Subscription` trong `SinkWorker`, ghi `w.logger.Warn(...)` nếu `Subscribe` trả lỗi, bổ sung `func (w *SinkWorker) Close()` gọi `Unsubscribe()` sạch sẽ và gắn `defer sw.Close()` + `defer nc.Close()` trong `cmd/sinkworker/main.go`. |\n| **`S3 #1`** | `internal/handler/shadow/batch_buffer_fanout_cache.go` | - Đồng bộ chính xác doc-comment dòng `14–16` khớp với giới hạn `postIngestFailOpenTTL` (`5s`). |\n| **`S3 #2`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go` | - Đổi sang `checkRealtimeBatchDisabled(ctx, masterBindingID, triggeredBy) (bool, error)`: khi truy vấn Control-Plane DB trả `err != nil`, trả lỗi transient về `t.complete(err)` để JetStream `NakWithDelay` retry nhất quán 100% với tầng `handleTransmuteShadowWithOutcome` (bỏ hẳn fail-open bất nhất).<br/>- Trong `runDebouncedTransmute(ctx, batch)`, cache kết quả kiểm tra trong phạm vi 1 lần flush (`checkedDisabled map[int64]bool`) để nếu 1 mẻ tách nhiều `event_date` cũng chỉ tốn tối đa 1 query theo `masterBindingID`. |",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.8111,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9563,
+                "INCORRECT": 0.0289,
+                "UNSUPPORTED": 0.0148
+              },
+              "confidence": 0.8111,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 49-56, S1 through S3 map 1-to-1 onto resolveShadowHookTrigger, shadow-only InvalidateConnectionAdapter, SinkWorker subscription tracking and Close(), updated cache comment, and checkRealtimeBatchDisabled with retry-on-error and per-flush memoization.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:49-56\n| Mục | Tệp sửa | Giải pháp kỹ thuật |\n| :--- | :--- | :--- |\n| **`S1`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go`, `internal/handler/master/transmute_realtime_gate_test.go` | - Viết hàm `resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string` dựa trên kiểm kê 100% điểm phát thật:<br/>  1) `\"batch-buffer\"`, `\"sinkworker\"`, `\"kafka-consumer-hook\"` $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  2) `\"snapshot\"`, `\"snapshot-hook\"` $\\rightarrow$ `\"snapshot-hook\"`.<br/>  3) `\"\"` (rỗng): nếu `!hasEvents` (`recon_tier_a.go:566-572` `orphan_prune` chỉ gửi `_source_ids`) $\\rightarrow$ `\"orphan-prune\"`; nếu `hasEvents` (payload test legacy) $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  4) **Mọi `triggeredBy` khác rỗng còn lại** (`\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"`, `\"heal-segment-a\"`, `\"bridge-oplog\"`, `\"batch-transform\"`, ...) $\\rightarrow$ **giữ nguyên 100% nhãn gốc**, tuyệt đối không ghi đè về `\"kafka-consumer-hook\"`!<br/>- Mở rộng `transmute_realtime_gate_test.go` trên PostgreSQL 15 + JetStream thật để kiểm chứng đủ cả `\"bridge-oplog\"`, `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và payload rỗng không `events` của `orphan_prune` đều chạy thành công vào Master ngay cả khi `post_ingest` đang `is_enabled = false`. |\n| **`S2 #1`** | `internal/handler/shadow/batch_buffer_lifecycle.go`, `internal/handler/shadow/batch_buffer_post_ingest_invalidate_test.go` | - Thu gọn `InvalidateConnectionAdapter(connKey)` chỉ xóa `\"shadow:\" + connKey` đúng với vai trò thật của `BatchBuffer` accompanied bởi doc-comment chuẩn xác; cập nhật unit test tương ứng. |\n| **`S2 #2`** | `internal/sinkworker/worker.go`, `cmd/sinkworker/main.go` | - Lưu `subs []*nats.Subscription` trong `SinkWorker`, ghi `w.logger.Warn(...)` nếu `Subscribe` trả lỗi, bổ sung `func (w *SinkWorker) Close()` gọi `Unsubscribe()` sạch sẽ và gắn `defer sw.Close()` + `defer nc.Close()` trong `cmd/sinkworker/main.go`. |\n| **`S3 #1`** | `internal/handler/shadow/batch_buffer_fanout_cache.go` | - Đồng bộ chính xác doc-comment dòng `14–16` khớp với giới hạn `postIngestFailOpenTTL` (`5s`). |\n| **`S3 #2`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go` | - Đổi sang `checkRealtimeBatchDisabled(ctx, masterBindingID, triggeredBy) (bool, error)`: khi truy vấn Control-Plane DB trả `err != nil`, trả lỗi transient về `t.complete(err)` để JetStream `NakWithDelay` retry nhất quán 100% với tầng `handleTransmuteShadowWithOutcome` (bỏ hẳn fail-open bất nhất).<br/>- Trong `runDebouncedTransmute(ctx, batch)`, cache kết quả kiểm tra trong phạm vi 1 lần flush (`checkedDisabled map[int64]bool`) để nếu 1 mẻ tách nhiều `event_date` cũng chỉ tốn tối đa 1 query theo `masterBindingID`. |",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.0775,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5264,
+                "INCORRECT": 0.2761,
+                "UNSUPPORTED": 0.1975
+              },
+              "confidence": 0.0775,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:49-56\n| Mục | Tệp sửa | Giải pháp kỹ thuật |\n| :--- | :--- | :--- |\n| **`S1`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go`, `internal/handler/master/transmute_realtime_gate_test.go` | - Viết hàm `resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string` dựa trên kiểm kê 100% điểm phát thật:<br/>  1) `\"batch-buffer\"`, `\"sinkworker\"`, `\"kafka-consumer-hook\"` $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  2) `\"snapshot\"`, `\"snapshot-hook\"` $\\rightarrow$ `\"snapshot-hook\"`.<br/>  3) `\"\"` (rỗng): nếu `!hasEvents` (`recon_tier_a.go:566-572` `orphan_prune` chỉ gửi `_source_ids`) $\\rightarrow$ `\"orphan-prune\"`; nếu `hasEvents` (payload test legacy) $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  4) **Mọi `triggeredBy` khác rỗng còn lại** (`\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"`, `\"heal-segment-a\"`, `\"bridge-oplog\"`, `\"batch-transform\"`, ...) $\\rightarrow$ **giữ nguyên 100% nhãn gốc**, tuyệt đối không ghi đè về `\"kafka-consumer-hook\"`!<br/>- Mở rộng `transmute_realtime_gate_test.go` trên PostgreSQL 15 + JetStream thật để kiểm chứng đủ cả `\"bridge-oplog\"`, `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và payload rỗng không `events` của `orphan_prune` đều chạy thành công vào Master ngay cả khi `post_ingest` đang `is_enabled = false`. |\n| **`S2 #1`** | `internal/handler/shadow/batch_buffer_lifecycle.go`, `internal/handler/shadow/batch_buffer_post_ingest_invalidate_test.go` | - Thu gọn `InvalidateConnectionAdapter(connKey)` chỉ xóa `\"shadow:\" + connKey` đúng với vai trò thật của `BatchBuffer` accompanied bởi doc-comment chuẩn xác; cập nhật unit test tương ứng. |\n| **`S2 #2`** | `internal/sinkworker/worker.go`, `cmd/sinkworker/main.go` | - Lưu `subs []*nats.Subscription` trong `SinkWorker`, ghi `w.logger.Warn(...)` nếu `Subscribe` trả lỗi, bổ sung `func (w *SinkWorker) Close()` gọi `Unsubscribe()` sạch sẽ và gắn `defer sw.Close()` + `defer nc.Close()` trong `cmd/sinkworker/main.go`. |\n| **`S3 #1`** | `internal/handler/shadow/batch_buffer_fanout_cache.go` | - Đồng bộ chính xác doc-comment dòng `14–16` khớp với giới hạn `postIngestFailOpenTTL` (`5s`). |\n| **`S3 #2`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go` | - Đổi sang `checkRealtimeBatchDisabled(ctx, masterBindingID, triggeredBy) (bool, error)`: khi truy vấn Control-Plane DB trả `err != nil`, trả lỗi transient về `t.complete(err)` để JetStream `NakWithDelay` retry nhất quán 100% với tầng `handleTransmuteShadowWithOutcome` (bỏ hẳn fail-open bất nhất).<br/>- Trong `runDebouncedTransmute(ctx, batch)`, cache kết quả kiểm tra trong phạm vi 1 lần flush (`checkedDisabled map[int64]bool`) để nếu 1 mẻ tách nhiều `event_date` cũng chỉ tốn tối đa 1 query theo `masterBindingID`. |",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 49-56, S1 through S3 map 1-to-1 onto resolveShadowHookTrigger, shadow-only InvalidateConnectionAdapter, SinkWorker subscription tracking and Close(), updated cache comment, and checkRealtimeBatchDisabled with retry-on-error and per-flush memoization."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.3077,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8143,
+                "NO": 0.1857
+              },
+              "confidence": 0.3077,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:49-56\n| Mục | Tệp sửa | Giải pháp kỹ thuật |\n| :--- | :--- | :--- |\n| **`S1`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go`, `internal/handler/master/transmute_realtime_gate_test.go` | - Viết hàm `resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string` dựa trên kiểm kê 100% điểm phát thật:<br/>  1) `\"batch-buffer\"`, `\"sinkworker\"`, `\"kafka-consumer-hook\"` $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  2) `\"snapshot\"`, `\"snapshot-hook\"` $\\rightarrow$ `\"snapshot-hook\"`.<br/>  3) `\"\"` (rỗng): nếu `!hasEvents` (`recon_tier_a.go:566-572` `orphan_prune` chỉ gửi `_source_ids`) $\\rightarrow$ `\"orphan-prune\"`; nếu `hasEvents` (payload test legacy) $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  4) **Mọi `triggeredBy` khác rỗng còn lại** (`\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"`, `\"heal-segment-a\"`, `\"bridge-oplog\"`, `\"batch-transform\"`, ...) $\\rightarrow$ **giữ nguyên 100% nhãn gốc**, tuyệt đối không ghi đè về `\"kafka-consumer-hook\"`!<br/>- Mở rộng `transmute_realtime_gate_test.go` trên PostgreSQL 15 + JetStream thật để kiểm chứng đủ cả `\"bridge-oplog\"`, `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và payload rỗng không `events` của `orphan_prune` đều chạy thành công vào Master ngay cả khi `post_ingest` đang `is_enabled = false`. |\n| **`S2 #1`** | `internal/handler/shadow/batch_buffer_lifecycle.go`, `internal/handler/shadow/batch_buffer_post_ingest_invalidate_test.go` | - Thu gọn `InvalidateConnectionAdapter(connKey)` chỉ xóa `\"shadow:\" + connKey` đúng với vai trò thật của `BatchBuffer` accompanied bởi doc-comment chuẩn xác; cập nhật unit test tương ứng. |\n| **`S2 #2`** | `internal/sinkworker/worker.go`, `cmd/sinkworker/main.go` | - Lưu `subs []*nats.Subscription` trong `SinkWorker`, ghi `w.logger.Warn(...)` nếu `Subscribe` trả lỗi, bổ sung `func (w *SinkWorker) Close()` gọi `Unsubscribe()` sạch sẽ và gắn `defer sw.Close()` + `defer nc.Close()` trong `cmd/sinkworker/main.go`. |\n| **`S3 #1`** | `internal/handler/shadow/batch_buffer_fanout_cache.go` | - Đồng bộ chính xác doc-comment dòng `14–16` khớp với giới hạn `postIngestFailOpenTTL` (`5s`). |\n| **`S3 #2`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go` | - Đổi sang `checkRealtimeBatchDisabled(ctx, masterBindingID, triggeredBy) (bool, error)`: khi truy vấn Control-Plane DB trả `err != nil`, trả lỗi transient về `t.complete(err)` để JetStream `NakWithDelay` retry nhất quán 100% với tầng `handleTransmuteShadowWithOutcome` (bỏ hẳn fail-open bất nhất).<br/>- Trong `runDebouncedTransmute(ctx, batch)`, cache kết quả kiểm tra trong phạm vi 1 lần flush (`checkedDisabled map[int64]bool`) để nếu 1 mẻ tách nhiều `event_date` cũng chỉ tốn tối đa 1 query theo `masterBindingID`. |",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 49-56, S1 through S3 map 1-to-1 onto resolveShadowHookTrigger, shadow-only InvalidateConnectionAdapter, SinkWorker subscription tracking and Close(), updated cache comment, and checkRealtimeBatchDisabled with retry-on-error and per-flush memoization."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "S-IMPACT",
+    "kind": "solution",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 47-51, transmute_handler.go stays <= 793 lines, recon_tier_a.go is untouched, and integration tests cover bridge-oplog, heal-seg-a, prune-seg-a, recon-heal-legacy, and orphan_prune when post_ingest is disabled.",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "47-52",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:47-52\nÁnh xạ **1-1** cho cả 5 điểm, giữ `NOW <= HEAD` trên `transmute_handler.go` và `0` thay đổi trong `forbidden_ifelse_files` (`recon_tier_a.go`):\n\n| Mục | Tệp sửa | Giải pháp kỹ thuật |\n| :--- | :--- | :--- |\n| **`S1`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go`, `internal/handler/master/transmute_realtime_gate_test.go` | - Viết hàm `resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string` dựa trên kiểm kê 100% điểm phát thật:<br/>  1) `\"batch-buffer\"`, `\"sinkworker\"`, `\"kafka-consumer-hook\"` $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  2) `\"snapshot\"`, `\"snapshot-hook\"` $\\rightarrow$ `\"snapshot-hook\"`.<br/>  3) `\"\"` (rỗng): nếu `!hasEvents` (`recon_tier_a.go:566-572` `orphan_prune` chỉ gửi `_source_ids`) $\\rightarrow$ `\"orphan-prune\"`; nếu `hasEvents` (payload test legacy) $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  4) **Mọi `triggeredBy` khác rỗng còn lại** (`\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"`, `\"heal-segment-a\"`, `\"bridge-oplog\"`, `\"batch-transform\"`, ...) $\\rightarrow$ **giữ nguyên 100% nhãn gốc**, tuyệt đối không ghi đè về `\"kafka-consumer-hook\"`!<br/>- Mở rộng `transmute_realtime_gate_test.go` trên PostgreSQL 15 + JetStream thật để kiểm chứng đủ cả `\"bridge-oplog\"`, `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và payload rỗng không `events` của `orphan_prune` đều chạy thành công vào Master ngay cả khi `post_ingest` đang `is_enabled = false`. |\n| **`S2 #1`** | `internal/handler/shadow/batch_buffer_lifecycle.go`, `internal/handler/shadow/batch_buffer_post_ingest_invalidate_test.go` | - Thu gọn `InvalidateConnectionAdapter(connKey)` chỉ xóa `\"shadow:\" + connKey` đúng với vai trò thật của `BatchBuffer` accompanied bởi doc-comment chuẩn xác; cập nhật unit test tương ứng. |",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5781,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8712,
+                "INCORRECT": 0.0891,
+                "UNSUPPORTED": 0.0397
+              },
+              "confidence": 0.5781,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 917,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 47-51, transmute_handler.go stays <= 793 lines, recon_tier_a.go is untouched, and integration tests cover bridge-oplog, heal-seg-a, prune-seg-a, recon-heal-legacy, and orphan_prune when post_ingest is disabled.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:47-52\nÁnh xạ **1-1** cho cả 5 điểm, giữ `NOW <= HEAD` trên `transmute_handler.go` và `0` thay đổi trong `forbidden_ifelse_files` (`recon_tier_a.go`):\n\n| Mục | Tệp sửa | Giải pháp kỹ thuật |\n| :--- | :--- | :--- |\n| **`S1`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go`, `internal/handler/master/transmute_realtime_gate_test.go` | - Viết hàm `resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string` dựa trên kiểm kê 100% điểm phát thật:<br/>  1) `\"batch-buffer\"`, `\"sinkworker\"`, `\"kafka-consumer-hook\"` $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  2) `\"snapshot\"`, `\"snapshot-hook\"` $\\rightarrow$ `\"snapshot-hook\"`.<br/>  3) `\"\"` (rỗng): nếu `!hasEvents` (`recon_tier_a.go:566-572` `orphan_prune` chỉ gửi `_source_ids`) $\\rightarrow$ `\"orphan-prune\"`; nếu `hasEvents` (payload test legacy) $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  4) **Mọi `triggeredBy` khác rỗng còn lại** (`\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"`, `\"heal-segment-a\"`, `\"bridge-oplog\"`, `\"batch-transform\"`, ...) $\\rightarrow$ **giữ nguyên 100% nhãn gốc**, tuyệt đối không ghi đè về `\"kafka-consumer-hook\"`!<br/>- Mở rộng `transmute_realtime_gate_test.go` trên PostgreSQL 15 + JetStream thật để kiểm chứng đủ cả `\"bridge-oplog\"`, `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và payload rỗng không `events` của `orphan_prune` đều chạy thành công vào Master ngay cả khi `post_ingest` đang `is_enabled = false`. |\n| **`S2 #1`** | `internal/handler/shadow/batch_buffer_lifecycle.go`, `internal/handler/shadow/batch_buffer_post_ingest_invalidate_test.go` | - Thu gọn `InvalidateConnectionAdapter(connKey)` chỉ xóa `\"shadow:\" + connKey` đúng với vai trò thật của `BatchBuffer` accompanied bởi doc-comment chuẩn xác; cập nhật unit test tương ứng. |",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.6107,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8875,
+                "INCORRECT": 0.0668,
+                "UNSUPPORTED": 0.0457
+              },
+              "confidence": 0.6107,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 923,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:47-52\nÁnh xạ **1-1** cho cả 5 điểm, giữ `NOW <= HEAD` trên `transmute_handler.go` và `0` thay đổi trong `forbidden_ifelse_files` (`recon_tier_a.go`):\n\n| Mục | Tệp sửa | Giải pháp kỹ thuật |\n| :--- | :--- | :--- |\n| **`S1`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go`, `internal/handler/master/transmute_realtime_gate_test.go` | - Viết hàm `resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string` dựa trên kiểm kê 100% điểm phát thật:<br/>  1) `\"batch-buffer\"`, `\"sinkworker\"`, `\"kafka-consumer-hook\"` $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  2) `\"snapshot\"`, `\"snapshot-hook\"` $\\rightarrow$ `\"snapshot-hook\"`.<br/>  3) `\"\"` (rỗng): nếu `!hasEvents` (`recon_tier_a.go:566-572` `orphan_prune` chỉ gửi `_source_ids`) $\\rightarrow$ `\"orphan-prune\"`; nếu `hasEvents` (payload test legacy) $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  4) **Mọi `triggeredBy` khác rỗng còn lại** (`\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"`, `\"heal-segment-a\"`, `\"bridge-oplog\"`, `\"batch-transform\"`, ...) $\\rightarrow$ **giữ nguyên 100% nhãn gốc**, tuyệt đối không ghi đè về `\"kafka-consumer-hook\"`!<br/>- Mở rộng `transmute_realtime_gate_test.go` trên PostgreSQL 15 + JetStream thật để kiểm chứng đủ cả `\"bridge-oplog\"`, `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và payload rỗng không `events` của `orphan_prune` đều chạy thành công vào Master ngay cả khi `post_ingest` đang `is_enabled = false`. |\n| **`S2 #1`** | `internal/handler/shadow/batch_buffer_lifecycle.go`, `internal/handler/shadow/batch_buffer_post_ingest_invalidate_test.go` | - Thu gọn `InvalidateConnectionAdapter(connKey)` chỉ xóa `\"shadow:\" + connKey` đúng với vai trò thật của `BatchBuffer` accompanied bởi doc-comment chuẩn xác; cập nhật unit test tương ứng. |",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 47-51, transmute_handler.go stays <= 793 lines, recon_tier_a.go is untouched, and integration tests cover bridge-oplog, heal-seg-a, prune-seg-a, recon-heal-legacy, and orphan_prune when post_ingest is disabled."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7685,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9623,
+                "NO": 0.0377
+              },
+              "confidence": 0.7685,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 856,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:47-52\nÁnh xạ **1-1** cho cả 5 điểm, giữ `NOW <= HEAD` trên `transmute_handler.go` và `0` thay đổi trong `forbidden_ifelse_files` (`recon_tier_a.go`):\n\n| Mục | Tệp sửa | Giải pháp kỹ thuật |\n| :--- | :--- | :--- |\n| **`S1`** | `internal/handler/master/transmute_realtime_gate.go`, `internal/handler/master/transmute_handler.go`, `internal/handler/master/transmute_realtime_gate_test.go` | - Viết hàm `resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string` dựa trên kiểm kê 100% điểm phát thật:<br/>  1) `\"batch-buffer\"`, `\"sinkworker\"`, `\"kafka-consumer-hook\"` $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  2) `\"snapshot\"`, `\"snapshot-hook\"` $\\rightarrow$ `\"snapshot-hook\"`.<br/>  3) `\"\"` (rỗng): nếu `!hasEvents` (`recon_tier_a.go:566-572` `orphan_prune` chỉ gửi `_source_ids`) $\\rightarrow$ `\"orphan-prune\"`; nếu `hasEvents` (payload test legacy) $\\rightarrow$ `\"kafka-consumer-hook\"`.<br/>  4) **Mọi `triggeredBy` khác rỗng còn lại** (`\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"`, `\"heal-segment-a\"`, `\"bridge-oplog\"`, `\"batch-transform\"`, ...) $\\rightarrow$ **giữ nguyên 100% nhãn gốc**, tuyệt đối không ghi đè về `\"kafka-consumer-hook\"`!<br/>- Mở rộng `transmute_realtime_gate_test.go` trên PostgreSQL 15 + JetStream thật để kiểm chứng đủ cả `\"bridge-oplog\"`, `\"heal-seg-a\"`, `\"prune-seg-a\"`, `\"recon-heal-legacy\"` và payload rỗng không `events` của `orphan_prune` đều chạy thành công vào Master ngay cả khi `post_ingest` đang `is_enabled = false`. |\n| **`S2 #1`** | `internal/handler/shadow/batch_buffer_lifecycle.go`, `internal/handler/shadow/batch_buffer_post_ingest_invalidate_test.go` | - Thu gọn `InvalidateConnectionAdapter(connKey)` chỉ xóa `\"shadow:\" + connKey` đúng với vai trò thật của `BatchBuffer` accompanied bởi doc-comment chuẩn xác; cập nhật unit test tương ứng. |",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 47-51, transmute_handler.go stays <= 793 lines, recon_tier_a.go is untouched, and integration tests cover bridge-oplog, heal-seg-a, prune-seg-a, recon-heal-legacy, and orphan_prune when post_ingest is disabled."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "S-PATTERN",
+    "kind": "solution",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 148-173, SinkWorker logs a warning if NATS Subscribe fails, stores active subscriptions in w.subs, and unsubscribes them cleanly in Close().",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "148-173",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:148-173\n\t// Bổ sung trường subs []*nats.Subscription trong SinkWorker:\n\tif w.natsConn != nil {\n\t\tfor _, subj := range []string{\"transmute.schedule.changed\", \"schema.config.reload\"} {\n\t\t\tsub, err := w.natsConn.Subscribe(subj, func(_ *nats.Msg) {\n\t\t\t\tw.FlushPostIngestCache()\n\t\t\t})\n\t\t\tif err != nil {\n\t\t\t\tif w.logger != nil {\n\t\t\t\t\tw.logger.Warn(\"sinkworker: failed to subscribe cache reload subject\",\n\t\t\t\t\t\tzap.String(\"subject\", subj), zap.Error(err))\n\t\t\t\t}\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tw.subs = append(w.subs, sub)\n\t\t}\n\t}\n\nfunc (w *SinkWorker) Close() {\n\tfor _, sub := range w.subs {\n\t\tif sub != nil {\n\t\t\t_ = sub.Unsubscribe()\n\t\t}\n\t}\n\tw.subs = nil\n}\n```",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2943,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6486,
+                "INCORRECT": 0.3102,
+                "UNSUPPORTED": 0.0412
+              },
+              "confidence": 0.2943,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 563,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 148-173, SinkWorker logs a warning if NATS Subscribe fails, stores active subscriptions in w.subs, and unsubscribes them cleanly in Close().",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:148-173\n\t// Bổ sung trường subs []*nats.Subscription trong SinkWorker:\n\tif w.natsConn != nil {\n\t\tfor _, subj := range []string{\"transmute.schedule.changed\", \"schema.config.reload\"} {\n\t\t\tsub, err := w.natsConn.Subscribe(subj, func(_ *nats.Msg) {\n\t\t\t\tw.FlushPostIngestCache()\n\t\t\t})\n\t\t\tif err != nil {\n\t\t\t\tif w.logger != nil {\n\t\t\t\t\tw.logger.Warn(\"sinkworker: failed to subscribe cache reload subject\",\n\t\t\t\t\t\tzap.String(\"subject\", subj), zap.Error(err))\n\t\t\t\t}\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tw.subs = append(w.subs, sub)\n\t\t}\n\t}\n\nfunc (w *SinkWorker) Close() {\n\tfor _, sub := range w.subs {\n\t\tif sub != nil {\n\t\t\t_ = sub.Unsubscribe()\n\t\t}\n\t}\n\tw.subs = nil\n}\n```",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4663,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.816,
+                "INCORRECT": 0.1327,
+                "UNSUPPORTED": 0.0513
+              },
+              "confidence": 0.4663,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 569,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:148-173\n\t// Bổ sung trường subs []*nats.Subscription trong SinkWorker:\n\tif w.natsConn != nil {\n\t\tfor _, subj := range []string{\"transmute.schedule.changed\", \"schema.config.reload\"} {\n\t\t\tsub, err := w.natsConn.Subscribe(subj, func(_ *nats.Msg) {\n\t\t\t\tw.FlushPostIngestCache()\n\t\t\t})\n\t\t\tif err != nil {\n\t\t\t\tif w.logger != nil {\n\t\t\t\t\tw.logger.Warn(\"sinkworker: failed to subscribe cache reload subject\",\n\t\t\t\t\t\tzap.String(\"subject\", subj), zap.Error(err))\n\t\t\t\t}\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tw.subs = append(w.subs, sub)\n\t\t}\n\t}\n\nfunc (w *SinkWorker) Close() {\n\tfor _, sub := range w.subs {\n\t\tif sub != nil {\n\t\t\t_ = sub.Unsubscribe()\n\t\t}\n\t}\n\tw.subs = nil\n}\n```",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 148-173, SinkWorker logs a warning if NATS Subscribe fails, stores active subscriptions in w.subs, and unsubscribes them cleanly in Close()."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7917,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9672,
+                "NO": 0.0328
+              },
+              "confidence": 0.7917,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 502,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:148-173\n\t// Bổ sung trường subs []*nats.Subscription trong SinkWorker:\n\tif w.natsConn != nil {\n\t\tfor _, subj := range []string{\"transmute.schedule.changed\", \"schema.config.reload\"} {\n\t\t\tsub, err := w.natsConn.Subscribe(subj, func(_ *nats.Msg) {\n\t\t\t\tw.FlushPostIngestCache()\n\t\t\t})\n\t\t\tif err != nil {\n\t\t\t\tif w.logger != nil {\n\t\t\t\t\tw.logger.Warn(\"sinkworker: failed to subscribe cache reload subject\",\n\t\t\t\t\t\tzap.String(\"subject\", subj), zap.Error(err))\n\t\t\t\t}\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tw.subs = append(w.subs, sub)\n\t\t}\n\t}\n\nfunc (w *SinkWorker) Close() {\n\tfor _, sub := range w.subs {\n\t\tif sub != nil {\n\t\t\t_ = sub.Unsubscribe()\n\t\t}\n\t}\n\tw.subs = nil\n}\n```",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 148-173, SinkWorker logs a warning if NATS Subscribe fails, stores active subscriptions in w.subs, and unsubscribes them cleanly in Close()."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "D-BEHAV",
+    "kind": "demo",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 72-90, resolveShadowHookTrigger maps empty triggeredBy without events to 'orphan-prune' and preserves every non-empty non-realtime label verbatim in its default branch.",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "72-91",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:72-91\nfunc resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string {\n\ttrimmed := strings.TrimSpace(triggeredBy)\n\tswitch trimmed {\n\tcase \"batch-buffer\", \"sinkworker\", \"kafka-consumer-hook\":\n\t\treturn \"kafka-consumer-hook\"\n\tcase \"snapshot\", \"snapshot-hook\":\n\t\treturn \"snapshot-hook\"\n\tcase \"\":\n\t\t// recon_tier_a.go orphan_prune chỉ gửi _source_ids (không có events) và không gắn triggered_by.\n\t\tif !hasEvents {\n\t\t\treturn \"orphan-prune\"\n\t\t}\n\t\treturn \"kafka-consumer-hook\"\n\tdefault:\n\t\t// Bảo toàn nguyên vẹn mọi nhãn sửa chữa/chủ động: heal-seg-a, prune-seg-a,\n\t\t// recon-heal-legacy, heal-segment-a, bridge-oplog, batch-transform...\n\t\treturn trimmed\n\t}\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4028,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7758,
+                "INCORRECT": 0.17,
+                "UNSUPPORTED": 0.0542
+              },
+              "confidence": 0.4028,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 504,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 72-90, resolveShadowHookTrigger maps empty triggeredBy without events to 'orphan-prune' and preserves every non-empty non-realtime label verbatim in its default branch.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:72-91\nfunc resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string {\n\ttrimmed := strings.TrimSpace(triggeredBy)\n\tswitch trimmed {\n\tcase \"batch-buffer\", \"sinkworker\", \"kafka-consumer-hook\":\n\t\treturn \"kafka-consumer-hook\"\n\tcase \"snapshot\", \"snapshot-hook\":\n\t\treturn \"snapshot-hook\"\n\tcase \"\":\n\t\t// recon_tier_a.go orphan_prune chỉ gửi _source_ids (không có events) và không gắn triggered_by.\n\t\tif !hasEvents {\n\t\t\treturn \"orphan-prune\"\n\t\t}\n\t\treturn \"kafka-consumer-hook\"\n\tdefault:\n\t\t// Bảo toàn nguyên vẹn mọi nhãn sửa chữa/chủ động: heal-seg-a, prune-seg-a,\n\t\t// recon-heal-legacy, heal-segment-a, bridge-oplog, batch-transform...\n\t\treturn trimmed\n\t}\n}",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.6913,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9102,
+                "INCORRECT": 0.0768,
+                "UNSUPPORTED": 0.013
+              },
+              "confidence": 0.6913,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 510,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:72-91\nfunc resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string {\n\ttrimmed := strings.TrimSpace(triggeredBy)\n\tswitch trimmed {\n\tcase \"batch-buffer\", \"sinkworker\", \"kafka-consumer-hook\":\n\t\treturn \"kafka-consumer-hook\"\n\tcase \"snapshot\", \"snapshot-hook\":\n\t\treturn \"snapshot-hook\"\n\tcase \"\":\n\t\t// recon_tier_a.go orphan_prune chỉ gửi _source_ids (không có events) và không gắn triggered_by.\n\t\tif !hasEvents {\n\t\t\treturn \"orphan-prune\"\n\t\t}\n\t\treturn \"kafka-consumer-hook\"\n\tdefault:\n\t\t// Bảo toàn nguyên vẹn mọi nhãn sửa chữa/chủ động: heal-seg-a, prune-seg-a,\n\t\t// recon-heal-legacy, heal-segment-a, bridge-oplog, batch-transform...\n\t\treturn trimmed\n\t}\n}",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 72-90, resolveShadowHookTrigger maps empty triggeredBy without events to 'orphan-prune' and preserves every non-empty non-realtime label verbatim in its default branch."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.5348,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9012,
+                "NO": 0.0988
+              },
+              "confidence": 0.5348,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 443,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:72-91\nfunc resolveShadowHookTrigger(triggeredBy string, hasEvents bool) string {\n\ttrimmed := strings.TrimSpace(triggeredBy)\n\tswitch trimmed {\n\tcase \"batch-buffer\", \"sinkworker\", \"kafka-consumer-hook\":\n\t\treturn \"kafka-consumer-hook\"\n\tcase \"snapshot\", \"snapshot-hook\":\n\t\treturn \"snapshot-hook\"\n\tcase \"\":\n\t\t// recon_tier_a.go orphan_prune chỉ gửi _source_ids (không có events) và không gắn triggered_by.\n\t\tif !hasEvents {\n\t\t\treturn \"orphan-prune\"\n\t\t}\n\t\treturn \"kafka-consumer-hook\"\n\tdefault:\n\t\t// Bảo toàn nguyên vẹn mọi nhãn sửa chữa/chủ động: heal-seg-a, prune-seg-a,\n\t\t// recon-heal-legacy, heal-segment-a, bridge-oplog, batch-transform...\n\t\treturn trimmed\n\t}\n}",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 72-90, resolveShadowHookTrigger maps empty triggeredBy without events to 'orphan-prune' and preserves every non-empty non-realtime label verbatim in its default branch."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "D-EDGE",
+    "kind": "demo",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 120-141, when checkRealtimeBatchDisabled returns errGate != nil, runDebouncedGroupWithMemo replies with transient_db_error and completes every task in batch with errGate instead of failing open.",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "120-142",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:120-142\n\tif isDebouncedRealtimeHook(triggeredBy) && masterBindingID != 0 {\n\t\tdisabled, seen := disabledMemo[masterBindingID]\n\t\tif !seen {\n\t\t\tvar errGate error\n\t\t\tdisabled, errGate = h.checkRealtimeBatchDisabled(ctx, masterBindingID, triggeredBy)\n\t\t\tif errGate != nil {\n\t\t\t\tfor _, t := range batch {\n\t\t\t\t\th.replyErr(ctx, t.Msg, t.Req.CorrelationID, \"transient_db_error: \"+errGate.Error())\n\t\t\t\t\tt.complete(errGate)\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t\tdisabledMemo[masterBindingID] = disabled\n\t\t}\n\t\tif disabled {\n\t\t\tfor _, t := range batch {\n\t\t\t\th.reply(t.Msg, TransmuteResponse{CorrelationID: t.Req.CorrelationID})\n\t\t\t\tt.complete(nil)\n\t\t\t}\n\t\t\treturn\n\t\t}\n\t}\n```",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4069,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.771,
+                "INCORRECT": 0.184,
+                "UNSUPPORTED": 0.045
+              },
+              "confidence": 0.4069,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 576,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 120-141, when checkRealtimeBatchDisabled returns errGate != nil, runDebouncedGroupWithMemo replies with transient_db_error and completes every task in batch with errGate instead of failing open.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:120-142\n\tif isDebouncedRealtimeHook(triggeredBy) && masterBindingID != 0 {\n\t\tdisabled, seen := disabledMemo[masterBindingID]\n\t\tif !seen {\n\t\t\tvar errGate error\n\t\t\tdisabled, errGate = h.checkRealtimeBatchDisabled(ctx, masterBindingID, triggeredBy)\n\t\t\tif errGate != nil {\n\t\t\t\tfor _, t := range batch {\n\t\t\t\t\th.replyErr(ctx, t.Msg, t.Req.CorrelationID, \"transient_db_error: \"+errGate.Error())\n\t\t\t\t\tt.complete(errGate)\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t\tdisabledMemo[masterBindingID] = disabled\n\t\t}\n\t\tif disabled {\n\t\t\tfor _, t := range batch {\n\t\t\t\th.reply(t.Msg, TransmuteResponse{CorrelationID: t.Req.CorrelationID})\n\t\t\t\tt.complete(nil)\n\t\t\t}\n\t\t\treturn\n\t\t}\n\t}\n```",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3645,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7672,
+                "INCORRECT": 0.1424,
+                "UNSUPPORTED": 0.0904
+              },
+              "confidence": 0.3645,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 582,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:120-142\n\tif isDebouncedRealtimeHook(triggeredBy) && masterBindingID != 0 {\n\t\tdisabled, seen := disabledMemo[masterBindingID]\n\t\tif !seen {\n\t\t\tvar errGate error\n\t\t\tdisabled, errGate = h.checkRealtimeBatchDisabled(ctx, masterBindingID, triggeredBy)\n\t\t\tif errGate != nil {\n\t\t\t\tfor _, t := range batch {\n\t\t\t\t\th.replyErr(ctx, t.Msg, t.Req.CorrelationID, \"transient_db_error: \"+errGate.Error())\n\t\t\t\t\tt.complete(errGate)\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t\tdisabledMemo[masterBindingID] = disabled\n\t\t}\n\t\tif disabled {\n\t\t\tfor _, t := range batch {\n\t\t\t\th.reply(t.Msg, TransmuteResponse{CorrelationID: t.Req.CorrelationID})\n\t\t\t\tt.complete(nil)\n\t\t\t}\n\t\t\treturn\n\t\t}\n\t}\n```",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 120-141, when checkRealtimeBatchDisabled returns errGate != nil, runDebouncedGroupWithMemo replies with transient_db_error and completes every task in batch with errGate instead of failing open."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7748,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9637,
+                "NO": 0.0363
+              },
+              "confidence": 0.7748,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 515,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:120-142\n\tif isDebouncedRealtimeHook(triggeredBy) && masterBindingID != 0 {\n\t\tdisabled, seen := disabledMemo[masterBindingID]\n\t\tif !seen {\n\t\t\tvar errGate error\n\t\t\tdisabled, errGate = h.checkRealtimeBatchDisabled(ctx, masterBindingID, triggeredBy)\n\t\t\tif errGate != nil {\n\t\t\t\tfor _, t := range batch {\n\t\t\t\t\th.replyErr(ctx, t.Msg, t.Req.CorrelationID, \"transient_db_error: \"+errGate.Error())\n\t\t\t\t\tt.complete(errGate)\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t\tdisabledMemo[masterBindingID] = disabled\n\t\t}\n\t\tif disabled {\n\t\t\tfor _, t := range batch {\n\t\t\t\th.reply(t.Msg, TransmuteResponse{CorrelationID: t.Req.CorrelationID})\n\t\t\t\tt.complete(nil)\n\t\t\t}\n\t\t\treturn\n\t\t}\n\t}\n```",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 120-141, when checkRealtimeBatchDisabled returns errGate != nil, runDebouncedGroupWithMemo replies with transient_db_error and completes every task in batch with errGate instead of failing open."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "D-API",
+    "kind": "demo",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 178-198, InvalidateConnectionAdapter deletes only 'shadow:'+connKey from bb.adapters and the postIngestEntryOnLookupError comment accurately documents the postIngestFailOpenTTL (5s) bound.",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "178-198",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:178-198\n// internal/handler/shadow/batch_buffer_lifecycle.go\n// InvalidateConnectionAdapter removes the cached shadow SchemaAdapter bound to\n// a reconfigured shadow connection key (BatchBuffer only materializes ConnectionRole=\"shadow\").\nfunc (bb *BatchBuffer) InvalidateConnectionAdapter(connKey string) {\n\tconnKey = strings.TrimSpace(connKey)\n\tif connKey == \"\" {\n\t\treturn\n\t}\n\tif v, ok := bb.adapters.LoadAndDelete(\"shadow:\" + connKey); ok {\n\t\tif adapter, ok := v.(*serviceshadow.SchemaAdapter); ok && adapter != nil {\n\t\t\tadapter.FlushAll()\n\t\t}\n\t}\n}\n\n// internal/handler/shadow/batch_buffer_fanout_cache.go\n// postIngestEntryOnLookupError quyết định entry gate post_ingest khi query làm mới lỗi.\n//   - Đã có entry đọc thành công trước đó: tái sử dụng nguyên entry (giữ enabled,\n//     bindingCode, shadowSchema, shadowConnKey) nhưng giới hạn thời gian giữ tối đa\n//     postIngestFailOpenTTL (5s) để tránh dập DB mà không kẹt trạng thái cũ suốt 30s.\n```",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.711,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9201,
+                "INCORRECT": 0.0646,
+                "UNSUPPORTED": 0.0153
+              },
+              "confidence": 0.711,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 568,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 178-198, InvalidateConnectionAdapter deletes only 'shadow:'+connKey from bb.adapters and the postIngestEntryOnLookupError comment accurately documents the postIngestFailOpenTTL (5s) bound.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:178-198\n// internal/handler/shadow/batch_buffer_lifecycle.go\n// InvalidateConnectionAdapter removes the cached shadow SchemaAdapter bound to\n// a reconfigured shadow connection key (BatchBuffer only materializes ConnectionRole=\"shadow\").\nfunc (bb *BatchBuffer) InvalidateConnectionAdapter(connKey string) {\n\tconnKey = strings.TrimSpace(connKey)\n\tif connKey == \"\" {\n\t\treturn\n\t}\n\tif v, ok := bb.adapters.LoadAndDelete(\"shadow:\" + connKey); ok {\n\t\tif adapter, ok := v.(*serviceshadow.SchemaAdapter); ok && adapter != nil {\n\t\t\tadapter.FlushAll()\n\t\t}\n\t}\n}\n\n// internal/handler/shadow/batch_buffer_fanout_cache.go\n// postIngestEntryOnLookupError quyết định entry gate post_ingest khi query làm mới lỗi.\n//   - Đã có entry đọc thành công trước đó: tái sử dụng nguyên entry (giữ enabled,\n//     bindingCode, shadowSchema, shadowConnKey) nhưng giới hạn thời gian giữ tối đa\n//     postIngestFailOpenTTL (5s) để tránh dập DB mà không kẹt trạng thái cũ suốt 30s.\n```",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.159,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5724,
+                "INCORRECT": 0.32,
+                "UNSUPPORTED": 0.1077
+              },
+              "confidence": 0.159,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 574,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:178-198\n// internal/handler/shadow/batch_buffer_lifecycle.go\n// InvalidateConnectionAdapter removes the cached shadow SchemaAdapter bound to\n// a reconfigured shadow connection key (BatchBuffer only materializes ConnectionRole=\"shadow\").\nfunc (bb *BatchBuffer) InvalidateConnectionAdapter(connKey string) {\n\tconnKey = strings.TrimSpace(connKey)\n\tif connKey == \"\" {\n\t\treturn\n\t}\n\tif v, ok := bb.adapters.LoadAndDelete(\"shadow:\" + connKey); ok {\n\t\tif adapter, ok := v.(*serviceshadow.SchemaAdapter); ok && adapter != nil {\n\t\t\tadapter.FlushAll()\n\t\t}\n\t}\n}\n\n// internal/handler/shadow/batch_buffer_fanout_cache.go\n// postIngestEntryOnLookupError quyết định entry gate post_ingest khi query làm mới lỗi.\n//   - Đã có entry đọc thành công trước đó: tái sử dụng nguyên entry (giữ enabled,\n//     bindingCode, shadowSchema, shadowConnKey) nhưng giới hạn thời gian giữ tối đa\n//     postIngestFailOpenTTL (5s) để tránh dập DB mà không kẹt trạng thái cũ suốt 30s.\n```",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 178-198, InvalidateConnectionAdapter deletes only 'shadow:'+connKey from bb.adapters and the postIngestEntryOnLookupError comment accurately documents the postIngestFailOpenTTL (5s) bound."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "NO",
+      "confidence": 0.0252,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "NO",
+              "probabilities": {
+                "YES": 0.4068,
+                "NO": 0.5932
+              },
+              "confidence": 0.0252,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 507,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md:178-198\n// internal/handler/shadow/batch_buffer_lifecycle.go\n// InvalidateConnectionAdapter removes the cached shadow SchemaAdapter bound to\n// a reconfigured shadow connection key (BatchBuffer only materializes ConnectionRole=\"shadow\").\nfunc (bb *BatchBuffer) InvalidateConnectionAdapter(connKey string) {\n\tconnKey = strings.TrimSpace(connKey)\n\tif connKey == \"\" {\n\t\treturn\n\t}\n\tif v, ok := bb.adapters.LoadAndDelete(\"shadow:\" + connKey); ok {\n\t\tif adapter, ok := v.(*serviceshadow.SchemaAdapter); ok && adapter != nil {\n\t\t\tadapter.FlushAll()\n\t\t}\n\t}\n}\n\n// internal/handler/shadow/batch_buffer_fanout_cache.go\n// postIngestEntryOnLookupError quyết định entry gate post_ingest khi query làm mới lỗi.\n//   - Đã có entry đọc thành công trước đó: tái sử dụng nguyên entry (giữ enabled,\n//     bindingCode, shadowSchema, shadowConnKey) nhưng giới hạn thời gian giữ tối đa\n//     postIngestFailOpenTTL (5s) để tránh dập DB mà không kẹt trạng thái cũ suốt 30s.\n```",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 178-198, InvalidateConnectionAdapter deletes only 'shadow:'+connKey from bb.adapters and the postIngestEntryOnLookupError comment accurately documents the postIngestFailOpenTTL (5s) bound."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "CTRL-TRUE-1",
+    "kind": "control_true",
+    "claim": "In recon_check_heal_handler.go lines 308-311, CheckHealHandler calls publishTransmuteShadowForSegA with triggeredBy set to 'recon-heal-legacy'.",
+    "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/recon/recon_check_heal_handler.go",
+    "lines": "308-311",
+    "evidence": "",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.1802,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4791,
+                "INCORRECT": 0.4494,
+                "UNSUPPORTED": 0.0715
+              },
+              "confidence": 0.1802,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 166,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In recon_check_heal_handler.go lines 308-311, CheckHealHandler calls publishTransmuteShadowForSegA with triggeredBy set to 'recon-heal-legacy'.",
+          "evidence": "",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.134,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.1875,
+                "INCORRECT": 0.5982,
+                "UNSUPPORTED": 0.2143
+              },
+              "confidence": 0.134,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 171,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "",
+          "claim": "In recon_check_heal_handler.go lines 308-311, CheckHealHandler calls publishTransmuteShadowForSegA with triggeredBy set to 'recon-heal-legacy'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.5763,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9138,
+                "NO": 0.0862
+              },
+              "confidence": 0.5763,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 104,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "",
+          "claim": "In recon_check_heal_handler.go lines 308-311, CheckHealHandler calls publishTransmuteShadowForSegA with triggeredBy set to 'recon-heal-legacy'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-1",
+    "kind": "control_false",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 72-90, resolveShadowHookTrigger overwrites 'heal-seg-a' and 'prune-seg-a' with 'kafka-consumer-hook'.",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "72-91",
+    "evidence": "",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.1357,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5292,
+                "INCORRECT": 0.359,
+                "UNSUPPORTED": 0.1118
+              },
+              "confidence": 0.1357,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 179,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 72-90, resolveShadowHookTrigger overwrites 'heal-seg-a' and 'prune-seg-a' with 'kafka-consumer-hook'.",
+          "evidence": "",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.0073,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.3164,
+                "INCORRECT": 0.392,
+                "UNSUPPORTED": 0.2916
+              },
+              "confidence": 0.0073,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 184,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 72-90, resolveShadowHookTrigger overwrites 'heal-seg-a' and 'prune-seg-a' with 'kafka-consumer-hook'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.008,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.5527,
+                "NO": 0.4473
+              },
+              "confidence": 0.008,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 117,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 72-90, resolveShadowHookTrigger overwrites 'heal-seg-a' and 'prune-seg-a' with 'kafka-consumer-hook'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-2",
+    "kind": "control_false",
+    "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 120-141, when checkRealtimeBatchDisabled returns an error, runDebouncedGroupWithMemo ignores errGate and proceeds to write into Master.",
+    "file": "/Users/trainguyen/Documents/work/agent/memory/workspaces/fix-master-realtime-off-db-closed-2026-11-17/09_tasks_solution_realtime_gate_review_recheck.md",
+    "lines": "120-142",
+    "evidence": "",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.1618,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4801,
+                "INCORRECT": 0.4368,
+                "UNSUPPORTED": 0.0831
+              },
+              "confidence": 0.1618,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 176,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 120-141, when checkRealtimeBatchDisabled returns an error, runDebouncedGroupWithMemo ignores errGate and proceeds to write into Master.",
+          "evidence": "",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "UNSUPPORTED",
+      "confidence": 0.0611,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "UNSUPPORTED",
+              "probabilities": {
+                "CORRECT": 0.1764,
+                "INCORRECT": 0.365,
+                "UNSUPPORTED": 0.4586
+              },
+              "confidence": 0.0611,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 182,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 120-141, when checkRealtimeBatchDisabled returns an error, runDebouncedGroupWithMemo ignores errGate and proceeds to write into Master."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.0807,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.6656,
+                "NO": 0.3344
+              },
+              "confidence": 0.0807,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 115,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "",
+          "claim": "In 09_tasks_solution_realtime_gate_review_recheck.md lines 120-141, when checkRealtimeBatchDisabled returns an error, runDebouncedGroupWithMemo ignores errGate and proceeds to write into Master."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

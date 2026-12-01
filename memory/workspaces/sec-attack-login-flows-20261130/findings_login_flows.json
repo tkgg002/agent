@@ -1,0 +1,587 @@
+{
+  "schema_version": "1.0",
+  "suffix": "login_flows",
+  "repo": "/Users/trainguyen/Documents/work",
+  "head_sha": "NO_GIT",
+  "repo_head_shas": {
+    "auth-service": "845b92b95ee469ab5b2b0e9e517b4f6f7448e686",
+    "mobile-auth-gateway": "6bcdd74193",
+    "mobile-service": "cd8a052ebc",
+    "landing-page-gateway": "a6cdc69cca",
+    "admin-portal-gateway": "31e9879821",
+    "merchant-portal-gateway": "488bfbbaf4",
+    "uaa-gateway": "903941b8c1",
+    "rule-gateway": "3405f53884",
+    "customer-service": "dc2a343ced"
+  },
+  "mode": "read_only_report_only",
+  "findings": [
+    {
+      "finding_id": "FSEC-001",
+      "title": "Vượt hoàn toàn xác thực mật khẩu và 2FA qua endpoint công khai validateSigninOTP (TOTP empty-secret fallback, thiếu pre-auth session và kiểm tra isActive/appId)",
+      "severity": "Critical",
+      "category": "authn_authz_boundary",
+      "rule_refs": ["FSEC-AUTH-03", "FSEC-AUTH-04", "FSEC-AUTH-06"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "merchant-portal-gateway/integrate-services/v1/start.ts:158",
+          "symbol": "RestRoute POST /auth/validateSigninOTP",
+          "excerpt": "RestRoute(\"POST\", \"/auth/validateSigninOTP\", \"validateSigninOTP\", new ValidateSigninOTP().getAction()),"
+        },
+        {
+          "ref": "merchant-portal-gateway/integrate-services/v1/auth/2fa/auth.validateSigninOTP.ts:5-19",
+          "symbol": "ValidateSigninOTP",
+          "excerpt": "public readonly setting: object = { authenticate: false, authorization: false, encrypted: true }; ... return ctx.call(`${SVC_ENV.get().AUTH_SERVICE}.validateSigninOTP`, ctx.params, { meta: ctx.meta });"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:1771-1838",
+          "symbol": "AuthLogic.validateTOTP",
+          "excerpt": "const userAuth = await this.userAuthModel.findOne({ userId: userId }); ... const totpConfig = userAuth.twoFactorAuthentication.totp || { base32: \"\", authUrl: \"\" }; ... let totp = new OTPAuth.TOTP({ ..., secret: totpConfig.base32 }); let delta = totp.validate({ token: otp, window: 1 }); ... const result = await this.generateTokenAndGetUserDetail(context, appId, userAuth, langCode);"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:1840-1899",
+          "symbol": "AuthLogic.validateEmailOTP",
+          "excerpt": "const userAuthData = await this.userAuthModel.findOne({ userId: userId }); ... if (!compareHash(params.otp, otpConfig.otp)) { ... } const result = await this.generateTokenAndGetUserDetail(context, appId, userAuthData, langCode);"
+        },
+        {
+          "ref": "auth-service/models/user-auth.model.js:47",
+          "symbol": "UserAuthModel.fields.twoFactorAuthentication",
+          "excerpt": "twoFactorAuthentication: { type: Object, default: {} },"
+        }
+      ],
+      "call_flow": [
+        "merchant-portal-gateway/integrate-services/v1/start.ts:158 (POST /auth/validateSigninOTP)",
+        "merchant-portal-gateway/integrate-services/v1/auth/2fa/auth.validateSigninOTP.ts:13-17 (authenticate: false)",
+        "auth-service/publish/auth.publish.js:142-151 (validateSigninOTP dispatch)",
+        "auth-service/logics/auth.logic.js:1771-1899 (validateTOTP / validateEmailOTP -> generateTokenAndGetUserDetail)"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Unauthenticated External Attacker (chỉ cần biết userId và appId mục tiêu)",
+        "entry_point": "POST /merchant/auth/validateSigninOTP (merchant-portal-gateway/integrate-services/v1/start.ts:158)",
+        "preconditions": [
+          "Tài khoản mục tiêu thuộc hệ thống Web Portal (Admin, UAA, Rule, Merchant hoặc SUPER_ADMIN) chưa bật TOTP nên trường twoFactorAuthentication.totp không tồn tại (mặc định {}) hoặc đã bật 2FA nhưng bị thử trực tiếp không qua bước mật khẩu.",
+          "Kẻ tấn công biết hoặc đoán được userId và appId của tài khoản mục tiêu."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công gửi yêu cầu trực tiếp tới endpoint công khai POST /auth/validateSigninOTP (authenticate: false) với verifyMethod='TOTP', userId của nạn nhân và appId mong muốn, bỏ qua hoàn toàn bước POST /auth/signin xác thực mật khẩu.",
+          "Bước 2 (Điểm gãy trong code — auth-service/logics/auth.logic.js:1785-1806): validateTOTP không kiểm tra phiên tiền xác thực (pre-auth challenge), không kiểm tra trạng thái isActive/isDelete/lockoutUntil, không kiểm tra userAuth có thuộc appId hay không và không kiểm tra totp.enabled === true; với tài khoản chưa cấu hình TOTP, totpConfig rơi về { base32: '' } và thư viện otpauth@^9.2.1 chấp nhận secret rỗng (0-byte key) tạo mã TOTP 6 số xác định trước (delta = 0).",
+          "Bước 3 (Khai thác trạng thái — auth-service/logics/auth.logic.js:1816-1829): Hệ thống gọi generateTokenAndGetUserDetail cấp JWT 24 giờ + refreshToken 7 ngày ký bằng PORTAL_KEY_JWT dùng chung cho mọi cổng quản trị, đồng thời xóa trắng lockoutUntil và wrongPasswordAttemps. Với nhánh validateEmailOTP (L1840-1899), không có giới hạn số lần thử sai và không xóa OTP sau lần xác thực thành công đầu tiên (cho phép replay suốt 30 phút).",
+          "Bước 4 (Kết quả mục tiêu): Kẻ tấn công chiếm toàn quyền phiên đăng nhập của bất kỳ tài khoản Portal nào (kể cả SUPER_ADMIN hoặc tài khoản đã bị khóa isActive: false) mà không cần biết mật khẩu."
+        ],
+        "broken_control": "Thiếu pre-auth challenge token ký mật mã giữa bước mật khẩu và bước 2FA; thiếu kiểm tra totp.enabled, secret khác rỗng, isActive/isDelete/lockoutUntil, ràng buộc appId, giới hạn thử sai và tiêu hủy OTP sau khi dùng.",
+        "blast_chain": "Chuỗi hóa trực tiếp với FSEC-004: JWT ký bởi PORTAL_KEY_JWT cấp từ merchant-portal-gateway có thể dùng ngay trên admin-portal-gateway, uaa-gateway và rule-gateway để chiếm quyền quản trị toàn hệ thống thanh toán."
+      },
+      "impact": {
+        "financial": "Chiếm quyền Admin/SUPER_ADMIN hoặc Merchant để duyệt chi hộ, tạo API key merchant, thay đổi chính sách phí/khuyến mãi hoặc rút tiền từ tài khoản merchant.",
+        "operational": "Vô hiệu hóa hoàn toàn cơ chế xác thực mật khẩu, khóa tài khoản và 2FA trên toàn bộ các cổng quản trị nội bộ và đối tác."
+      }
+    },
+    {
+      "finding_id": "FSEC-002",
+      "title": "Chiếm đoạt tài khoản Mobile không cần OTP do điều kiện kiểm tra tautology chết (requestId !== _.toString(requestId)) trong changePasswordWithOtp",
+      "severity": "Critical",
+      "category": "authn_authz_boundary",
+      "rule_refs": ["FSEC-AUTH-03", "FSEC-AUTH-04"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "mobile-auth-gateway/integrate-services/v1/start.ts:84",
+          "symbol": "RestRoute POST /changePasswordWithOtp",
+          "excerpt": "RestRoute(\"POST\", \"/changePasswordWithOtp\", \"customerChangePasswordWithOtp\", ActionChangePasswordWithOtp),"
+        },
+        {
+          "ref": "mobile-auth-gateway/integrate-services/v1/auth/auth.changePasswordWithOtp.ts:5-19",
+          "symbol": "AuthChangePasswordWithOtp",
+          "excerpt": "public readonly setting: object = { authenticate: false, authorization: false }; ... ctx.broker.call(`${SVC_ENV.get().MOBILE_SERVICE}.changePasswordWithOtp`, ctx.params, {meta: ctx.meta});"
+        },
+        {
+          "ref": "mobile-service/logics/auth.logic.ts:669-702",
+          "symbol": "AuthLogic.recheckBeforeChangePassword / changePasswordWithOtp",
+          "excerpt": "const requestId = _.toString(await redis.get(`PHONE_DEVICE_VERIFY_OTP_${params.phone}_${params.deviceId}_${params.requestId}`)); if (requestId !== _.toString(requestId)) { return ResponseHelper.resFailed(...); } ... ctx.call(`${SVC_ENV.get().AUTH_SERVICE}.changePasswordMobileCustomerWithoutAuth`, { phone: params.phone, newPassword: ctx.params.newPassword }, {meta: ctx.meta});"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:1469-1479",
+          "symbol": "AuthLogic.changePasswordMobileCustomerWithoutAuth",
+          "excerpt": "const userAuthInDB = await this.userAuthModel.findOne({ phone, userType: USER_TYPE.MOBILE_CUSTOMER }); const result = await this.userAuthModel.update({ _id: userAuthInDB._id.toString(), password: hash(newPassword), state: ACCOUNT_AVAILABLE_STATE, ... });"
+        }
+      ],
+      "call_flow": [
+        "mobile-auth-gateway/integrate-services/v1/start.ts:84 (POST /changePasswordWithOtp)",
+        "mobile-auth-gateway/integrate-services/v1/auth/auth.changePasswordWithOtp.ts:12-16 (authenticate: false)",
+        "mobile-service/logics/auth.logic.ts:681-701 (changePasswordWithOtp -> recheckBeforeChangePassword L669-679)",
+        "auth-service/logics/auth.logic.js:1427-1484 (changePasswordMobileCustomerWithoutAuth -> userAuthModel.update)"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Unauthenticated External Attacker (chỉ cần số điện thoại của khách hàng ví)",
+        "entry_point": "POST /changePasswordWithOtp (mobile-auth-gateway/integrate-services/v1/start.ts:84)",
+        "preconditions": [
+          "Số điện thoại mục tiêu đã đăng ký tài khoản MOBILE_CUSTOMER trong auth-service."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công gọi trực tiếp endpoint công khai POST /changePasswordWithOtp kèm số điện thoại của nạn nhân và mật khẩu/PIN mới tự chọn mà không cần trải qua bước gửi hoặc xác thực OTP.",
+          "Bước 2 (Điểm gãy trong code — mobile-service/logics/auth.logic.ts:672-675): Hàm recheckBeforeChangePassword đọc khóa Redis PHONE_DEVICE_VERIFY_OTP_* (trả về null -> chuỗi rỗng ''), sau đó so sánh biến requestId với chính nó (requestId !== _.toString(requestId)). Phép so sánh luôn trả về false nên chốt chặn OTP bị bỏ qua tuyệt đối.",
+          "Bước 3 (Khai thác trạng thái — auth-service/logics/auth.logic.js:1469-1478): changePasswordWithOtp gọi thẳng auth-service.changePasswordMobileCustomerWithoutAuth ghi đè mật khẩu của nạn nhân theo phone mà không xác minh thêm điều kiện nào ở tầng auth-service.",
+          "Bước 4 (Kết quả mục tiêu): Mật khẩu/PIN ví điện tử của bất kỳ khách hàng nào bị thay đổi bởi kẻ tấn công; kết hợp với thiết bị đã whitelisted hoặc OTP từ FSEC-006 cho phép đăng nhập và rút sạch số dư ví."
+        ],
+        "broken_control": "Biểu thức kiểm tra OTP sau quên mật khẩu bị viết sai thành so sánh tautology tự thân; tầng auth-service tin tưởng tuyệt đối vào lời gọi không kèm bằng chứng xác thực OTP.",
+        "blast_chain": "Kết hợp với FSEC-006 (lộ OTP thiết bị mới qua Telegram) hoặc tài khoản nằm trong whitelist OTP để hoàn tất đăng nhập trên thiết bị lạ và chiếm đoạt toàn bộ ví khách hàng."
+      },
+      "impact": {
+        "financial": "Chiếm quyền kiểm soát mật khẩu/PIN ví khách hàng trên quy mô lớn, đe dọa trực tiếp số dư ví và các giao dịch thanh toán/chuyển tiền.",
+        "operational": "Khóa hàng loạt khách hàng hợp pháp khỏi tài khoản ví (Account Takeover & Mass Account Lockout), vi phạm nghiêm trọng tiêu chuẩn an toàn ví điện tử."
+      }
+    },
+    {
+      "finding_id": "FSEC-003",
+      "title": "Ghi đè mật khẩu khách hàng Mobile đang hoạt động qua POST /createPassword do thiếu kiểm tra isHavePassword và verifyOtpSecReq cho phép thử sai không giới hạn suốt 24 giờ",
+      "severity": "Critical",
+      "category": "authn_authz_boundary",
+      "rule_refs": ["FSEC-AUTH-04", "FSEC-AUTH-06"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "mobile-auth-gateway/integrate-services/v1/start.ts:83",
+          "symbol": "RestRoute POST /createPassword",
+          "excerpt": "RestRoute(\"POST\", \"/createPassword\", \"customerCreatePasswordFirstTime\", ActionAuthCreatePasswordFirstTime),"
+        },
+        {
+          "ref": "mobile-auth-gateway/integrate-services/v1/auth/auth.createPasswordFirstTime.ts:11-39",
+          "symbol": "AuthCreatePasswordFirstTime",
+          "excerpt": "const verifyOtpResp: any = await ctx.call(`${SVC_ENV.get().MOBILE_SERVICE}.verifyOtpSecReq`, { phone, otp, action: \"mobile-signin\" }); ... return await ctx.call(`${SVC_ENV.get().AUTH_SERVICE}.createPasswordMobileCustomerFirstTime`, { phone, newPassword }, { meta: ctx.meta });"
+        },
+        {
+          "ref": "mobile-service/start.ts:55",
+          "symbol": "verifyOtpSecReq action mapping",
+          "excerpt": "verifyOtpSecReq: ctx => this.otpPublish.verifyNewestOtpFromHisByPhoneAndAction(ctx),"
+        },
+        {
+          "ref": "mobile-service/publish/otp.publish.ts:485-505",
+          "symbol": "OtpPublish.verifyNewestOtpFromHisByPhoneAndAction",
+          "excerpt": "const historyObj = await this.otpLogic.getLastOtpHistoryByPhoneAndAction(phone, action); if (!historyObj || !historyObj.otp) { ... } if (historyObj.otp !== otp) { ... } return ResponseHelper.resOK(true);"
+        },
+        {
+          "ref": "mobile-service/models/otp-his.model.ts:30",
+          "symbol": "OtpHistoryModel TTL index",
+          "excerpt": "this.schema.index({createdAt: 1},{expireAfterSeconds: 60 * 60 * 24});"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:1525-1545",
+          "symbol": "AuthLogic.createPasswordMobileCustomerFirstTime",
+          "excerpt": "const userAuthInDB = await this.userAuthModel.findOne({ phone, userType: USER_TYPE.MOBILE_CUSTOMER }); ... await this.userAuthModel.updateSet({ _id: userAuthInDB._id }, { $set: { password: hash(newPassword), state: ACCOUNT_AVAILABLE_STATE, ... } });"
+        }
+      ],
+      "call_flow": [
+        "mobile-auth-gateway/integrate-services/v1/start.ts:83 (POST /createPassword)",
+        "mobile-auth-gateway/integrate-services/v1/auth/auth.createPasswordFirstTime.ts:22-39 (authenticate: false, không kiểm tra isHavePassword)",
+        "mobile-service/publish/otp.publish.ts:485-505 (verifyOtpSecReq đọc otp-his TTL 24h, không rate-limit, không xóa sau dùng)",
+        "auth-service/logics/auth.logic.js:1487-1551 (createPasswordMobileCustomerFirstTime ghi đè mật khẩu mọi MOBILE_CUSTOMER)"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Unauthenticated External Attacker",
+        "entry_point": "POST /createPassword (mobile-auth-gateway/integrate-services/v1/start.ts:83)",
+        "preconditions": [
+          "Khách hàng Mobile mục tiêu đã nhận ít nhất 1 OTP với action='mobile-signin' trong vòng 24 giờ gần nhất (hoặc kẻ tấn công tự kích hoạt POST /genOtp cho số điện thoại mục tiêu)."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công kích hoạt tạo OTP cho số điện thoại nạn nhân (hoặc lợi dụng bản ghi OTP lịch sử còn hiệu lực 24 giờ trong collection otp-his) rồi gọi lặp lại endpoint công khai POST /createPassword trên mobile-auth-gateway.",
+          "Bước 2 (Điểm gãy trong code — mobile-service/publish/otp.publish.ts:485-500 & models/otp-his.model.ts:30): verifyOtpSecReq đối chiếu OTP trên bảng lịch sử otp-his (TTL 86.400 giây thay vì 120 giây), hoàn toàn không có bộ đếm thử sai/khóa tài khoản và không xóa bản ghi OTP sau khi xác thực thành công (cho phép replay nhiều lần).",
+          "Bước 3 (Khai thác trạng thái — mobile-auth-gateway/integrate-services/v1/auth/auth.createPasswordFirstTime.ts:35-39 & auth-service/logics/auth.logic.js:1525-1545): Khác với landing-page-gateway (đã chặn isHavePassword === true tại auth.createPin.ts:79-88), cả mobile-auth-gateway lẫn auth-service.createPasswordMobileCustomerFirstTime đều không kiểm tra tài khoản đã có mật khẩu hay chưa, trực tiếp ghi đè mật khẩu của tài khoản đang hoạt động.",
+          "Bước 4 (Kết quả mục tiêu): Kẻ tấn công dò thành công mã OTP 6 chữ số trong cửa sổ 24 giờ (hoặc dùng lại OTP đã sử dụng trước đó) để ghi đè mật khẩu ví của nạn nhân."
+        ],
+        "broken_control": "Thiếu kiểm tra điều kiện tiên quyết 'chưa có mật khẩu' (password == null) tại auth-service và mobile-auth-gateway; dùng bảng lịch sử OTP 24h không có giới hạn số lần thử sai và không tiêu hủy OTP dùng một lần.",
+        "blast_chain": "Ngay cả khi FSEC-002 được vá, lỗ hổng này vẫn mở một nhánh chiếm quyền đổi mật khẩu thứ hai trên cùng cổng mobile-auth-gateway (và cũng cho phép dò OTP đăng ký/đặt PIN trên landing-page-gateway/integrate-services/v1/auth/auth.createPin.ts:91)."
+      },
+      "impact": {
+        "financial": "Chiếm quyền kiểm soát mật khẩu ví khách hàng đang sử dụng và đặt lại mật khẩu bất hợp pháp.",
+        "operational": "Phá vỡ hoàn toàn cơ chế chống brute-force OTP (120 giây / tối đa 9 lần) do nhánh verifyOtpSecReq đọc kho lịch sử 24 giờ không giới hạn."
+      }
+    },
+    {
+      "finding_id": "FSEC-004",
+      "title": "Cross-Portal JWT Confusion: Dùng chung PORTAL_KEY_JWT không kiểm tra appId/audience cho phép JWT Merchant gọi trực tiếp 149 endpoint authorization:false trên admin-portal-gateway",
+      "severity": "Critical",
+      "category": "authn_authz_boundary",
+      "rule_refs": ["FSEC-AUTH-01", "FSEC-AUTH-03", "FSEC-AUTH-04"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "auth-service/logics/auth.logic.js:444-484",
+          "symbol": "AuthLogic.authenticate",
+          "excerpt": "const decoded = jwt.verify(token, SVC_ENV.get().PORTAL_KEY_JWT); ... const { userId, app, tokenId } = data; ... const userAuth = await this.userAuthModel.findOne({ userId, \"orgs.apps.appId\": app.appId, isDelete: { $ne: true } }); ... return ResponseHelper.resOK(data);"
+        },
+        {
+          "ref": "admin-portal-gateway/middlewares/authenticate.middleware.ts:12-19",
+          "symbol": "authenticateMiddleware (admin-portal-gateway)",
+          "excerpt": "resp = await ctx.call(`${SVC_ENV.get().AUTH_SERVICE}.authenticate`, ctx.params, { meta: ctx.meta }); ... if (code !== INTERNAL_CODES.SUCCESS.CODE) { throw new Errors.MoleculerError(\"ERR_AUTH\", 401, \"ERR_AUTH\"); } ctx.meta.user = data;"
+        },
+        {
+          "ref": "admin-portal-gateway/integrate-services/v1/start.ts:1108-1112",
+          "symbol": "RestRoute POST /file-management/bypassEKYC",
+          "excerpt": "RestRoute(\"POST\", \"/file-management/bypassEKYC\", \"bypassEKYC\", ActionBypassEKYC),"
+        },
+        {
+          "ref": "admin-portal-gateway/integrate-services/v1/file-management/file-management.bypassEKYC.ts:6-18",
+          "symbol": "BypassEKYC (authenticate: true, authorization: false)",
+          "excerpt": "public readonly setting: object = { visibility: \"published\", authenticate: true, authorization: false, langFields: [\"data\"] };"
+        },
+        {
+          "ref": "admin-portal-gateway/integrate-services/v1/start.ts:2930-2935",
+          "symbol": "RestRoute POST /merchant/createAPIKey",
+          "excerpt": "RestRoute(\"POST\", \"/merchant/createAPIKey\", \"createAPIKeyMerchant\", ActionCreateAPIKeyMerchant),"
+        },
+        {
+          "ref": "admin-portal-gateway/integrate-services/v1/merchant/merchant.createAPIKeyMerchant.ts:8-35",
+          "symbol": "CreateAPIKeyMerchant (authenticate: true, authorization: false)",
+          "excerpt": "public readonly setting: object = { authenticate: true, authorization: false }; ... ctx.params[\"apiKey\"] = generateRandomString(18); ... ctx.call(`${SVC_ENV.get().MERCHANT_SERVICE}.createAPIKeyMerchant`, ctx.params, { meta: ctx.meta });"
+        }
+      ],
+      "call_flow": [
+        "merchant-portal-gateway/integrate-services/v1/auth/auth.signin.ts:29-33 (nhận JWT ký bằng PORTAL_KEY_JWT)",
+        "admin-portal-gateway/middlewares/authenticate.middleware.ts:12-19 (gọi auth-service.authenticate, không kiểm tra appId của gateway)",
+        "auth-service/logics/auth.logic.js:444-484 (chỉ xác thực token hợp lệ theo appId nằm bên trong chính JWT)",
+        "admin-portal-gateway/integrate-services/v1/merchant/merchant.createAPIKeyMerchant.ts:9-35 & file-management.bypassEKYC.ts:7-18 (authorization: false -> thực thi lệnh Admin)"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Authenticated External Merchant User (hoặc tài khoản B2B MiniApp có JWT hợp lệ trên merchant-portal)",
+        "entry_point": "Các endpoint trên admin-portal-gateway có authenticate: true, authorization: false (tổng 149 action, gồm POST /merchant/createAPIKey, POST /file-management/bypassEKYC, fraud.updateFraud, promotion.createCampaign, customer.resetPassword)",
+        "preconditions": [
+          "Kẻ tấn công sở hữu 1 tài khoản hợp lệ bất kỳ trên Merchant Portal (hoặc B2B MiniApp / Rule Portal) được auth-service cấp JWT ký bằng PORTAL_KEY_JWT."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công đăng nhập hợp lệ vào Merchant Portal để nhận Bearer JWT (chứa app.appId của Merchant Portal, ký bằng khóa dùng chung PORTAL_KEY_JWT).",
+          "Bước 2 (Điểm gãy trong code — auth-service/logics/auth.logic.js:451-484 & admin-portal-gateway/middlewares/authenticate.middleware.ts:14-19): Kẻ tấn công mang JWT của Merchant gọi sang admin-portal-gateway. Cả gateway lẫn auth-service.authenticate không kiểm tra ranh giới audience/expectedAppId của gateway gọi tới; authenticate chỉ kiểm tra user tồn tại trong app.appId tự khai báo bên trong token rồi trả về OK.",
+          "Bước 3 (Khai thác trạng thái — admin-portal-gateway/integrate-services/v1/merchant/merchant.createAPIKeyMerchant.ts:9-35 & file-management.bypassEKYC.ts:7-18): Trên 149 action nội bộ có cấu hình authorization: false (không gọi auth-service.authorize), yêu cầu vượt qua hoàn toàn tầng phân quyền và thực thi trực tiếp xuống các microservice lõi.",
+          "Bước 4 (Kết quả mục tiêu): Tài khoản Merchant bên ngoài tạo API Key/Secret cho bất kỳ merchantCode nào, bypass eKYC, sửa dữ liệu fraud, tạo chiến dịch khuyến mãi hoặc xóa cache holding balance trên cổng quản trị nội bộ."
+        ],
+        "broken_control": "Dùng chung 1 khóa ký PORTAL_KEY_JWT cho 4 cổng khác ranh giới tin cậy (Admin, UAA, Rule, Merchant) và B2B MiniApp mà không đối chiếu claim aud/expectedAppId tại tầng authenticate; cấu hình authorization: false trên 149 action quản trị nhạy cảm.",
+        "blast_chain": "Tác động tương tự trên rule-gateway (14 action authorization: false gồm rule.executeFeeRule, rule.executeBonusRule, config.getListSystemConfigs) và uaa-gateway (5 action)."
+      },
+      "impact": {
+        "financial": "Tạo API Key/Secret trái phép cho merchant khác để gọi cổng thanh toán, vượt kiểm soát eKYC ví, thao túng khuyến mãi và xóa cache giữ số dư (holding balance).",
+        "operational": "Phá vỡ hoàn toàn ranh giới phân tách giữa người dùng đối tác bên ngoài (Merchant Portal) và hệ thống quản trị nội bộ (Admin Portal / Rule Portal)."
+      }
+    },
+    {
+      "finding_id": "FSEC-005",
+      "title": "Ghi thô mật khẩu plaintext, password hash và Bearer JWT ra stdout/log ứng dụng trong auth-service",
+      "severity": "Critical",
+      "category": "sensitive_data_secrets",
+      "rule_refs": ["FSEC-DATA-02", "FSEC-DATA-03"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "auth-service/logics/auth.logic.js:105-106",
+          "symbol": "AuthLogic.signin",
+          "excerpt": "console.log(\"password\", password, userAuth.password); console.log(\"compareHash\", compareHash(password, userAuth.password));"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:1429-1431",
+          "symbol": "AuthLogic.changePasswordMobileCustomerWithoutAuth",
+          "excerpt": "this.logger.info(`changePasswordMobileCustomerWithoutAuth params: ${JSON.stringify(params)}`);"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:1630-1631",
+          "symbol": "AuthLogic.destroyToken",
+          "excerpt": "const token = context.meta.headers.authorization.substring(7); this.logger.info(`${SVC_ENV.get().SERVICE_NAME}.destroyToken`, token);"
+        }
+      ],
+      "call_flow": [
+        "admin-portal-gateway / merchant-portal-gateway / uaa-gateway / rule-gateway (POST /auth/signin)",
+        "auth-service/logics/auth.logic.js:51-106 (AuthLogic.signin -> console.log plaintext password + DB hash)",
+        "mobile-service/logics/auth.logic.ts:696 -> auth-service/logics/auth.logic.js:1429-1431 (logger.info raw newPassword)",
+        "auth-service/logics/auth.logic.js:1631 (logger.info raw mobile JWT)"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Internal User / Compromised Log Viewer (nhân sự vận hành, dev, bên thứ 3 đọc log tập trung SigNoz/ELK/stdout pod)",
+        "entry_point": "Hệ thống thu thập log tập trung nhận stdout/stderr của container auth-service",
+        "preconditions": [
+          "Bất kỳ người dùng Admin, Merchant, UAA, Rule Portal nào thực hiện đăng nhập hoặc khách hàng Mobile thực hiện đổi mật khẩu / đăng xuất."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công có quyền đọc chỉ-đọc (read-only) trên hệ thống log tập trung hoặc container stdout của auth-service.",
+          "Bước 2 (Điểm gãy trong code — auth-service/logics/auth.logic.js:105-106, 1429-1431, 1631): Mỗi lần gọi signin, auth-service xuất thẳng giá trị mật khẩu plaintext và hash ra stdout; mỗi lần gọi changePasswordMobileCustomerWithoutAuth, toàn bộ params gồm phone và newPassword được ghi ra info log; destroyToken ghi nguyên văn Bearer JWT.",
+          "Bước 3 (Khai thác trạng thái): Kẻ tấn công thu thập thông tin đăng nhập plaintext của quản trị viên cấp cao (Admin/UAA/Rule) và chủ tài khoản Merchant từ luồng log.",
+          "Bước 4 (Kết quả mục tiêu): Leo thang đặc quyền từ quyền xem log lên toàn quyền đăng nhập vào các cổng quản trị tài chính và ví khách hàng."
+        ],
+        "broken_control": "Thiếu cơ chế redaction/sanitization ở tầng logger trung tâm và để sót lệnh debug console.log mật khẩu trong mã nguồn production.",
+        "blast_chain": "Cung cấp trực tiếp mật khẩu thật của Admin/Merchant để đăng nhập hợp lệ hoặc kết hợp FSEC-004 mở rộng phạm vi truy cập."
+      },
+      "impact": {
+        "financial": "Lộ hàng loạt mật khẩu cổng quản trị và merchant dẫn tới nguy cơ truy cập trái phép hệ thống duyệt chi, cấu hình phí và đối soát.",
+        "operational": "Vi phạm nghiêm trọng quy định bảo vệ thông tin xác thực khách hàng/nhân sự (PCI-DSS / Ngân hàng Nhà nước) khi lưu trữ mật khẩu plaintext trong kho log dài hạn."
+      }
+    },
+    {
+      "finding_id": "FSEC-006",
+      "title": "Phát tán toàn bộ mã OTP và mật khẩu tạm thời dạng plaintext của khách hàng Mobile lên kênh Telegram nội bộ (mobileChannel)",
+      "severity": "Critical",
+      "category": "sensitive_data_secrets",
+      "rule_refs": ["FSEC-DATA-02", "FSEC-DATA-04"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "mobile-service/logics/otp.logic.ts:119-130",
+          "symbol": "OtpLogic.sendOtp",
+          "excerpt": "this.broker.call(`${SVC_ENV.get().NOTIFICATION_SERVICE}.sendMessage`, {message: `phone: ${phone} gen otp: ${otp}`, channel: \"mobileChannel\"})"
+        },
+        {
+          "ref": "mobile-service/logics/otp.logic.ts:132-145",
+          "symbol": "OtpLogic.sendTempPasswordSms",
+          "excerpt": "const message = `Mat khau tam thoi cua so dien thoai ${phone} la ${tempPassword}. KHONG chia se cho bat ky ai.`; this.broker.call(`${SVC_ENV.get().NOTIFICATION_SERVICE}.sendMessage`, {message, channel: \"mobileChannel\"})"
+        },
+        {
+          "ref": "mobile-service/publish/otp.publish.ts:118-120",
+          "symbol": "OtpPublish.genOtp",
+          "excerpt": "!isWhitelisted && this.otpLogic.sendOtp(phone, otp)"
+        },
+        {
+          "ref": "mobile-service/logics/auth.logic.ts:312",
+          "symbol": "AuthLogic.registerTempPassword",
+          "excerpt": "this.otpLogic.sendTempPasswordSms(phone, registerTempPasswordResult.data.newPassword)"
+        }
+      ],
+      "call_flow": [
+        "mobile-auth-gateway (POST /genOtp, POST /forgotPassword, POST /forgotPasswordSendOtp) & landing-page-gateway (POST /otp/send)",
+        "mobile-service/publish/otp.publish.ts:118 & logics/auth.logic.ts:312, 454",
+        "mobile-service/logics/otp.logic.ts:119-145 (OtpLogic.sendOtp / sendTempPasswordSms)",
+        "notification-service/start.js:36 (sendMessage -> Telegram channel mobileChannel)"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Internal Group Member / Compromised Chat Account or Bot Token (bất kỳ ai ở trong nhóm Telegram mobileChannel hoặc có bot token)",
+        "entry_point": "Kênh thông báo Telegram mobileChannel nhận mọi thông điệp từ notification-service.sendMessage",
+        "preconditions": [
+          "Kẻ tấn công đọc được tin nhắn trong nhóm Telegram mobileChannel."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công theo dõi nhóm Telegram mobileChannel hoặc chủ động gọi POST /genOtp / POST /forgotPassword cho số điện thoại khách hàng mục tiêu.",
+          "Bước 2 (Điểm gãy trong code — mobile-service/logics/otp.logic.ts:120-124 & 135-139): Mọi OTP đăng nhập thiết bị mới, đăng ký, quên mật khẩu và mọi mật khẩu tạm thời đều được nhân bản gửi nguyên văn kèm số điện thoại lên kênh chat bên thứ 3 (Telegram) bất kể môi trường production hay staging.",
+          "Bước 3 (Khai thác trạng thái): Kẻ tấn công đọc tức thời mã OTP thiết bị mới và/hoặc mật khẩu tạm thời của nạn nhân ngay trên Telegram, sau đó hoàn tất verifyOtp và signin trên thiết bị của kẻ tấn công.",
+          "Bước 4 (Kết quả mục tiêu): Chiếm đoạt hoàn toàn phiên đăng nhập và ví điện tử của bất kỳ khách hàng Mobile nào theo thời gian thực."
+        ],
+        "broken_control": "Để sót code debug/monitoring gửi bí mật xác thực (OTP và mật khẩu tạm) ra kênh chat tập thể bên ngoài không có cờ chặn theo môi trường.",
+        "blast_chain": "Chuỗi hóa trực tiếp với FSEC-002 (đổi mật khẩu không cần OTP) và FSEC-008 (reset mật khẩu tạm không cần xác thực cho tài khoản chưa eKYC) để vượt nốt rào cản OTP thiết bị mới khi đăng nhập."
+      },
+      "impact": {
+        "financial": "Cho phép chiếm quyền ví điện tử khách hàng và thực hiện giao dịch tài chính trực tiếp mà chủ số điện thoại không thể ngăn chặn kịp.",
+        "operational": "Rò rỉ liên tục PII (số điện thoại) kèm mã xác thực một lần ra nền tảng nhắn tin ngoài vùng kiểm soát nội bộ."
+      }
+    },
+    {
+      "finding_id": "FSEC-007",
+      "title": "Băm mật khẩu và PIN bằng SHA-256 không muối (unsalted) và so sánh chuỗi không constant-time trong auth-service",
+      "severity": "High",
+      "category": "sensitive_data_secrets",
+      "rule_refs": ["FSEC-DATA-04", "FSEC-AUTH-06"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "auth-service/lib/helper.js:1-11",
+          "symbol": "hash / compareHash",
+          "excerpt": "const hash = (password) => { return createHash(\"sha256\").update(password).digest(\"base64\"); }; const compareHash = (password, hash) => { const passwordHashed = createHash(\"sha256\").update(password).digest(\"base64\"); return passwordHashed === hash; };"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:705",
+          "symbol": "AuthLogic.signinForMobileAuth",
+          "excerpt": "if (_.isEmpty(userAuth) || !compareHash(password, userAuth.password)) {"
+        }
+      ],
+      "call_flow": [
+        "auth-service/logics/auth.logic.js:107 (portal signin) / L705 (mobile signin) / L1872 (email OTP) / L2259 (B2B signin)",
+        "auth-service/lib/helper.js:3-10 (SHA-256 unsalted + phép so sánh ===)"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Attacker with Read Access to MongoDB Backup, CDC Replica, or Logs (có bản dump collection user-auths hoặc log hash)",
+        "entry_point": "Kho dữ liệu user-auths của auth-service hoặc bản sao đồng bộ/log chứa trường userAuth.password",
+        "preconditions": [
+          "Kẻ tấn công tiếp cận được giá trị hash mật khẩu/PIN từ bản sao lưu DB, truy vấn trái phép hoặc log (xem FSEC-005)."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công thu được các chuỗi hash lưu trong cột password của user-auths (bao gồm PIN 6 chữ số của ví Mobile và mật khẩu Portal).",
+          "Bước 2 (Điểm gãy trong code — auth-service/lib/helper.js:3-10): Hàm hash dùng SHA-256 thuần không salt, không thuật toán kéo giãn khóa (Argon2id/scrypt/bcrypt) và so sánh trực tiếp bằng === thay vì crypto.timingSafeEqual.",
+          "Bước 3 (Khai thác trạng thái): Do không có salt, mọi khách hàng đặt cùng mã PIN có chuỗi hash y hệt nhau và toàn bộ không gian PIN 6 số (1 triệu tổ hợp) có thể được lập bảng tra ngược ngoại tuyến gần như tức thì.",
+          "Bước 4 (Kết quả mục tiêu): Khôi phục hàng loạt mã PIN ví điện tử và mật khẩu yếu của toàn bộ người dùng từ một lần rò rỉ dữ liệu chỉ-đọc."
+        ],
+        "broken_control": "Không sử dụng thuật toán băm mật khẩu chuyên dụng có salt ngẫu nhiên và chi phí tính toán cao (Argon2id/bcrypt/scrypt); không dùng so sánh thời gian hằng số.",
+        "blast_chain": "Khuếch đại nghiêm trọng rủi ro nếu kết hợp với FSEC-005 (lộ userAuth.password ra log) hoặc lộ dữ liệu từ nền tảng CDC/backup."
+      },
+      "impact": {
+        "financial": "Khôi phục hàng loạt PIN ví khách hàng làm tăng nguy cơ chiếm đoạt ví diện rộng khi xảy ra lộ dữ liệu DB/backup.",
+        "operational": "Không đáp ứng chuẩn mật mã lưu trữ thông tin xác thực OWASP/PCI-DSS; buộc phải đặt lại mật khẩu toàn hệ thống nếu bị lộ DB."
+      }
+    },
+    {
+      "finding_id": "FSEC-008",
+      "title": "Đặt lại mật khẩu tạm không cần xác thực/OTP cho tài khoản Mobile chưa eKYC bằng PRNG yếu Math.random() có hiệu lực 24 giờ",
+      "severity": "High",
+      "category": "authn_authz_boundary",
+      "rule_refs": ["FSEC-AUTH-04", "FSEC-AUTH-06"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "mobile-auth-gateway/integrate-services/v1/start.ts:69",
+          "symbol": "RestRoute POST /forgotPassword",
+          "excerpt": "RestRoute(\"POST\", \"/forgotPassword\", \"customerForgotPassword\", ActionAuthForgotPassword),"
+        },
+        {
+          "ref": "mobile-auth-gateway/integrate-services/v1/auth/auth.forgotPassword.ts:6-17",
+          "symbol": "AuthForgotPassword",
+          "excerpt": "public readonly setting: object = { authenticate: false, authorization: false }; ... ctx.broker.call(`${SVC_ENV.get().MOBILE_SERVICE}.registerTemPassword`, ctx.params, {meta: ctx.meta});"
+        },
+        {
+          "ref": "mobile-service/logics/auth.logic.ts:231-299",
+          "symbol": "AuthLogic.registerTempPassword",
+          "excerpt": "if (profileInfo?.idRef && profileInfo.status === WALLET_KYC_ACTIVATED_STATE) { if (idNo !== profileInfo.identification?.idNo) { ... } } ... await ctx.call(`${SVC_ENV.get().AUTH_SERVICE}.registerTempPassword`, ctx.params, {meta: ctx.meta}); ... await redis.set(`TEMP_PASSWORD_EXPIRE_${phone}`, \"1\", 60 * 60 * 24);"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:1715-1724",
+          "symbol": "AuthLogic.registerTempPassword",
+          "excerpt": "const newPassword = Math.floor(100000 + Math.random() * 900000).toString(); const result = await this.userAuthModel.update({ _id: userAuthInDB._id.toString(), password: hash(newPassword), state: ACCOUNT_IN_TEMP_PASSWORD_STATE, ... });"
+        }
+      ],
+      "call_flow": [
+        "mobile-auth-gateway/integrate-services/v1/start.ts:69 (POST /forgotPassword)",
+        "mobile-auth-gateway/integrate-services/v1/auth/auth.forgotPassword.ts:12-16 (authenticate: false)",
+        "mobile-service/logics/auth.logic.ts:193-312 (registerTempPassword bỏ qua kiểm tra idNo/OTP khi chưa eKYC)",
+        "auth-service/logics/auth.logic.js:1696-1738 (tạo mật khẩu tạm 6 số bằng Math.random(), ghi đè mật khẩu thật ngay lập tức)"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Unauthenticated External Attacker",
+        "entry_point": "POST /forgotPassword (mobile-auth-gateway/integrate-services/v1/start.ts:69)",
+        "preconditions": [
+          "Tài khoản khách hàng Mobile chưa hoàn tất kích hoạt eKYC (profileInfo.status !== WALLET_KYC_ACTIVATED_STATE)."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công gửi yêu cầu tới endpoint công khai POST /forgotPassword chỉ với số điện thoại của nạn nhân.",
+          "Bước 2 (Điểm gãy trong code — mobile-service/logics/auth.logic.ts:235-291 & auth-service/logics/auth.logic.js:1715-1724): Với tài khoản chưa kích hoạt eKYC, hệ thống không yêu cầu xác thực OTP cũng không kiểm tra giấy tờ định danh, lập tức ghi đè mật khẩu hiện tại bằng mật khẩu tạm 6 chữ số sinh bởi PRNG không an toàn mật mã Math.random() với thời hạn sống kéo dài 24 giờ (comment ghi 2.5 phút nhưng code đặt 60*60*24).",
+          "Bước 3 (Khai thác trạng thái — mobile-service/logics/auth.logic.ts:312 & otp.logic.ts:132-139): Mật khẩu cũ của nạn nhân lập tức mất hiệu lực (DoS khóa tài khoản) và mật khẩu tạm vừa sinh bị phát tán lên Telegram mobileChannel (FSEC-006).",
+          "Bước 4 (Kết quả mục tiêu): Vô hiệu hóa khả năng đăng nhập của hàng loạt tài khoản chưa eKYC hoặc kết hợp FSEC-006 để đăng nhập thẳng bằng mật khẩu tạm."
+        ],
+        "broken_control": "Thiếu xác thực OTP trước khi cấp mật khẩu tạm; ghi đè trực tiếp mật khẩu chính thay vì tách kênh đặt lại mật khẩu; dùng Math.random() thay vì crypto.randomInt và đặt TTL 24 giờ quá dài.",
+        "blast_chain": "Kết hợp trực tiếp với FSEC-006 cho phép đọc mật khẩu tạm vừa reset trên Telegram và chiếm tài khoản ngay lập tức."
+      },
+      "impact": {
+        "financial": "Gây gián đoạn sử dụng ví của khách hàng chưa eKYC hoặc bị chiếm quyền tài khoản khi nối chuỗi với rò rỉ kênh thông báo.",
+        "operational": "Bị lạm dụng để spam SMS mật khẩu tạm (SMS pumping) và khóa hàng loạt tài khoản khách hàng chỉ bằng danh sách số điện thoại."
+      }
+    },
+    {
+      "finding_id": "FSEC-009",
+      "title": "Lỗi vượt chốt phân quyền tài nguyên IAM (limitAccessResourceGoopayIAM) và suy yếu cơ chế chống brute-force mật khẩu do shadow biến và race condition",
+      "severity": "High",
+      "category": "authn_authz_boundary",
+      "rule_refs": ["FSEC-AUTH-03", "FSEC-AUTH-06", "FSEC-TXN-01"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "auth-service/logics/auth.logic.js:648-682",
+          "symbol": "AuthLogic.limitAccessResourceGoopayIAM",
+          "excerpt": "const params = RequestHelper.getParams(context); const { appId } = params; const app = await this.appModel.findOne({ code: \"IAM_PORTAL\" }); if (app._id.toString() === appId) { const resourcesLimitAccess = [..., \"/role\", \"role/:_id\"]; ... }"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:101-120",
+          "symbol": "AuthLogic.signin (lockout logic)",
+          "excerpt": "const { wrongPasswordAttemps, userLockedOutTime } = _.get(app, \"setting.security.passwordPolicy\"); ... if (wrongPasswordAttemps && userLockedOutTime) { const wrongPasswordAttemps = (userAuth.wrongPasswordAttemps || 0) + 1; if (wrongPasswordAttemps >= 10) { ... } }"
+        },
+        {
+          "ref": "mobile-service/logics/auth.logic.ts:47-59",
+          "symbol": "AuthLogic.signin (Redis lockout check)",
+          "excerpt": "let numberOfFailures = _.toNumber(await redis.get(`LOGIN_FAILED_TIMES${phone}`)); const lockTime = await redis.ttl(`LOGIN_FAILED_TTL${phone}`); ... if (numberOfFailures === 6 || numberOfFailures === 3) { ... }"
+        },
+        {
+          "ref": "mobile-service/logics/auth.logic.ts:145-163",
+          "symbol": "AuthLogic.signin (non-atomic counter increment)",
+          "excerpt": "numberOfFailures += 1; await redis.set(`LOGIN_FAILED_TIMES${phone}`, _.toString(numberOfFailures), 60 * 60 * 24 * 30); ... if (numberOfFailures === 6 || numberOfFailures === 3) { ... }"
+        }
+      ],
+      "call_flow": [
+        "uaa-gateway/middlewares/authorization.middleware.js:11 -> auth-service/logics/auth.logic.js:496-600 -> limitAccessResourceGoopayIAM (L648-682)",
+        "admin-portal-gateway / uaa-gateway / rule-gateway (POST /auth/signin) -> auth-service/logics/auth.logic.js:101-120",
+        "mobile-auth-gateway (POST /signin) -> mobile-service/logics/auth.logic.ts:47-59 & L145-163"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "Authenticated Non-SuperAdmin IAM User (cho nhánh IAM) hoặc Unauthenticated Attacker (cho nhánh brute-force đồng thời)",
+        "entry_point": "Các route quản trị IAM qua uaa-gateway và các endpoint POST /auth/signin, POST /signin",
+        "preconditions": [
+          "Nhánh IAM: Người dùng có quyền gọi API trên uaa-gateway nhưng không phải SUPER_ADMIN.",
+          "Nhánh Lockout: Kẻ tấn công gửi nhiều yêu cầu thử mật khẩu đồng thời tới signin."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Với nhánh IAM, người dùng không phải SUPER_ADMIN gọi endpoint quản trị /role/:_id hoặc truyền/bỏ trống tham số appId trong request body/query thay vì dùng appId của IAM_PORTAL.",
+          "Bước 2 (Điểm gãy trong code — auth-service/logics/auth.logic.js:650-667): limitAccessResourceGoopayIAM lấy appId từ params do client kiểm soát thay vì context.meta.user.app.appId, đồng thời danh sách chặn ghi sai thiếu dấu '/' đầu chuỗi ('role/:_id' thay vì '/role/:_id') khiến điều kiện includes(path) luôn sai với /role/:_id.",
+          "Bước 3 (Khai thác trạng thái — auth-service/logics/auth.logic.js:101-120 & mobile-service/logics/auth.logic.ts:47-59, 145-163): Ở nhánh đăng nhập, auth-service tạo biến cục bộ trùng tên che khuất ngưỡng wrongPasswordAttemps từ cấu hình (cố định >= 10) và tăng bộ đếm theo mẫu read-then-write không nguyên tử; tương tự mobile-service dùng redis.get rồi redis.set kết hợp điều kiện bằng cứng (=== 3, === 6) khiến các request đồng thời ghi đè bộ đếm hoặc nhảy qua mốc khóa tạm thời.",
+          "Bước 4 (Kết quả mục tiêu): Vượt rào chắn bảo vệ tài nguyên IAM cốt lõi và làm suy yếu cơ chế khóa tài khoản chống dò mật khẩu/PIN."
+        ],
+        "broken_control": "Kiểm tra phân quyền IAM phụ thuộc tham số client và sai cú pháp route; bộ đếm sai mật khẩu không dùng thao tác tăng nguyên tử ($inc / Redis INCR) và điều kiện ngưỡng không an toàn dưới concurrency.",
+        "blast_chain": "Có thể kết hợp thao tác chỉnh sửa role trên UAA để tự nâng đặc quyền quản trị trên hệ thống phân quyền tập trung."
+      },
+      "impact": {
+        "financial": "Nguy cơ nâng đặc quyền vai trò trong IAM dẫn tới truy cập trái phép các chức năng quản trị thanh toán và rút tiền.",
+        "operational": "Vô hiệu hóa chính sách khóa mật khẩu theo cấu hình của từng ứng dụng (passwordPolicy.wrongPasswordAttemps) và giảm hiệu quả chống brute-force."
+      }
+    },
+    {
+      "finding_id": "FSEC-010",
+      "title": "Phòng thủ chiều sâu yếu trên các cổng đăng nhập Ví/GooPay: CORS wildcard '*' và jwt.verify không ghim thuật toán algorithms",
+      "severity": "Medium",
+      "category": "sensitive_data_secrets",
+      "rule_refs": ["FSEC-DATA-05", "FSEC-AUTH-06"],
+      "status": "VERIFIED",
+      "evidence": [
+        {
+          "ref": "merchant-portal-gateway/start.ts:30-35",
+          "symbol": "CORS wildcard (merchant-portal-gateway)",
+          "excerpt": "cors: { origin: \"*\", methods: [\"GET\", \"OPTIONS\", \"POST\", \"PUT\", \"DELETE\"], allowedHeaders: \"*\", ... }"
+        },
+        {
+          "ref": "rule-gateway/start.ts:25-30",
+          "symbol": "CORS wildcard (rule-gateway)",
+          "excerpt": "cors: { origin: \"*\", methods: [\"GET\", \"OPTIONS\", \"POST\", \"PUT\", \"DELETE\"], allowedHeaders: \"*\", ... }"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:451",
+          "symbol": "jwt.verify without algorithms pin (portal)",
+          "excerpt": "const decoded = jwt.verify(token, SVC_ENV.get().PORTAL_KEY_JWT);"
+        },
+        {
+          "ref": "auth-service/logics/auth.logic.js:1087",
+          "symbol": "jwt.verify without algorithms pin (mobile)",
+          "excerpt": "const decoded = jwt.verify(token, SVC_ENV.get().MOBILE_KEY_JWT);"
+        },
+        {
+          "ref": "mobile-auth-gateway/start.ts:66-70",
+          "symbol": "CORS wildcard (mobile-auth-gateway)",
+          "excerpt": "cors: { origin: \"*\", methods: [\"GET\", \"POST\", \"PUT\", \"DELETE\"], allowedHeaders: \"*\", ... }"
+        },
+        {
+          "ref": "landing-page-gateway/start.ts:26-30",
+          "symbol": "CORS wildcard (landing-page-gateway)",
+          "excerpt": "cors: { origin: \"*\", methods: [\"GET\", \"OPTIONS\", \"POST\", \"PUT\", \"DELETE\"], allowedHeaders: \"*\", ... }"
+        }
+      ],
+      "call_flow": [
+        "merchant-portal-gateway/start.ts:30-35 & rule-gateway/start.ts:25-30 & mobile-auth-gateway/start.ts:66-70 & landing-page-gateway/start.ts:26-30",
+        "auth-service/logics/auth.logic.js:451, 1087, 1635, 1751 (jwt.verify không ghim { algorithms: ['HS256'] })"
+      ],
+      "attack_scenario": {
+        "attacker_profile": "External Web Attacker (thông qua trang web độc hại hoặc lỗi chuyển đổi cấu hình khóa ký JWT)",
+        "entry_point": "Cấu hình CORS trên 4 API gateway và lớp xác thực jwt.verify tại auth-service",
+        "preconditions": [
+          "Trình duyệt người dùng truy cập trang độc hại (khai thác CORS mở rộng) hoặc hệ thống chuyển đổi khóa ký JWT mà không ghim thuật toán ở phía verify."
+        ],
+        "attack_steps": [
+          "Bước 1 (Tiếp cận bề mặt): Kẻ tấn công tận dụng chính sách origin: '*' trên các cổng merchant-portal-gateway, rule-gateway, mobile-auth-gateway và landing-page-gateway để gửi yêu cầu cross-origin từ bất kỳ tên miền nào.",
+          "Bước 2 (Điểm gãy trong code — auth-service/logics/auth.logic.js:451, 1087, 1635, 1751): Tất cả các lệnh jwt.verify đều không ghim tùy chọn algorithms (ví dụ ['HS256']), mở rủi ro nhầm lẫn thuật toán ký nếu cấu hình khóa thay đổi.",
+          "Bước 3 (Khai thác trạng thái): Phản hồi API từ các endpoint công khai hoặc token bị rò rỉ có thể bị đọc/tái sử dụng tự do từ origin lạ.",
+          "Bước 4 (Kết quả mục tiêu): Giảm độ sâu phòng thủ trên toàn bộ ranh giới web gateway và tầng xác thực JWT của hệ thống Ví/GooPay."
+        ],
+        "broken_control": "Thiếu danh sách origin tin cậy (CORS allowlist) trên các gateway và thiếu ghim tùy chọn algorithms cho jwt.verify trong auth-service.",
+        "blast_chain": "Khuếch đại rủi ro nếu kết hợp với FSEC-001 hoặc FSEC-004 trên các cổng web."
+      },
+      "impact": {
+        "financial": "Tăng nguy cơ chiếm phiên người dùng quản trị/merchant khi phát sinh XSS hoặc sai cấu hình khóa JWT.",
+        "operational": "Chưa đạt các khuyến nghị phòng thủ chiều sâu cho cổng thanh toán và ví điện tử."
+      }
+    }
+  ]
+}

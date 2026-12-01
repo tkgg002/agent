@@ -1,0 +1,1494 @@
+[
+  {
+    "id": "A-P3-SSE-BROKER",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "internal/adapters/api/sse_broker.go SSEBroker supports Last-Event-ID replay via replaySinceLocked, bounded payload truncation via encodeBoundedPayload, heartbeat ticker, and Shutdown closing stopCh.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/sse_broker.go:145-232\n\tstart := (b.ringHead - b.ringLen + b.replayCap) % b.replayCap\n\tout := make([]DeltaEvent, 0, b.ringLen)\n\tfor i := 0; i < b.ringLen; i++ {\n\t\tevt := b.ring[(start+i)%b.replayCap]\n\t\tif evt.ID > lastID {\n\t\t\tout = append(out, evt)\n\t\t}\n\t}\n\treturn out\n}\n\n// Shutdown signals all active SSE stream handlers to return immediately.\nfunc (b *SSEBroker) Shutdown() {\n\tif b == nil {\n\t\treturn\n\t}\n\tb.stopOnce.Do(func() {\n\t\tclose(b.stopCh)\n\t})\n}\n\n// ServeHTTP serves GET /api/v1/stream with Last-Event-ID replay and periodic heartbeats.\nfunc (b *SSEBroker) ServeHTTP(w http.ResponseWriter, r *http.Request) {\n\tif r.Method != http.MethodGet {\n\t\thttp.Error(w, \"method not allowed\", http.StatusMethodNotAllowed)\n\t\treturn\n\t}\n\tselect {\n\tcase <-b.stopCh:\n\t\thttp.Error(w, \"service unavailable: stream shutting down\", http.StatusServiceUnavailable)\n\t\treturn\n\tdefault:\n\t}\n\tflusher, ok := w.(http.Flusher)\n\tif !ok {\n\t\thttp.Error(w, \"streaming unsupported\", http.StatusInternalServerError)\n\t\treturn\n\t}\n\n\tlastID := parseLastEventID(r)\n\n\tw.Header().Set(\"Content-Type\", \"text/event-stream; charset=utf-8\")\n\tw.Header().Set(\"Cache-Control\", \"no-cache\")\n\tw.Header().Set(\"Connection\", \"keep-alive\")\n\tw.Header().Set(\"X-Accel-Buffering\", \"no\")\n\n\tch := make(chan DeltaEvent, 64)\n\tb.mu.Lock()\n\tb.subs[ch] = struct{}{}\n\treplay := b.replaySinceLocked(lastID)\n\tb.mu.Unlock()\n\n\tdefer func() {\n\t\tb.mu.Lock()\n\t\tdelete(b.subs, ch)\n\t\tb.mu.Unlock()\n\t}()\n\n\t_, _ = fmt.Fprintf(w, \"event: connected\\ndata: {\\\"status\\\":\\\"ok\\\",\\\"protocol\\\":\\\"v1-delta\\\",\\\"heartbeat_sec\\\":%d}\\n\\n\", int(b.heartbeat.Seconds()))\n\tflusher.Flush()\n\n\tvar lastSentID uint64 = lastID\n\tfor _, evt := range replay {\n\t\twriteSSEEvent(w, evt)\n\t\tlastSentID = evt.ID\n\t}\n\tif len(replay) > 0 {\n\t\tflusher.Flush()\n\t}\n\n\tticker := time.NewTicker(b.heartbeat)\n\tdefer ticker.Stop()\n\n\tfor {\n\t\tselect {\n\t\tcase <-b.stopCh:\n\t\t\treturn\n\t\tcase <-r.Context().Done():\n\t\t\treturn\n\t\tcase ts := <-ticker.C:\n\t\t\t_, _ = fmt.Fprintf(w, \": heartbeat %s\\n\\n\", ts.UTC().Format(time.RFC3339))\n\t\t\tflusher.Flush()\n\t\tcase evt := <-ch:\n\t\t\tif evt.ID <= lastSentID {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\twriteSSEEvent(w, evt)\n\t\t\tflusher.Flush()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.8664396694568544,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "INCORRECT",
+            "confidence": 0.8664396694568544,
+            "probabilities": {
+              "CORRECT": 0.031002533550096866,
+              "INCORRECT": 0.8664396694568544,
+              "UNSUPPORTED": 0.10255779699304876
+            },
+            "probs": {
+              "CORRECT": 0.031002533550096866,
+              "INCORRECT": 0.8664396694568544,
+              "UNSUPPORTED": 0.10255779699304876
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "confidence": 0.8664396694568544,
+              "probabilities": {
+                "CORRECT": 0.031002533550096866,
+                "INCORRECT": 0.8664396694568544,
+                "UNSUPPORTED": 0.10255779699304876
+              },
+              "probs": {
+                "CORRECT": 0.031002533550096866,
+                "INCORRECT": 0.8664396694568544,
+                "UNSUPPORTED": 0.10255779699304876
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 1076
+        },
+        "latency_ms": 1430.91,
+        "usage": {
+          "input_tokens": 1076,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "internal/adapters/api/sse_broker.go SSEBroker supports Last-Event-ID replay via replaySinceLocked, bounded payload truncation via encodeBoundedPayload, heartbeat ticker, and Shutdown closing stopCh.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/sse_broker.go:145-232\n\tstart := (b.ringHead - b.ringLen + b.replayCap) % b.replayCap\n\tout := make([]DeltaEvent, 0, b.ringLen)\n\tfor i := 0; i < b.ringLen; i++ {\n\t\tevt := b.ring[(start+i)%b.replayCap]\n\t\tif evt.ID > lastID {\n\t\t\tout = append(out, evt)\n\t\t}\n\t}\n\treturn out\n}\n\n// Shutdown signals all active SSE stream handlers to return immediately.\nfunc (b *SSEBroker) Shutdown() {\n\tif b == nil {\n\t\treturn\n\t}\n\tb.stopOnce.Do(func() {\n\t\tclose(b.stopCh)\n\t})\n}\n\n// ServeHTTP serves GET /api/v1/stream with Last-Event-ID replay and periodic heartbeats.\nfunc (b *SSEBroker) ServeHTTP(w http.ResponseWriter, r *http.Request) {\n\tif r.Method != http.MethodGet {\n\t\thttp.Error(w, \"method not allowed\", http.StatusMethodNotAllowed)\n\t\treturn\n\t}\n\tselect {\n\tcase <-b.stopCh:\n\t\thttp.Error(w, \"service unavailable: stream shutting down\", http.StatusServiceUnavailable)\n\t\treturn\n\tdefault:\n\t}\n\tflusher, ok := w.(http.Flusher)\n\tif !ok {\n\t\thttp.Error(w, \"streaming unsupported\", http.StatusInternalServerError)\n\t\treturn\n\t}\n\n\tlastID := parseLastEventID(r)\n\n\tw.Header().Set(\"Content-Type\", \"text/event-stream; charset=utf-8\")\n\tw.Header().Set(\"Cache-Control\", \"no-cache\")\n\tw.Header().Set(\"Connection\", \"keep-alive\")\n\tw.Header().Set(\"X-Accel-Buffering\", \"no\")\n\n\tch := make(chan DeltaEvent, 64)\n\tb.mu.Lock()\n\tb.subs[ch] = struct{}{}\n\treplay := b.replaySinceLocked(lastID)\n\tb.mu.Unlock()\n\n\tdefer func() {\n\t\tb.mu.Lock()\n\t\tdelete(b.subs, ch)\n\t\tb.mu.Unlock()\n\t}()\n\n\t_, _ = fmt.Fprintf(w, \"event: connected\\ndata: {\\\"status\\\":\\\"ok\\\",\\\"protocol\\\":\\\"v1-delta\\\",\\\"heartbeat_sec\\\":%d}\\n\\n\", int(b.heartbeat.Seconds()))\n\tflusher.Flush()\n\n\tvar lastSentID uint64 = lastID\n\tfor _, evt := range replay {\n\t\twriteSSEEvent(w, evt)\n\t\tlastSentID = evt.ID\n\t}\n\tif len(replay) > 0 {\n\t\tflusher.Flush()\n\t}\n\n\tticker := time.NewTicker(b.heartbeat)\n\tdefer ticker.Stop()\n\n\tfor {\n\t\tselect {\n\t\tcase <-b.stopCh:\n\t\t\treturn\n\t\tcase <-r.Context().Done():\n\t\t\treturn\n\t\tcase ts := <-ticker.C:\n\t\t\t_, _ = fmt.Fprintf(w, \": heartbeat %s\\n\\n\", ts.UTC().Format(time.RFC3339))\n\t\t\tflusher.Flush()\n\t\tcase evt := <-ch:\n\t\t\tif evt.ID <= lastSentID {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\twriteSSEEvent(w, evt)\n\t\t\tflusher.Flush()",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.490302606270014,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "CORRECT",
+            "confidence": 0.490302606270014,
+            "probabilities": {
+              "CORRECT": 0.490302606270014,
+              "INCORRECT": 0.1355837117519079,
+              "UNSUPPORTED": 0.3741136819780781
+            },
+            "probs": {
+              "CORRECT": 0.490302606270014,
+              "INCORRECT": 0.1355837117519079,
+              "UNSUPPORTED": 0.3741136819780781
+            },
+            "readout": "engine",
+            "abstain": true,
+            "unbound": false,
+            "prediction_set": [
+              "CORRECT",
+              "UNSUPPORTED"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "confidence": 0.490302606270014,
+              "probabilities": {
+                "CORRECT": 0.490302606270014,
+                "INCORRECT": 0.1355837117519079,
+                "UNSUPPORTED": 0.3741136819780781
+              },
+              "probs": {
+                "CORRECT": 0.490302606270014,
+                "INCORRECT": 0.1355837117519079,
+                "UNSUPPORTED": 0.3741136819780781
+              },
+              "readout": "engine",
+              "abstain": true,
+              "unbound": false,
+              "prediction_set": [
+                "CORRECT",
+                "UNSUPPORTED"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 1057
+        },
+        "latency_ms": 2029.15,
+        "usage": {
+          "input_tokens": 1057,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/sse_broker.go:145-232\n\tstart := (b.ringHead - b.ringLen + b.replayCap) % b.replayCap\n\tout := make([]DeltaEvent, 0, b.ringLen)\n\tfor i := 0; i < b.ringLen; i++ {\n\t\tevt := b.ring[(start+i)%b.replayCap]\n\t\tif evt.ID > lastID {\n\t\t\tout = append(out, evt)\n\t\t}\n\t}\n\treturn out\n}\n\n// Shutdown signals all active SSE stream handlers to return immediately.\nfunc (b *SSEBroker) Shutdown() {\n\tif b == nil {\n\t\treturn\n\t}\n\tb.stopOnce.Do(func() {\n\t\tclose(b.stopCh)\n\t})\n}\n\n// ServeHTTP serves GET /api/v1/stream with Last-Event-ID replay and periodic heartbeats.\nfunc (b *SSEBroker) ServeHTTP(w http.ResponseWriter, r *http.Request) {\n\tif r.Method != http.MethodGet {\n\t\thttp.Error(w, \"method not allowed\", http.StatusMethodNotAllowed)\n\t\treturn\n\t}\n\tselect {\n\tcase <-b.stopCh:\n\t\thttp.Error(w, \"service unavailable: stream shutting down\", http.StatusServiceUnavailable)\n\t\treturn\n\tdefault:\n\t}\n\tflusher, ok := w.(http.Flusher)\n\tif !ok {\n\t\thttp.Error(w, \"streaming unsupported\", http.StatusInternalServerError)\n\t\treturn\n\t}\n\n\tlastID := parseLastEventID(r)\n\n\tw.Header().Set(\"Content-Type\", \"text/event-stream; charset=utf-8\")\n\tw.Header().Set(\"Cache-Control\", \"no-cache\")\n\tw.Header().Set(\"Connection\", \"keep-alive\")\n\tw.Header().Set(\"X-Accel-Buffering\", \"no\")\n\n\tch := make(chan DeltaEvent, 64)\n\tb.mu.Lock()\n\tb.subs[ch] = struct{}{}\n\treplay := b.replaySinceLocked(lastID)\n\tb.mu.Unlock()\n\n\tdefer func() {\n\t\tb.mu.Lock()\n\t\tdelete(b.subs, ch)\n\t\tb.mu.Unlock()\n\t}()\n\n\t_, _ = fmt.Fprintf(w, \"event: connected\\ndata: {\\\"status\\\":\\\"ok\\\",\\\"protocol\\\":\\\"v1-delta\\\",\\\"heartbeat_sec\\\":%d}\\n\\n\", int(b.heartbeat.Seconds()))\n\tflusher.Flush()\n\n\tvar lastSentID uint64 = lastID\n\tfor _, evt := range replay {\n\t\twriteSSEEvent(w, evt)\n\t\tlastSentID = evt.ID\n\t}\n\tif len(replay) > 0 {\n\t\tflusher.Flush()\n\t}\n\n\tticker := time.NewTicker(b.heartbeat)\n\tdefer ticker.Stop()\n\n\tfor {\n\t\tselect {\n\t\tcase <-b.stopCh:\n\t\t\treturn\n\t\tcase <-r.Context().Done():\n\t\t\treturn\n\t\tcase ts := <-ticker.C:\n\t\t\t_, _ = fmt.Fprintf(w, \": heartbeat %s\\n\\n\", ts.UTC().Format(time.RFC3339))\n\t\t\tflusher.Flush()\n\t\tcase evt := <-ch:\n\t\t\tif evt.ID <= lastSentID {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\twriteSSEEvent(w, evt)\n\t\t\tflusher.Flush()",
+          "claim": "internal/adapters/api/sse_broker.go SSEBroker supports Last-Event-ID replay via replaySinceLocked, bounded payload truncation via encodeBoundedPayload, heartbeat ticker, and Shutdown closing stopCh."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8183036769551683,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "engine",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "YES",
+            "confidence": 0.8183036769551683,
+            "probabilities": {
+              "YES": 0.8183036769551683,
+              "NO": 0.18169632304483183
+            },
+            "probs": {
+              "YES": 0.8183036769551683,
+              "NO": 0.18169632304483183
+            },
+            "readout": "engine",
+            "abstain": false,
+            "unbound": true,
+            "prediction_set": [
+              "YES"
+            ]
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "confidence": 0.8183036769551683,
+              "probabilities": {
+                "YES": 0.8183036769551683,
+                "NO": 0.18169632304483183
+              },
+              "probs": {
+                "YES": 0.8183036769551683,
+                "NO": 0.18169632304483183
+              },
+              "readout": "engine",
+              "abstain": false,
+              "unbound": true,
+              "prediction_set": [
+                "YES"
+              ]
+            }
+          },
+          "mode": "engine",
+          "n_tokens": 970
+        },
+        "latency_ms": 2566.0,
+        "usage": {
+          "input_tokens": 970,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/sse_broker.go:145-232\n\tstart := (b.ringHead - b.ringLen + b.replayCap) % b.replayCap\n\tout := make([]DeltaEvent, 0, b.ringLen)\n\tfor i := 0; i < b.ringLen; i++ {\n\t\tevt := b.ring[(start+i)%b.replayCap]\n\t\tif evt.ID > lastID {\n\t\t\tout = append(out, evt)\n\t\t}\n\t}\n\treturn out\n}\n\n// Shutdown signals all active SSE stream handlers to return immediately.\nfunc (b *SSEBroker) Shutdown() {\n\tif b == nil {\n\t\treturn\n\t}\n\tb.stopOnce.Do(func() {\n\t\tclose(b.stopCh)\n\t})\n}\n\n// ServeHTTP serves GET /api/v1/stream with Last-Event-ID replay and periodic heartbeats.\nfunc (b *SSEBroker) ServeHTTP(w http.ResponseWriter, r *http.Request) {\n\tif r.Method != http.MethodGet {\n\t\thttp.Error(w, \"method not allowed\", http.StatusMethodNotAllowed)\n\t\treturn\n\t}\n\tselect {\n\tcase <-b.stopCh:\n\t\thttp.Error(w, \"service unavailable: stream shutting down\", http.StatusServiceUnavailable)\n\t\treturn\n\tdefault:\n\t}\n\tflusher, ok := w.(http.Flusher)\n\tif !ok {\n\t\thttp.Error(w, \"streaming unsupported\", http.StatusInternalServerError)\n\t\treturn\n\t}\n\n\tlastID := parseLastEventID(r)\n\n\tw.Header().Set(\"Content-Type\", \"text/event-stream; charset=utf-8\")\n\tw.Header().Set(\"Cache-Control\", \"no-cache\")\n\tw.Header().Set(\"Connection\", \"keep-alive\")\n\tw.Header().Set(\"X-Accel-Buffering\", \"no\")\n\n\tch := make(chan DeltaEvent, 64)\n\tb.mu.Lock()\n\tb.subs[ch] = struct{}{}\n\treplay := b.replaySinceLocked(lastID)\n\tb.mu.Unlock()\n\n\tdefer func() {\n\t\tb.mu.Lock()\n\t\tdelete(b.subs, ch)\n\t\tb.mu.Unlock()\n\t}()\n\n\t_, _ = fmt.Fprintf(w, \"event: connected\\ndata: {\\\"status\\\":\\\"ok\\\",\\\"protocol\\\":\\\"v1-delta\\\",\\\"heartbeat_sec\\\":%d}\\n\\n\", int(b.heartbeat.Seconds()))\n\tflusher.Flush()\n\n\tvar lastSentID uint64 = lastID\n\tfor _, evt := range replay {\n\t\twriteSSEEvent(w, evt)\n\t\tlastSentID = evt.ID\n\t}\n\tif len(replay) > 0 {\n\t\tflusher.Flush()\n\t}\n\n\tticker := time.NewTicker(b.heartbeat)\n\tdefer ticker.Stop()\n\n\tfor {\n\t\tselect {\n\t\tcase <-b.stopCh:\n\t\t\treturn\n\t\tcase <-r.Context().Done():\n\t\t\treturn\n\t\tcase ts := <-ticker.C:\n\t\t\t_, _ = fmt.Fprintf(w, \": heartbeat %s\\n\\n\", ts.UTC().Format(time.RFC3339))\n\t\t\tflusher.Flush()\n\t\tcase evt := <-ch:\n\t\t\tif evt.ID <= lastSentID {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\twriteSSEEvent(w, evt)\n\t\t\tflusher.Flush()",
+          "claim": "internal/adapters/api/sse_broker.go SSEBroker supports Last-Event-ID replay via replaySinceLocked, bounded payload truncation via encodeBoundedPayload, heartbeat ticker, and Shutdown closing stopCh."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "BLOCK"
+  },
+  {
+    "id": "A-P3-CQRS-READMODEL",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "internal/adapters/api/read_queries.go ReadModel holds only readDB *sql.DB and queries stories and tasks exclusively through m.readDB.QueryContext and QueryRowContext.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/read_queries.go:12-165\n\n// ReadModel implements the CQRS Read Side strictly over SQLite ReadDB\n// (`mode=ro`, `_pragma=query_only(ON)`). It NEVER holds a WriteDB handle\n// and NEVER forks subprocesses or mutates filesystem state.\ntype ReadModel struct {\n\treadDB *sql.DB\n}\n\n// NewReadModel constructs a read-only CQRS query repository over ReadDB.\nfunc NewReadModel(readDB *sql.DB) *ReadModel {\n\treturn &ReadModel{readDB: readDB}\n}\n\n// StepRunDTO serializes one immutable execution record from `step_runs`.\ntype StepRunDTO struct {\n\tID             int64  `json:\"id\"`\n\tEntityType     string `json:\"entity_type\"`\n\tEntityID       int64  `json:\"entity_id\"`\n\tStepID         string `json:\"step_id\"`\n\tStatus         string `json:\"status\"`\n\tArtifactPath   string `json:\"artifact_path,omitempty\"`\n\tArtifactSHA256 string `json:\"artifact_sha256,omitempty\"`\n\tEvidenceID     string `json:\"evidence_id,omitempty\"`\n\tErrorText      string `json:\"error_text,omitempty\"`\n\tStartedAt      int64  `json:\"started_at\"`\n\tFinishedAt     int64  `json:\"finished_at\"`\n}\n\n// ModelCallDTO serializes one LLM usage ledger record from `model_calls`.\ntype ModelCallDTO struct {\n\tID           int64   `json:\"id\"`\n\tEntityType   string  `json:\"entity_type\"`\n\tEntityID     int64   `json:\"entity_id\"`\n\tStepID       string  `json:\"step_id\"`\n\tRunner       string  `json:\"runner\"`\n\tModel        string  `json:\"model\"`\n\tInputTokens  int     `json:\"input_tokens\"`\n\tOutputTokens int     `json:\"output_tokens\"`\n\tCostUSD      float64 `json:\"cost_usd\"`\n\tDurationMS   int64   `json:\"duration_ms\"`\n\tStatus       string  `json:\"status\"`\n\tCreatedAt    int64   `json:\"created_at\"`\n}\n\n// StoryDetailDTO aggregates a Story with its immutable revisions, tasks, BRD drift, and step runs.\ntype StoryDetailDTO struct {\n\tStory     domain.Story           `json:\"story\"`\n\tRevisions []domain.StoryRevision `json:\"revisions\"`\n\tTasks     []domain.TaskItem      `json:\"tasks\"`\n\tBRDDrift  domain.BRDDriftReport  `json:\"brd_drift\"`\n\tStepRuns  []StepRunDTO           `json:\"step_runs\"`\n}\n\n// TaskDetailDTO aggregates a Task with its optional SubTasks, step runs, approvals, and model calls.\ntype TaskDetailDTO struct {\n\tTask       domain.TaskItem         `json:\"task\"`\n\tSubTasks   []domain.SubTaskItem    `json:\"sub_tasks\"`\n\tStepRuns   []StepRunDTO            `json:\"step_runs\"`\n\tApprovals  []domain.ApprovalRecord `json:\"approvals\"`\n\tModelCalls []ModelCallDTO          `json:\"model_calls\"`\n}\n\n// DAGNodeDTO represents one node inside a computed topological wave column.\ntype DAGNodeDTO struct {\n\tKey            string   `json:\"key\"`\n\tEntityType     string   `json:\"entity_type\"`\n\tEntityID       int64    `json:\"entity_id\"`\n\tTitle          string   `json:\"title\"`\n\tStage          string   `json:\"stage\"`\n\tApprovalStatus string   `json:\"approval_status\"`\n\tExecutionMode  string   `json:\"execution_mode,omitempty\"`\n\tTargetRepo     string   `json:\"target_repo,omitempty\"`\n\tWave           int      `json:\"wave\"`\n\tDependsOn      []string `json:\"depends_on\"`\n}\n\n// DAGWaveColumnDTO groups DAG nodes by their computed topological wave index.\ntype DAGWaveColumnDTO struct {\n\tWave  int          `json:\"wave\"`\n\tNodes []DAGNodeDTO `json:\"nodes\"`\n}\n\n// DAGEdgeDTO connects a dependency node to its dependent node across waves.\ntype DAGEdgeDTO struct {\n\tFrom string `json:\"from\"`\n\tTo   string `json:\"to\"`\n}\n\n// DAGProjectionDTO is the zero-side-effect DAG view served by GET /api/v1/dag.\ntype DAGProjectionDTO struct {\n\tStoryID int64              `json:\"story_id,omitempty\"`\n\tTaskID  int64              `json:\"task_id,omitempty\"`\n\tWaves   []DAGWaveColumnDTO `json:\"waves\"`\n\tEdges   []DAGEdgeDTO       `json:\"edges\"`\n}\n\n// AgentTelemetryDTO summarizes runner capabilities, policy, jobs, costs, and outbox health.\ntype AgentTelemetryDTO struct {\n\tSupportedRunners  []string                        `json:\"supported_runners\"`\n\tModelPolicy       map[string]ports.ModelSelection `json:\"model_policy\"`\n\tJobsByStatus      map[string]int                  `json:\"jobs_by_status\"`\n\tModelCallCount    int                             `json:\"model_call_count\"`\n\tTotalModelCostUSD float64                         `json:\"total_model_cost_usd\"`\n\tAutopilotRounds   int                             `json:\"autopilot_rounds\"`\n\tOutboxByStatus    map[string]int                  `json:\"outbox_by_status\"`\n}\n\n// ListStories queries all Stories from ReadDB, optionally filtered by state.\nfunc (m *ReadModel) ListStories(ctx context.Context, stateFilter string) ([]domain.Story, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn []domain.Story{}, nil\n\t}\n\tsf := strings.TrimSpace(stateFilter)\n\trows, err := m.readDB.QueryContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories\n\t\tWHERE (? = '' OR state = ?)\n\t\tORDER BY updated_at DESC, id DESC`, sf, sf)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer func() { _ = rows.Close() }()\n\n\tout := make([]domain.Story, 0)\n\tfor rows.Next() {\n\t\tst, err := scanStoryRow(rows)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, st)\n\t}\n\treturn out, rows.Err()\n}\n\n// GetStoryDetail fetches a Story with revisions, linked tasks, BRD drift, and step runs from ReadDB.\nfunc (m *ReadModel) GetStoryDetail(ctx context.Context, storyID int64) (StoryDetailDTO, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn StoryDetailDTO{}, sql.ErrNoRows\n\t}\n\tvar st domain.Story\n\tvar frJS, nfrJS, acJS, oqJS, exJS, repoJS string\n\terr := m.readDB.QueryRowContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories WHERE id = ?`, storyID).Scan(\n\t\t&st.ID, &st.ExternalKey, &st.Source, &st.JiraURL, &st.Title, &st.RawBRDMD, &st.SystematizedBRDMD,\n\t\t&frJS, &nfrJS, &acJS, &oqJS, &exJS, &repoJS,\n\t\t&st.State, &st.ActiveRevisionID, &st.PinnedLifecycleVer, &st.WorkflowOverridesJS, &st.CreatedAt, &st.UpdatedAt,\n\t)\n\tif err != nil {\n\t\treturn StoryDetailDTO{}, err",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.9841808085212292,
+      "raw": {
+        "status": "success",
+        "model": "vegaml-0.8b",
+        "mode": "auto",
+        "answers": {
+          "verdict": {
+            "type": "choice",
+            "choice": "INCORRECT",
+            "confidence": 0.9841808085212292,
+            "probabilities": {
+              "CORRECT": 0.00460058510145945,
+              "INCORRECT": 0.9841808085212292,
+              "UNSUPPORTED": 0.011218606377311332
+            },
+            "probs": {
+              "CORRECT": 0.00460058510145945,
+              "INCORRECT": 0.9841808085212292,
+              "UNSUPPORTED": 0.011218606377311332
+            },
+            "readout": "ttt",
+            "abstain": false,
+            "unbound": false,
+            "prediction_set": []
+          }
+        },
+        "result": {
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "confidence": 0.9841808085212292,
+              "probabilities": {
+                "CORRECT": 0.00460058510145945,
+                "INCORRECT": 0.9841808085212292,
+                "UNSUPPORTED": 0.011218606377311332
+              },
+              "probs": {
+                "CORRECT": 0.00460058510145945,
+                "INCORRECT": 0.9841808085212292,
+                "UNSUPPORTED": 0.011218606377311332
+              },
+              "readout": "ttt",
+              "abstain": false,
+              "unbound": false,
+              "prediction_set": []
+            }
+          },
+          "mode": "auto",
+          "n_tokens": 2172
+        },
+        "latency_ms": 2398.58,
+        "usage": {
+          "input_tokens": 2172,
+          "output_tokens": 0
+        }
+      },
+      "request": {
+        "state": {
+          "claim": "internal/adapters/api/read_queries.go ReadModel holds only readDB *sql.DB and queries stories and tasks exclusively through m.readDB.QueryContext and QueryRowContext.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/read_queries.go:12-165\n\n// ReadModel implements the CQRS Read Side strictly over SQLite ReadDB\n// (`mode=ro`, `_pragma=query_only(ON)`). It NEVER holds a WriteDB handle\n// and NEVER forks subprocesses or mutates filesystem state.\ntype ReadModel struct {\n\treadDB *sql.DB\n}\n\n// NewReadModel constructs a read-only CQRS query repository over ReadDB.\nfunc NewReadModel(readDB *sql.DB) *ReadModel {\n\treturn &ReadModel{readDB: readDB}\n}\n\n// StepRunDTO serializes one immutable execution record from `step_runs`.\ntype StepRunDTO struct {\n\tID             int64  `json:\"id\"`\n\tEntityType     string `json:\"entity_type\"`\n\tEntityID       int64  `json:\"entity_id\"`\n\tStepID         string `json:\"step_id\"`\n\tStatus         string `json:\"status\"`\n\tArtifactPath   string `json:\"artifact_path,omitempty\"`\n\tArtifactSHA256 string `json:\"artifact_sha256,omitempty\"`\n\tEvidenceID     string `json:\"evidence_id,omitempty\"`\n\tErrorText      string `json:\"error_text,omitempty\"`\n\tStartedAt      int64  `json:\"started_at\"`\n\tFinishedAt     int64  `json:\"finished_at\"`\n}\n\n// ModelCallDTO serializes one LLM usage ledger record from `model_calls`.\ntype ModelCallDTO struct {\n\tID           int64   `json:\"id\"`\n\tEntityType   string  `json:\"entity_type\"`\n\tEntityID     int64   `json:\"entity_id\"`\n\tStepID       string  `json:\"step_id\"`\n\tRunner       string  `json:\"runner\"`\n\tModel        string  `json:\"model\"`\n\tInputTokens  int     `json:\"input_tokens\"`\n\tOutputTokens int     `json:\"output_tokens\"`\n\tCostUSD      float64 `json:\"cost_usd\"`\n\tDurationMS   int64   `json:\"duration_ms\"`\n\tStatus       string  `json:\"status\"`\n\tCreatedAt    int64   `json:\"created_at\"`\n}\n\n// StoryDetailDTO aggregates a Story with its immutable revisions, tasks, BRD drift, and step runs.\ntype StoryDetailDTO struct {\n\tStory     domain.Story           `json:\"story\"`\n\tRevisions []domain.StoryRevision `json:\"revisions\"`\n\tTasks     []domain.TaskItem      `json:\"tasks\"`\n\tBRDDrift  domain.BRDDriftReport  `json:\"brd_drift\"`\n\tStepRuns  []StepRunDTO           `json:\"step_runs\"`\n}\n\n// TaskDetailDTO aggregates a Task with its optional SubTasks, step runs, approvals, and model calls.\ntype TaskDetailDTO struct {\n\tTask       domain.TaskItem         `json:\"task\"`\n\tSubTasks   []domain.SubTaskItem    `json:\"sub_tasks\"`\n\tStepRuns   []StepRunDTO            `json:\"step_runs\"`\n\tApprovals  []domain.ApprovalRecord `json:\"approvals\"`\n\tModelCalls []ModelCallDTO          `json:\"model_calls\"`\n}\n\n// DAGNodeDTO represents one node inside a computed topological wave column.\ntype DAGNodeDTO struct {\n\tKey            string   `json:\"key\"`\n\tEntityType     string   `json:\"entity_type\"`\n\tEntityID       int64    `json:\"entity_id\"`\n\tTitle          string   `json:\"title\"`\n\tStage          string   `json:\"stage\"`\n\tApprovalStatus string   `json:\"approval_status\"`\n\tExecutionMode  string   `json:\"execution_mode,omitempty\"`\n\tTargetRepo     string   `json:\"target_repo,omitempty\"`\n\tWave           int      `json:\"wave\"`\n\tDependsOn      []string `json:\"depends_on\"`\n}\n\n// DAGWaveColumnDTO groups DAG nodes by their computed topological wave index.\ntype DAGWaveColumnDTO struct {\n\tWave  int          `json:\"wave\"`\n\tNodes []DAGNodeDTO `json:\"nodes\"`\n}\n\n// DAGEdgeDTO connects a dependency node to its dependent node across waves.\ntype DAGEdgeDTO struct {\n\tFrom string `json:\"from\"`\n\tTo   string `json:\"to\"`\n}\n\n// DAGProjectionDTO is the zero-side-effect DAG view served by GET /api/v1/dag.\ntype DAGProjectionDTO struct {\n\tStoryID int64              `json:\"story_id,omitempty\"`\n\tTaskID  int64              `json:\"task_id,omitempty\"`\n\tWaves   []DAGWaveColumnDTO `json:\"waves\"`\n\tEdges   []DAGEdgeDTO       `json:\"edges\"`\n}\n\n// AgentTelemetryDTO summarizes runner capabilities, policy, jobs, costs, and outbox health.\ntype AgentTelemetryDTO struct {\n\tSupportedRunners  []string                        `json:\"supported_runners\"`\n\tModelPolicy       map[string]ports.ModelSelection `json:\"model_policy\"`\n\tJobsByStatus      map[string]int                  `json:\"jobs_by_status\"`\n\tModelCallCount    int                             `json:\"model_call_count\"`\n\tTotalModelCostUSD float64                         `json:\"total_model_cost_usd\"`\n\tAutopilotRounds   int                             `json:\"autopilot_rounds\"`\n\tOutboxByStatus    map[string]int                  `json:\"outbox_by_status\"`\n}\n\n// ListStories queries all Stories from ReadDB, optionally filtered by state.\nfunc (m *ReadModel) ListStories(ctx context.Context, stateFilter string) ([]domain.Story, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn []domain.Story{}, nil\n\t}\n\tsf := strings.TrimSpace(stateFilter)\n\trows, err := m.readDB.QueryContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories\n\t\tWHERE (? = '' OR state = ?)\n\t\tORDER BY updated_at DESC, id DESC`, sf, sf)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer func() { _ = rows.Close() }()\n\n\tout := make([]domain.Story, 0)\n\tfor rows.Next() {\n\t\tst, err := scanStoryRow(rows)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, st)\n\t}\n\treturn out, rows.Err()\n}\n\n// GetStoryDetail fetches a Story with revisions, linked tasks, BRD drift, and step runs from ReadDB.\nfunc (m *ReadModel) GetStoryDetail(ctx context.Context, storyID int64) (StoryDetailDTO, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn StoryDetailDTO{}, sql.ErrNoRows\n\t}\n\tvar st domain.Story\n\tvar frJS, nfrJS, acJS, oqJS, exJS, repoJS string\n\terr := m.readDB.QueryRowContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories WHERE id = ?`, storyID).Scan(\n\t\t&st.ID, &st.ExternalKey, &st.Source, &st.JiraURL, &st.Title, &st.RawBRDMD, &st.SystematizedBRDMD,\n\t\t&frJS, &nfrJS, &acJS, &oqJS, &exJS, &repoJS,\n\t\t&st.State, &st.ActiveRevisionID, &st.PinnedLifecycleVer, &st.WorkflowOverridesJS, &st.CreatedAt, &st.UpdatedAt,\n\t)\n\tif err != nil {\n\t\treturn StoryDetailDTO{}, err",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2872,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6755,
+                "INCORRECT": 0.2662,
+                "UNSUPPORTED": 0.0584
+              },
+              "confidence": 0.2872,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/read_queries.go:12-165\n\n// ReadModel implements the CQRS Read Side strictly over SQLite ReadDB\n// (`mode=ro`, `_pragma=query_only(ON)`). It NEVER holds a WriteDB handle\n// and NEVER forks subprocesses or mutates filesystem state.\ntype ReadModel struct {\n\treadDB *sql.DB\n}\n\n// NewReadModel constructs a read-only CQRS query repository over ReadDB.\nfunc NewReadModel(readDB *sql.DB) *ReadModel {\n\treturn &ReadModel{readDB: readDB}\n}\n\n// StepRunDTO serializes one immutable execution record from `step_runs`.\ntype StepRunDTO struct {\n\tID             int64  `json:\"id\"`\n\tEntityType     string `json:\"entity_type\"`\n\tEntityID       int64  `json:\"entity_id\"`\n\tStepID         string `json:\"step_id\"`\n\tStatus         string `json:\"status\"`\n\tArtifactPath   string `json:\"artifact_path,omitempty\"`\n\tArtifactSHA256 string `json:\"artifact_sha256,omitempty\"`\n\tEvidenceID     string `json:\"evidence_id,omitempty\"`\n\tErrorText      string `json:\"error_text,omitempty\"`\n\tStartedAt      int64  `json:\"started_at\"`\n\tFinishedAt     int64  `json:\"finished_at\"`\n}\n\n// ModelCallDTO serializes one LLM usage ledger record from `model_calls`.\ntype ModelCallDTO struct {\n\tID           int64   `json:\"id\"`\n\tEntityType   string  `json:\"entity_type\"`\n\tEntityID     int64   `json:\"entity_id\"`\n\tStepID       string  `json:\"step_id\"`\n\tRunner       string  `json:\"runner\"`\n\tModel        string  `json:\"model\"`\n\tInputTokens  int     `json:\"input_tokens\"`\n\tOutputTokens int     `json:\"output_tokens\"`\n\tCostUSD      float64 `json:\"cost_usd\"`\n\tDurationMS   int64   `json:\"duration_ms\"`\n\tStatus       string  `json:\"status\"`\n\tCreatedAt    int64   `json:\"created_at\"`\n}\n\n// StoryDetailDTO aggregates a Story with its immutable revisions, tasks, BRD drift, and step runs.\ntype StoryDetailDTO struct {\n\tStory     domain.Story           `json:\"story\"`\n\tRevisions []domain.StoryRevision `json:\"revisions\"`\n\tTasks     []domain.TaskItem      `json:\"tasks\"`\n\tBRDDrift  domain.BRDDriftReport  `json:\"brd_drift\"`\n\tStepRuns  []StepRunDTO           `json:\"step_runs\"`\n}\n\n// TaskDetailDTO aggregates a Task with its optional SubTasks, step runs, approvals, and model calls.\ntype TaskDetailDTO struct {\n\tTask       domain.TaskItem         `json:\"task\"`\n\tSubTasks   []domain.SubTaskItem    `json:\"sub_tasks\"`\n\tStepRuns   []StepRunDTO            `json:\"step_runs\"`\n\tApprovals  []domain.ApprovalRecord `json:\"approvals\"`\n\tModelCalls []ModelCallDTO          `json:\"model_calls\"`\n}\n\n// DAGNodeDTO represents one node inside a computed topological wave column.\ntype DAGNodeDTO struct {\n\tKey            string   `json:\"key\"`\n\tEntityType     string   `json:\"entity_type\"`\n\tEntityID       int64    `json:\"entity_id\"`\n\tTitle          string   `json:\"title\"`\n\tStage          string   `json:\"stage\"`\n\tApprovalStatus string   `json:\"approval_status\"`\n\tExecutionMode  string   `json:\"execution_mode,omitempty\"`\n\tTargetRepo     string   `json:\"target_repo,omitempty\"`\n\tWave           int      `json:\"wave\"`\n\tDependsOn      []string `json:\"depends_on\"`\n}\n\n// DAGWaveColumnDTO groups DAG nodes by their computed topological wave index.\ntype DAGWaveColumnDTO struct {\n\tWave  int          `json:\"wave\"`\n\tNodes []DAGNodeDTO `json:\"nodes\"`\n}\n\n// DAGEdgeDTO connects a dependency node to its dependent node across waves.\ntype DAGEdgeDTO struct {\n\tFrom string `json:\"from\"`\n\tTo   string `json:\"to\"`\n}\n\n// DAGProjectionDTO is the zero-side-effect DAG view served by GET /api/v1/dag.\ntype DAGProjectionDTO struct {\n\tStoryID int64              `json:\"story_id,omitempty\"`\n\tTaskID  int64              `json:\"task_id,omitempty\"`\n\tWaves   []DAGWaveColumnDTO `json:\"waves\"`\n\tEdges   []DAGEdgeDTO       `json:\"edges\"`\n}\n\n// AgentTelemetryDTO summarizes runner capabilities, policy, jobs, costs, and outbox health.\ntype AgentTelemetryDTO struct {\n\tSupportedRunners  []string                        `json:\"supported_runners\"`\n\tModelPolicy       map[string]ports.ModelSelection `json:\"model_policy\"`\n\tJobsByStatus      map[string]int                  `json:\"jobs_by_status\"`\n\tModelCallCount    int                             `json:\"model_call_count\"`\n\tTotalModelCostUSD float64                         `json:\"total_model_cost_usd\"`\n\tAutopilotRounds   int                             `json:\"autopilot_rounds\"`\n\tOutboxByStatus    map[string]int                  `json:\"outbox_by_status\"`\n}\n\n// ListStories queries all Stories from ReadDB, optionally filtered by state.\nfunc (m *ReadModel) ListStories(ctx context.Context, stateFilter string) ([]domain.Story, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn []domain.Story{}, nil\n\t}\n\tsf := strings.TrimSpace(stateFilter)\n\trows, err := m.readDB.QueryContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories\n\t\tWHERE (? = '' OR state = ?)\n\t\tORDER BY updated_at DESC, id DESC`, sf, sf)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer func() { _ = rows.Close() }()\n\n\tout := make([]domain.Story, 0)\n\tfor rows.Next() {\n\t\tst, err := scanStoryRow(rows)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, st)\n\t}\n\treturn out, rows.Err()\n}\n\n// GetStoryDetail fetches a Story with revisions, linked tasks, BRD drift, and step runs from ReadDB.\nfunc (m *ReadModel) GetStoryDetail(ctx context.Context, storyID int64) (StoryDetailDTO, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn StoryDetailDTO{}, sql.ErrNoRows\n\t}\n\tvar st domain.Story\n\tvar frJS, nfrJS, acJS, oqJS, exJS, repoJS string\n\terr := m.readDB.QueryRowContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories WHERE id = ?`, storyID).Scan(\n\t\t&st.ID, &st.ExternalKey, &st.Source, &st.JiraURL, &st.Title, &st.RawBRDMD, &st.SystematizedBRDMD,\n\t\t&frJS, &nfrJS, &acJS, &oqJS, &exJS, &repoJS,\n\t\t&st.State, &st.ActiveRevisionID, &st.PinnedLifecycleVer, &st.WorkflowOverridesJS, &st.CreatedAt, &st.UpdatedAt,\n\t)\n\tif err != nil {\n\t\treturn StoryDetailDTO{}, err",
+          "claim": "internal/adapters/api/read_queries.go ReadModel holds only readDB *sql.DB and queries stories and tasks exclusively through m.readDB.QueryContext and QueryRowContext."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8063,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9701,
+                "NO": 0.0299
+              },
+              "confidence": 0.8063,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/read_queries.go:12-165\n\n// ReadModel implements the CQRS Read Side strictly over SQLite ReadDB\n// (`mode=ro`, `_pragma=query_only(ON)`). It NEVER holds a WriteDB handle\n// and NEVER forks subprocesses or mutates filesystem state.\ntype ReadModel struct {\n\treadDB *sql.DB\n}\n\n// NewReadModel constructs a read-only CQRS query repository over ReadDB.\nfunc NewReadModel(readDB *sql.DB) *ReadModel {\n\treturn &ReadModel{readDB: readDB}\n}\n\n// StepRunDTO serializes one immutable execution record from `step_runs`.\ntype StepRunDTO struct {\n\tID             int64  `json:\"id\"`\n\tEntityType     string `json:\"entity_type\"`\n\tEntityID       int64  `json:\"entity_id\"`\n\tStepID         string `json:\"step_id\"`\n\tStatus         string `json:\"status\"`\n\tArtifactPath   string `json:\"artifact_path,omitempty\"`\n\tArtifactSHA256 string `json:\"artifact_sha256,omitempty\"`\n\tEvidenceID     string `json:\"evidence_id,omitempty\"`\n\tErrorText      string `json:\"error_text,omitempty\"`\n\tStartedAt      int64  `json:\"started_at\"`\n\tFinishedAt     int64  `json:\"finished_at\"`\n}\n\n// ModelCallDTO serializes one LLM usage ledger record from `model_calls`.\ntype ModelCallDTO struct {\n\tID           int64   `json:\"id\"`\n\tEntityType   string  `json:\"entity_type\"`\n\tEntityID     int64   `json:\"entity_id\"`\n\tStepID       string  `json:\"step_id\"`\n\tRunner       string  `json:\"runner\"`\n\tModel        string  `json:\"model\"`\n\tInputTokens  int     `json:\"input_tokens\"`\n\tOutputTokens int     `json:\"output_tokens\"`\n\tCostUSD      float64 `json:\"cost_usd\"`\n\tDurationMS   int64   `json:\"duration_ms\"`\n\tStatus       string  `json:\"status\"`\n\tCreatedAt    int64   `json:\"created_at\"`\n}\n\n// StoryDetailDTO aggregates a Story with its immutable revisions, tasks, BRD drift, and step runs.\ntype StoryDetailDTO struct {\n\tStory     domain.Story           `json:\"story\"`\n\tRevisions []domain.StoryRevision `json:\"revisions\"`\n\tTasks     []domain.TaskItem      `json:\"tasks\"`\n\tBRDDrift  domain.BRDDriftReport  `json:\"brd_drift\"`\n\tStepRuns  []StepRunDTO           `json:\"step_runs\"`\n}\n\n// TaskDetailDTO aggregates a Task with its optional SubTasks, step runs, approvals, and model calls.\ntype TaskDetailDTO struct {\n\tTask       domain.TaskItem         `json:\"task\"`\n\tSubTasks   []domain.SubTaskItem    `json:\"sub_tasks\"`\n\tStepRuns   []StepRunDTO            `json:\"step_runs\"`\n\tApprovals  []domain.ApprovalRecord `json:\"approvals\"`\n\tModelCalls []ModelCallDTO          `json:\"model_calls\"`\n}\n\n// DAGNodeDTO represents one node inside a computed topological wave column.\ntype DAGNodeDTO struct {\n\tKey            string   `json:\"key\"`\n\tEntityType     string   `json:\"entity_type\"`\n\tEntityID       int64    `json:\"entity_id\"`\n\tTitle          string   `json:\"title\"`\n\tStage          string   `json:\"stage\"`\n\tApprovalStatus string   `json:\"approval_status\"`\n\tExecutionMode  string   `json:\"execution_mode,omitempty\"`\n\tTargetRepo     string   `json:\"target_repo,omitempty\"`\n\tWave           int      `json:\"wave\"`\n\tDependsOn      []string `json:\"depends_on\"`\n}\n\n// DAGWaveColumnDTO groups DAG nodes by their computed topological wave index.\ntype DAGWaveColumnDTO struct {\n\tWave  int          `json:\"wave\"`\n\tNodes []DAGNodeDTO `json:\"nodes\"`\n}\n\n// DAGEdgeDTO connects a dependency node to its dependent node across waves.\ntype DAGEdgeDTO struct {\n\tFrom string `json:\"from\"`\n\tTo   string `json:\"to\"`\n}\n\n// DAGProjectionDTO is the zero-side-effect DAG view served by GET /api/v1/dag.\ntype DAGProjectionDTO struct {\n\tStoryID int64              `json:\"story_id,omitempty\"`\n\tTaskID  int64              `json:\"task_id,omitempty\"`\n\tWaves   []DAGWaveColumnDTO `json:\"waves\"`\n\tEdges   []DAGEdgeDTO       `json:\"edges\"`\n}\n\n// AgentTelemetryDTO summarizes runner capabilities, policy, jobs, costs, and outbox health.\ntype AgentTelemetryDTO struct {\n\tSupportedRunners  []string                        `json:\"supported_runners\"`\n\tModelPolicy       map[string]ports.ModelSelection `json:\"model_policy\"`\n\tJobsByStatus      map[string]int                  `json:\"jobs_by_status\"`\n\tModelCallCount    int                             `json:\"model_call_count\"`\n\tTotalModelCostUSD float64                         `json:\"total_model_cost_usd\"`\n\tAutopilotRounds   int                             `json:\"autopilot_rounds\"`\n\tOutboxByStatus    map[string]int                  `json:\"outbox_by_status\"`\n}\n\n// ListStories queries all Stories from ReadDB, optionally filtered by state.\nfunc (m *ReadModel) ListStories(ctx context.Context, stateFilter string) ([]domain.Story, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn []domain.Story{}, nil\n\t}\n\tsf := strings.TrimSpace(stateFilter)\n\trows, err := m.readDB.QueryContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories\n\t\tWHERE (? = '' OR state = ?)\n\t\tORDER BY updated_at DESC, id DESC`, sf, sf)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer func() { _ = rows.Close() }()\n\n\tout := make([]domain.Story, 0)\n\tfor rows.Next() {\n\t\tst, err := scanStoryRow(rows)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, st)\n\t}\n\treturn out, rows.Err()\n}\n\n// GetStoryDetail fetches a Story with revisions, linked tasks, BRD drift, and step runs from ReadDB.\nfunc (m *ReadModel) GetStoryDetail(ctx context.Context, storyID int64) (StoryDetailDTO, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn StoryDetailDTO{}, sql.ErrNoRows\n\t}\n\tvar st domain.Story\n\tvar frJS, nfrJS, acJS, oqJS, exJS, repoJS string\n\terr := m.readDB.QueryRowContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories WHERE id = ?`, storyID).Scan(\n\t\t&st.ID, &st.ExternalKey, &st.Source, &st.JiraURL, &st.Title, &st.RawBRDMD, &st.SystematizedBRDMD,\n\t\t&frJS, &nfrJS, &acJS, &oqJS, &exJS, &repoJS,\n\t\t&st.State, &st.ActiveRevisionID, &st.PinnedLifecycleVer, &st.WorkflowOverridesJS, &st.CreatedAt, &st.UpdatedAt,\n\t)\n\tif err != nil {\n\t\treturn StoryDetailDTO{}, err",
+          "claim": "internal/adapters/api/read_queries.go ReadModel holds only readDB *sql.DB and queries stories and tasks exclusively through m.readDB.QueryContext and QueryRowContext."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "BLOCK"
+  },
+  {
+    "id": "A-P3-WORKFLOW-GUARD",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "internal/adapters/api/handlers_workflows.go validateStepOverrides returns an error when sp.Required is true and ov.Enabled is false, and handleReRunSingleStep calls MarkStepsStale and queue.EnqueueJob.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_workflows.go:205-321\n\n\tvar downstream []string\n\tfor i := targetIdx + 1; i < len(lifecycle); i++ {\n\t\tdownstream = append(downstream, lifecycle[i].ID)\n\t}\n\tstaled, err := rt.stepStore.MarkStepsStale(r.Context(), entityKind, entityID, downstream)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tjobID, err := queue.EnqueueJob(r.Context(), rt.pool, string(entityKind), entityID, stepID, 0, req.Priority)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\trt.sse.Publish(\"workflow.step_rerun\", string(entityKind), entityID, map[string]any{\n\t\t\"step_id\":      stepID,\n\t\t\"job_id\":       jobID,\n\t\t\"staled_steps\": staled,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"entity_type\":  string(entityKind),\n\t\t\"entity_id\":    entityID,\n\t\t\"step_id\":      stepID,\n\t\t\"job_id\":       jobID,\n\t\t\"staled_steps\": staled,\n\t})\n}\n\nfunc (rt *Router) entityExists(r *http.Request, kind domain.EntityKind, entityID int64) bool {\n\tif rt == nil || rt.pool == nil || rt.pool.ReadDB == nil {\n\t\treturn false\n\t}\n\tvar one int\n\ttable := tableForEntityKind(kind)\n\terr := rt.pool.ReadDB.QueryRowContext(r.Context(),\n\t\tfmt.Sprintf(\"SELECT 1 FROM %s WHERE id = ?\", table), entityID,\n\t).Scan(&one)\n\treturn err == nil && one == 1\n}\n\nfunc (rt *Router) loadEntityOverrides(r *http.Request, kind domain.EntityKind, entityID int64) map[string]workflow.StepOverride {\n\tif rt == nil || rt.pool == nil || rt.pool.ReadDB == nil {\n\t\treturn nil\n\t}\n\tvar raw string\n\ttable := tableForEntityKind(kind)\n\tif err := rt.pool.ReadDB.QueryRowContext(r.Context(),\n\t\tfmt.Sprintf(\"SELECT workflow_overrides_json FROM %s WHERE id = ?\", table), entityID,\n\t).Scan(&raw); err != nil || strings.TrimSpace(raw) == \"\" {\n\t\treturn nil\n\t}\n\tvar ov map[string]workflow.StepOverride\n\t_ = json.Unmarshal([]byte(raw), &ov)\n\treturn ov\n}\n\nfunc parseEntityKind(raw string) (domain.EntityKind, bool) {\n\tswitch domain.EntityKind(strings.ToLower(strings.TrimSpace(raw))) {\n\tcase domain.EntityStory:\n\t\treturn domain.EntityStory, true\n\tcase domain.EntityTask:\n\t\treturn domain.EntityTask, true\n\tcase domain.EntitySubTask:\n\t\treturn domain.EntitySubTask, true\n\tdefault:\n\t\treturn \"\", false\n\t}\n}\n\nfunc tableForEntityKind(k domain.EntityKind) string {\n\tswitch k {\n\tcase domain.EntityStory:\n\t\treturn \"stories\"\n\tcase domain.EntityTask:\n\t\treturn \"tasks\"\n\tdefault:\n\t\treturn \"sub_tasks\"\n\t}\n}\n\nfunc canonicalSpecsForValidation(kind domain.EntityKind, mode domain.ExecutionMode) []workflow.StepSpec {\n\tif kind != domain.EntityTask || mode != \"\" {\n\t\treturn workflow.CanonicalSteps(kind, mode)\n\t}\n\tseen := make(map[string]bool)\n\tvar union []workflow.StepSpec\n\tfor _, list := range [][]workflow.StepSpec{\n\t\tworkflow.TaskLifecycleV1(domain.ExecutionDirect),\n\t\tworkflow.TaskLifecycleV1(domain.ExecutionSubTasks),\n\t} {\n\t\tfor _, sp := range list {\n\t\t\tif !seen[sp.ID] {\n\t\t\t\tseen[sp.ID] = true\n\t\t\t\tunion = append(union, sp)\n\t\t\t}\n\t\t}\n\t}\n\treturn union\n}\n\nfunc validateStepOverrides(specs []workflow.StepSpec, overrides map[string]workflow.StepOverride) error {\n\tbyID := make(map[string]workflow.StepSpec, len(specs))\n\tfor _, sp := range specs {\n\t\tbyID[sp.ID] = sp\n\t}\n\tfor sid, ov := range overrides {\n\t\tsp, ok := byID[sid]\n\t\tif !ok {\n\t\t\treturn fmt.Errorf(\"unknown step %q\", sid)\n\t\t}\n\t\tif sp.Required && ov.Enabled != nil && !*ov.Enabled {\n\t\t\treturn fmt.Errorf(\"required safety gate %q cannot be disabled\", sid)\n\t\t}\n\t}\n\treturn nil\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2243,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6194,
+                "INCORRECT": 0.3064,
+                "UNSUPPORTED": 0.0742
+              },
+              "confidence": 0.2243,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "internal/adapters/api/handlers_workflows.go validateStepOverrides returns an error when sp.Required is true and ov.Enabled is false, and handleReRunSingleStep calls MarkStepsStale and queue.EnqueueJob.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_workflows.go:205-321\n\n\tvar downstream []string\n\tfor i := targetIdx + 1; i < len(lifecycle); i++ {\n\t\tdownstream = append(downstream, lifecycle[i].ID)\n\t}\n\tstaled, err := rt.stepStore.MarkStepsStale(r.Context(), entityKind, entityID, downstream)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tjobID, err := queue.EnqueueJob(r.Context(), rt.pool, string(entityKind), entityID, stepID, 0, req.Priority)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\trt.sse.Publish(\"workflow.step_rerun\", string(entityKind), entityID, map[string]any{\n\t\t\"step_id\":      stepID,\n\t\t\"job_id\":       jobID,\n\t\t\"staled_steps\": staled,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"entity_type\":  string(entityKind),\n\t\t\"entity_id\":    entityID,\n\t\t\"step_id\":      stepID,\n\t\t\"job_id\":       jobID,\n\t\t\"staled_steps\": staled,\n\t})\n}\n\nfunc (rt *Router) entityExists(r *http.Request, kind domain.EntityKind, entityID int64) bool {\n\tif rt == nil || rt.pool == nil || rt.pool.ReadDB == nil {\n\t\treturn false\n\t}\n\tvar one int\n\ttable := tableForEntityKind(kind)\n\terr := rt.pool.ReadDB.QueryRowContext(r.Context(),\n\t\tfmt.Sprintf(\"SELECT 1 FROM %s WHERE id = ?\", table), entityID,\n\t).Scan(&one)\n\treturn err == nil && one == 1\n}\n\nfunc (rt *Router) loadEntityOverrides(r *http.Request, kind domain.EntityKind, entityID int64) map[string]workflow.StepOverride {\n\tif rt == nil || rt.pool == nil || rt.pool.ReadDB == nil {\n\t\treturn nil\n\t}\n\tvar raw string\n\ttable := tableForEntityKind(kind)\n\tif err := rt.pool.ReadDB.QueryRowContext(r.Context(),\n\t\tfmt.Sprintf(\"SELECT workflow_overrides_json FROM %s WHERE id = ?\", table), entityID,\n\t).Scan(&raw); err != nil || strings.TrimSpace(raw) == \"\" {\n\t\treturn nil\n\t}\n\tvar ov map[string]workflow.StepOverride\n\t_ = json.Unmarshal([]byte(raw), &ov)\n\treturn ov\n}\n\nfunc parseEntityKind(raw string) (domain.EntityKind, bool) {\n\tswitch domain.EntityKind(strings.ToLower(strings.TrimSpace(raw))) {\n\tcase domain.EntityStory:\n\t\treturn domain.EntityStory, true\n\tcase domain.EntityTask:\n\t\treturn domain.EntityTask, true\n\tcase domain.EntitySubTask:\n\t\treturn domain.EntitySubTask, true\n\tdefault:\n\t\treturn \"\", false\n\t}\n}\n\nfunc tableForEntityKind(k domain.EntityKind) string {\n\tswitch k {\n\tcase domain.EntityStory:\n\t\treturn \"stories\"\n\tcase domain.EntityTask:\n\t\treturn \"tasks\"\n\tdefault:\n\t\treturn \"sub_tasks\"\n\t}\n}\n\nfunc canonicalSpecsForValidation(kind domain.EntityKind, mode domain.ExecutionMode) []workflow.StepSpec {\n\tif kind != domain.EntityTask || mode != \"\" {\n\t\treturn workflow.CanonicalSteps(kind, mode)\n\t}\n\tseen := make(map[string]bool)\n\tvar union []workflow.StepSpec\n\tfor _, list := range [][]workflow.StepSpec{\n\t\tworkflow.TaskLifecycleV1(domain.ExecutionDirect),\n\t\tworkflow.TaskLifecycleV1(domain.ExecutionSubTasks),\n\t} {\n\t\tfor _, sp := range list {\n\t\t\tif !seen[sp.ID] {\n\t\t\t\tseen[sp.ID] = true\n\t\t\t\tunion = append(union, sp)\n\t\t\t}\n\t\t}\n\t}\n\treturn union\n}\n\nfunc validateStepOverrides(specs []workflow.StepSpec, overrides map[string]workflow.StepOverride) error {\n\tbyID := make(map[string]workflow.StepSpec, len(specs))\n\tfor _, sp := range specs {\n\t\tbyID[sp.ID] = sp\n\t}\n\tfor sid, ov := range overrides {\n\t\tsp, ok := byID[sid]\n\t\tif !ok {\n\t\t\treturn fmt.Errorf(\"unknown step %q\", sid)\n\t\t}\n\t\tif sp.Required && ov.Enabled != nil && !*ov.Enabled {\n\t\t\treturn fmt.Errorf(\"required safety gate %q cannot be disabled\", sid)\n\t\t}\n\t}\n\treturn nil\n}",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.166,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5555,
+                "INCORRECT": 0.3505,
+                "UNSUPPORTED": 0.094
+              },
+              "confidence": 0.166,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_workflows.go:205-321\n\n\tvar downstream []string\n\tfor i := targetIdx + 1; i < len(lifecycle); i++ {\n\t\tdownstream = append(downstream, lifecycle[i].ID)\n\t}\n\tstaled, err := rt.stepStore.MarkStepsStale(r.Context(), entityKind, entityID, downstream)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tjobID, err := queue.EnqueueJob(r.Context(), rt.pool, string(entityKind), entityID, stepID, 0, req.Priority)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\trt.sse.Publish(\"workflow.step_rerun\", string(entityKind), entityID, map[string]any{\n\t\t\"step_id\":      stepID,\n\t\t\"job_id\":       jobID,\n\t\t\"staled_steps\": staled,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"entity_type\":  string(entityKind),\n\t\t\"entity_id\":    entityID,\n\t\t\"step_id\":      stepID,\n\t\t\"job_id\":       jobID,\n\t\t\"staled_steps\": staled,\n\t})\n}\n\nfunc (rt *Router) entityExists(r *http.Request, kind domain.EntityKind, entityID int64) bool {\n\tif rt == nil || rt.pool == nil || rt.pool.ReadDB == nil {\n\t\treturn false\n\t}\n\tvar one int\n\ttable := tableForEntityKind(kind)\n\terr := rt.pool.ReadDB.QueryRowContext(r.Context(),\n\t\tfmt.Sprintf(\"SELECT 1 FROM %s WHERE id = ?\", table), entityID,\n\t).Scan(&one)\n\treturn err == nil && one == 1\n}\n\nfunc (rt *Router) loadEntityOverrides(r *http.Request, kind domain.EntityKind, entityID int64) map[string]workflow.StepOverride {\n\tif rt == nil || rt.pool == nil || rt.pool.ReadDB == nil {\n\t\treturn nil\n\t}\n\tvar raw string\n\ttable := tableForEntityKind(kind)\n\tif err := rt.pool.ReadDB.QueryRowContext(r.Context(),\n\t\tfmt.Sprintf(\"SELECT workflow_overrides_json FROM %s WHERE id = ?\", table), entityID,\n\t).Scan(&raw); err != nil || strings.TrimSpace(raw) == \"\" {\n\t\treturn nil\n\t}\n\tvar ov map[string]workflow.StepOverride\n\t_ = json.Unmarshal([]byte(raw), &ov)\n\treturn ov\n}\n\nfunc parseEntityKind(raw string) (domain.EntityKind, bool) {\n\tswitch domain.EntityKind(strings.ToLower(strings.TrimSpace(raw))) {\n\tcase domain.EntityStory:\n\t\treturn domain.EntityStory, true\n\tcase domain.EntityTask:\n\t\treturn domain.EntityTask, true\n\tcase domain.EntitySubTask:\n\t\treturn domain.EntitySubTask, true\n\tdefault:\n\t\treturn \"\", false\n\t}\n}\n\nfunc tableForEntityKind(k domain.EntityKind) string {\n\tswitch k {\n\tcase domain.EntityStory:\n\t\treturn \"stories\"\n\tcase domain.EntityTask:\n\t\treturn \"tasks\"\n\tdefault:\n\t\treturn \"sub_tasks\"\n\t}\n}\n\nfunc canonicalSpecsForValidation(kind domain.EntityKind, mode domain.ExecutionMode) []workflow.StepSpec {\n\tif kind != domain.EntityTask || mode != \"\" {\n\t\treturn workflow.CanonicalSteps(kind, mode)\n\t}\n\tseen := make(map[string]bool)\n\tvar union []workflow.StepSpec\n\tfor _, list := range [][]workflow.StepSpec{\n\t\tworkflow.TaskLifecycleV1(domain.ExecutionDirect),\n\t\tworkflow.TaskLifecycleV1(domain.ExecutionSubTasks),\n\t} {\n\t\tfor _, sp := range list {\n\t\t\tif !seen[sp.ID] {\n\t\t\t\tseen[sp.ID] = true\n\t\t\t\tunion = append(union, sp)\n\t\t\t}\n\t\t}\n\t}\n\treturn union\n}\n\nfunc validateStepOverrides(specs []workflow.StepSpec, overrides map[string]workflow.StepOverride) error {\n\tbyID := make(map[string]workflow.StepSpec, len(specs))\n\tfor _, sp := range specs {\n\t\tbyID[sp.ID] = sp\n\t}\n\tfor sid, ov := range overrides {\n\t\tsp, ok := byID[sid]\n\t\tif !ok {\n\t\t\treturn fmt.Errorf(\"unknown step %q\", sid)\n\t\t}\n\t\tif sp.Required && ov.Enabled != nil && !*ov.Enabled {\n\t\t\treturn fmt.Errorf(\"required safety gate %q cannot be disabled\", sid)\n\t\t}\n\t}\n\treturn nil\n}",
+          "claim": "internal/adapters/api/handlers_workflows.go validateStepOverrides returns an error when sp.Required is true and ov.Enabled is false, and handleReRunSingleStep calls MarkStepsStale and queue.EnqueueJob."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6568,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.936,
+                "NO": 0.064
+              },
+              "confidence": 0.6568,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_workflows.go:205-321\n\n\tvar downstream []string\n\tfor i := targetIdx + 1; i < len(lifecycle); i++ {\n\t\tdownstream = append(downstream, lifecycle[i].ID)\n\t}\n\tstaled, err := rt.stepStore.MarkStepsStale(r.Context(), entityKind, entityID, downstream)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tjobID, err := queue.EnqueueJob(r.Context(), rt.pool, string(entityKind), entityID, stepID, 0, req.Priority)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\trt.sse.Publish(\"workflow.step_rerun\", string(entityKind), entityID, map[string]any{\n\t\t\"step_id\":      stepID,\n\t\t\"job_id\":       jobID,\n\t\t\"staled_steps\": staled,\n\t})\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"entity_type\":  string(entityKind),\n\t\t\"entity_id\":    entityID,\n\t\t\"step_id\":      stepID,\n\t\t\"job_id\":       jobID,\n\t\t\"staled_steps\": staled,\n\t})\n}\n\nfunc (rt *Router) entityExists(r *http.Request, kind domain.EntityKind, entityID int64) bool {\n\tif rt == nil || rt.pool == nil || rt.pool.ReadDB == nil {\n\t\treturn false\n\t}\n\tvar one int\n\ttable := tableForEntityKind(kind)\n\terr := rt.pool.ReadDB.QueryRowContext(r.Context(),\n\t\tfmt.Sprintf(\"SELECT 1 FROM %s WHERE id = ?\", table), entityID,\n\t).Scan(&one)\n\treturn err == nil && one == 1\n}\n\nfunc (rt *Router) loadEntityOverrides(r *http.Request, kind domain.EntityKind, entityID int64) map[string]workflow.StepOverride {\n\tif rt == nil || rt.pool == nil || rt.pool.ReadDB == nil {\n\t\treturn nil\n\t}\n\tvar raw string\n\ttable := tableForEntityKind(kind)\n\tif err := rt.pool.ReadDB.QueryRowContext(r.Context(),\n\t\tfmt.Sprintf(\"SELECT workflow_overrides_json FROM %s WHERE id = ?\", table), entityID,\n\t).Scan(&raw); err != nil || strings.TrimSpace(raw) == \"\" {\n\t\treturn nil\n\t}\n\tvar ov map[string]workflow.StepOverride\n\t_ = json.Unmarshal([]byte(raw), &ov)\n\treturn ov\n}\n\nfunc parseEntityKind(raw string) (domain.EntityKind, bool) {\n\tswitch domain.EntityKind(strings.ToLower(strings.TrimSpace(raw))) {\n\tcase domain.EntityStory:\n\t\treturn domain.EntityStory, true\n\tcase domain.EntityTask:\n\t\treturn domain.EntityTask, true\n\tcase domain.EntitySubTask:\n\t\treturn domain.EntitySubTask, true\n\tdefault:\n\t\treturn \"\", false\n\t}\n}\n\nfunc tableForEntityKind(k domain.EntityKind) string {\n\tswitch k {\n\tcase domain.EntityStory:\n\t\treturn \"stories\"\n\tcase domain.EntityTask:\n\t\treturn \"tasks\"\n\tdefault:\n\t\treturn \"sub_tasks\"\n\t}\n}\n\nfunc canonicalSpecsForValidation(kind domain.EntityKind, mode domain.ExecutionMode) []workflow.StepSpec {\n\tif kind != domain.EntityTask || mode != \"\" {\n\t\treturn workflow.CanonicalSteps(kind, mode)\n\t}\n\tseen := make(map[string]bool)\n\tvar union []workflow.StepSpec\n\tfor _, list := range [][]workflow.StepSpec{\n\t\tworkflow.TaskLifecycleV1(domain.ExecutionDirect),\n\t\tworkflow.TaskLifecycleV1(domain.ExecutionSubTasks),\n\t} {\n\t\tfor _, sp := range list {\n\t\t\tif !seen[sp.ID] {\n\t\t\t\tseen[sp.ID] = true\n\t\t\t\tunion = append(union, sp)\n\t\t\t}\n\t\t}\n\t}\n\treturn union\n}\n\nfunc validateStepOverrides(specs []workflow.StepSpec, overrides map[string]workflow.StepOverride) error {\n\tbyID := make(map[string]workflow.StepSpec, len(specs))\n\tfor _, sp := range specs {\n\t\tbyID[sp.ID] = sp\n\t}\n\tfor sid, ov := range overrides {\n\t\tsp, ok := byID[sid]\n\t\tif !ok {\n\t\t\treturn fmt.Errorf(\"unknown step %q\", sid)\n\t\t}\n\t\tif sp.Required && ov.Enabled != nil && !*ov.Enabled {\n\t\t\treturn fmt.Errorf(\"required safety gate %q cannot be disabled\", sid)\n\t\t}\n\t}\n\treturn nil\n}",
+          "claim": "internal/adapters/api/handlers_workflows.go validateStepOverrides returns an error when sp.Required is true and ov.Enabled is false, and handleReRunSingleStep calls MarkStepsStale and queue.EnqueueJob."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-P3-EXTENT-SETTINGS",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "internal/adapters/api/handlers_ops.go handleToggleExtent returns HTTP 400 when disabling a ModeSyncFailClosed extent, and settingsSnapshot returns RuntimeSettingsDTO without any API token fields.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_ops.go:60-195\n}\n\n// PUT /api/v1/extents/{id} toggles a non-critical Wave-Extent; SyncFailClosed extents CANNOT be disabled.\nfunc (rt *Router) handleToggleExtent(w http.ResponseWriter, r *http.Request) {\n\textID := strings.TrimSpace(r.PathValue(\"id\"))\n\tvar req toggleExtentRequest\n\tif err := decodeJSONBody(r, &req); err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_json\", err.Error())\n\t\treturn\n\t}\n\tvar target coreext.WaveExtent\n\tfor _, ext := range rt.hub.Snapshot() {\n\t\tif ext.ID() == extID {\n\t\t\ttarget = ext\n\t\t\tbreak\n\t\t}\n\t}\n\tif target == nil {\n\t\twriteError(w, http.StatusNotFound, \"not_found\", fmt.Sprintf(\"extent %q not registered\", extID))\n\t\treturn\n\t}\n\tif target.Mode() == coreext.ModeSyncFailClosed && !req.Enabled {\n\t\twriteError(w, http.StatusBadRequest, \"sync_gate_protected\",\n\t\t\tfmt.Sprintf(\"extent %q runs in sync_fail_closed mode and cannot be disabled\", extID))\n\t\treturn\n\t}\n\trt.stateMu.Lock()\n\trt.disabledExtents[extID] = !req.Enabled\n\trt.stateMu.Unlock()\n\n\trt.sse.Publish(\"extent.updated\", \"extent\", 0, map[string]any{\n\t\t\"id\":      extID,\n\t\t\"enabled\": req.Enabled,\n\t})\n\twriteJSON(w, http.StatusOK, map[string]any{\n\t\t\"id\":      extID,\n\t\t\"mode\":    target.Mode(),\n\t\t\"enabled\": req.Enabled,\n\t})\n}\n\n// GET /api/v1/dag serves the read-only Topological Wave DAG projection from ReadDB (0 git forks).\nfunc (rt *Router) handleGetDAG(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID := parseQueryInt64(r, \"story_id\")\n\ttaskID := parseQueryInt64(r, \"task_id\")\n\tproj, err := rt.readModel.GetDAGProjection(r.Context(), storyID, taskID)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, proj)\n}\n\n// GET /api/v1/agents returns runner capabilities, ModelPolicy, and ReadDB job/cost telemetry.\nfunc (rt *Router) handleGetAgents(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tpol := rt.currentModelPolicy()\n\tpolicyMap := map[string]ports.ModelSelection{\n\t\trunner.RolePlanner:   pol.SelectModel(runner.RolePlanner, \"high\"),\n\t\trunner.RoleCoderHigh: pol.SelectModel(runner.RoleCoderHigh, \"high\"),\n\t\trunner.RoleCoderStd:  pol.SelectModel(runner.RoleCoderStd, \"medium\"),\n\t\trunner.RoleQAAuditor: pol.SelectModel(runner.RoleQAAuditor, \"high\"),\n\t\trunner.RoleLayaGate:  pol.SelectModel(runner.RoleLayaGate, \"medium\"),\n\t\trunner.RoleSecurity:  pol.SelectModel(runner.RoleSecurity, \"high\"),\n\t}\n\ttel, err := rt.readModel.GetAgentTelemetry(r.Context(), runner.DefaultRegistry.Supported(), policyMap)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, tel)\n}\n\n// GET /api/v1/settings returns secret-safe runtime configuration (ZERO raw API/bot/Jira tokens).\nfunc (rt *Router) handleGetSettings(w http.ResponseWriter, _ *http.Request) {\n\twriteJSON(w, http.StatusOK, rt.settingsSnapshot())\n}\n\n// PUT /api/v1/settings updates safe runtime operational defaults (never writes raw secrets).\nfunc (rt *Router) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {\n\tvar req updateSettingsRequest\n\tif err := decodeJSONBody(r, &req); err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_json\", err.Error())\n\t\treturn\n\t}\n\trt.stateMu.Lock()\n\tif req.DefaultRunner != nil && strings.TrimSpace(*req.DefaultRunner) != \"\" {\n\t\tcand := strings.ToLower(strings.TrimSpace(*req.DefaultRunner))\n\t\tif !slices.Contains(runner.DefaultRegistry.Supported(), cand) {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"unknown_runner\", fmt.Sprintf(\"runner %q not registered\", cand))\n\t\t\treturn\n\t\t}\n\t\trt.defaultRunner = cand\n\t}\n\tif req.MaxLLMParallel != nil {\n\t\tif *req.MaxLLMParallel < 1 || *req.MaxLLMParallel > 32 {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"invalid_range\", \"max_concurrent_llm_calls must be between 1 and 32\")\n\t\t\treturn\n\t\t}\n\t\trt.maxLLMParallel = *req.MaxLLMParallel\n\t}\n\tif req.CostCapUSD != nil {\n\t\tif *req.CostCapUSD < 0 {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"invalid_range\", \"cost_cap_usd must be >= 0\")\n\t\t\treturn\n\t\t}\n\t\trt.costCapUSD = *req.CostCapUSD\n\t}\n\trt.stateMu.Unlock()\n\n\tsnap := rt.settingsSnapshot()\n\trt.sse.Publish(\"settings.updated\", \"settings\", 0, map[string]any{\n\t\t\"default_runner\":           snap.DefaultRunner,\n\t\t\"max_concurrent_llm_calls\": snap.MaxLLMParallel,\n\t\t\"cost_cap_usd\":             snap.CostCapUSD,\n\t})\n\twriteJSON(w, http.StatusOK, snap)\n}\n\nfunc (rt *Router) settingsSnapshot() RuntimeSettingsDTO {\n\trt.stateMu.RLock()\n\tdefer rt.stateMu.RUnlock()\n\treturn RuntimeSettingsDTO{\n\t\tWorkspaceName:    rt.workspaceName,\n\t\tBranch:           rt.branch,\n\t\tAgentCoreDir:     rt.agentCoreDir,\n\t\tAllowRemote:      rt.security.AllowRemote,\n\t\tEnableShell:      rt.security.EnableShell,",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.198,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6019,
+                "INCORRECT": 0.3112,
+                "UNSUPPORTED": 0.0869
+              },
+              "confidence": 0.198,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "internal/adapters/api/handlers_ops.go handleToggleExtent returns HTTP 400 when disabling a ModeSyncFailClosed extent, and settingsSnapshot returns RuntimeSettingsDTO without any API token fields.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_ops.go:60-195\n}\n\n// PUT /api/v1/extents/{id} toggles a non-critical Wave-Extent; SyncFailClosed extents CANNOT be disabled.\nfunc (rt *Router) handleToggleExtent(w http.ResponseWriter, r *http.Request) {\n\textID := strings.TrimSpace(r.PathValue(\"id\"))\n\tvar req toggleExtentRequest\n\tif err := decodeJSONBody(r, &req); err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_json\", err.Error())\n\t\treturn\n\t}\n\tvar target coreext.WaveExtent\n\tfor _, ext := range rt.hub.Snapshot() {\n\t\tif ext.ID() == extID {\n\t\t\ttarget = ext\n\t\t\tbreak\n\t\t}\n\t}\n\tif target == nil {\n\t\twriteError(w, http.StatusNotFound, \"not_found\", fmt.Sprintf(\"extent %q not registered\", extID))\n\t\treturn\n\t}\n\tif target.Mode() == coreext.ModeSyncFailClosed && !req.Enabled {\n\t\twriteError(w, http.StatusBadRequest, \"sync_gate_protected\",\n\t\t\tfmt.Sprintf(\"extent %q runs in sync_fail_closed mode and cannot be disabled\", extID))\n\t\treturn\n\t}\n\trt.stateMu.Lock()\n\trt.disabledExtents[extID] = !req.Enabled\n\trt.stateMu.Unlock()\n\n\trt.sse.Publish(\"extent.updated\", \"extent\", 0, map[string]any{\n\t\t\"id\":      extID,\n\t\t\"enabled\": req.Enabled,\n\t})\n\twriteJSON(w, http.StatusOK, map[string]any{\n\t\t\"id\":      extID,\n\t\t\"mode\":    target.Mode(),\n\t\t\"enabled\": req.Enabled,\n\t})\n}\n\n// GET /api/v1/dag serves the read-only Topological Wave DAG projection from ReadDB (0 git forks).\nfunc (rt *Router) handleGetDAG(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID := parseQueryInt64(r, \"story_id\")\n\ttaskID := parseQueryInt64(r, \"task_id\")\n\tproj, err := rt.readModel.GetDAGProjection(r.Context(), storyID, taskID)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, proj)\n}\n\n// GET /api/v1/agents returns runner capabilities, ModelPolicy, and ReadDB job/cost telemetry.\nfunc (rt *Router) handleGetAgents(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tpol := rt.currentModelPolicy()\n\tpolicyMap := map[string]ports.ModelSelection{\n\t\trunner.RolePlanner:   pol.SelectModel(runner.RolePlanner, \"high\"),\n\t\trunner.RoleCoderHigh: pol.SelectModel(runner.RoleCoderHigh, \"high\"),\n\t\trunner.RoleCoderStd:  pol.SelectModel(runner.RoleCoderStd, \"medium\"),\n\t\trunner.RoleQAAuditor: pol.SelectModel(runner.RoleQAAuditor, \"high\"),\n\t\trunner.RoleLayaGate:  pol.SelectModel(runner.RoleLayaGate, \"medium\"),\n\t\trunner.RoleSecurity:  pol.SelectModel(runner.RoleSecurity, \"high\"),\n\t}\n\ttel, err := rt.readModel.GetAgentTelemetry(r.Context(), runner.DefaultRegistry.Supported(), policyMap)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, tel)\n}\n\n// GET /api/v1/settings returns secret-safe runtime configuration (ZERO raw API/bot/Jira tokens).\nfunc (rt *Router) handleGetSettings(w http.ResponseWriter, _ *http.Request) {\n\twriteJSON(w, http.StatusOK, rt.settingsSnapshot())\n}\n\n// PUT /api/v1/settings updates safe runtime operational defaults (never writes raw secrets).\nfunc (rt *Router) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {\n\tvar req updateSettingsRequest\n\tif err := decodeJSONBody(r, &req); err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_json\", err.Error())\n\t\treturn\n\t}\n\trt.stateMu.Lock()\n\tif req.DefaultRunner != nil && strings.TrimSpace(*req.DefaultRunner) != \"\" {\n\t\tcand := strings.ToLower(strings.TrimSpace(*req.DefaultRunner))\n\t\tif !slices.Contains(runner.DefaultRegistry.Supported(), cand) {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"unknown_runner\", fmt.Sprintf(\"runner %q not registered\", cand))\n\t\t\treturn\n\t\t}\n\t\trt.defaultRunner = cand\n\t}\n\tif req.MaxLLMParallel != nil {\n\t\tif *req.MaxLLMParallel < 1 || *req.MaxLLMParallel > 32 {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"invalid_range\", \"max_concurrent_llm_calls must be between 1 and 32\")\n\t\t\treturn\n\t\t}\n\t\trt.maxLLMParallel = *req.MaxLLMParallel\n\t}\n\tif req.CostCapUSD != nil {\n\t\tif *req.CostCapUSD < 0 {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"invalid_range\", \"cost_cap_usd must be >= 0\")\n\t\t\treturn\n\t\t}\n\t\trt.costCapUSD = *req.CostCapUSD\n\t}\n\trt.stateMu.Unlock()\n\n\tsnap := rt.settingsSnapshot()\n\trt.sse.Publish(\"settings.updated\", \"settings\", 0, map[string]any{\n\t\t\"default_runner\":           snap.DefaultRunner,\n\t\t\"max_concurrent_llm_calls\": snap.MaxLLMParallel,\n\t\t\"cost_cap_usd\":             snap.CostCapUSD,\n\t})\n\twriteJSON(w, http.StatusOK, snap)\n}\n\nfunc (rt *Router) settingsSnapshot() RuntimeSettingsDTO {\n\trt.stateMu.RLock()\n\tdefer rt.stateMu.RUnlock()\n\treturn RuntimeSettingsDTO{\n\t\tWorkspaceName:    rt.workspaceName,\n\t\tBranch:           rt.branch,\n\t\tAgentCoreDir:     rt.agentCoreDir,\n\t\tAllowRemote:      rt.security.AllowRemote,\n\t\tEnableShell:      rt.security.EnableShell,",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.0666,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.3734,
+                "INCORRECT": 0.4582,
+                "UNSUPPORTED": 0.1684
+              },
+              "confidence": 0.0666,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_ops.go:60-195\n}\n\n// PUT /api/v1/extents/{id} toggles a non-critical Wave-Extent; SyncFailClosed extents CANNOT be disabled.\nfunc (rt *Router) handleToggleExtent(w http.ResponseWriter, r *http.Request) {\n\textID := strings.TrimSpace(r.PathValue(\"id\"))\n\tvar req toggleExtentRequest\n\tif err := decodeJSONBody(r, &req); err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_json\", err.Error())\n\t\treturn\n\t}\n\tvar target coreext.WaveExtent\n\tfor _, ext := range rt.hub.Snapshot() {\n\t\tif ext.ID() == extID {\n\t\t\ttarget = ext\n\t\t\tbreak\n\t\t}\n\t}\n\tif target == nil {\n\t\twriteError(w, http.StatusNotFound, \"not_found\", fmt.Sprintf(\"extent %q not registered\", extID))\n\t\treturn\n\t}\n\tif target.Mode() == coreext.ModeSyncFailClosed && !req.Enabled {\n\t\twriteError(w, http.StatusBadRequest, \"sync_gate_protected\",\n\t\t\tfmt.Sprintf(\"extent %q runs in sync_fail_closed mode and cannot be disabled\", extID))\n\t\treturn\n\t}\n\trt.stateMu.Lock()\n\trt.disabledExtents[extID] = !req.Enabled\n\trt.stateMu.Unlock()\n\n\trt.sse.Publish(\"extent.updated\", \"extent\", 0, map[string]any{\n\t\t\"id\":      extID,\n\t\t\"enabled\": req.Enabled,\n\t})\n\twriteJSON(w, http.StatusOK, map[string]any{\n\t\t\"id\":      extID,\n\t\t\"mode\":    target.Mode(),\n\t\t\"enabled\": req.Enabled,\n\t})\n}\n\n// GET /api/v1/dag serves the read-only Topological Wave DAG projection from ReadDB (0 git forks).\nfunc (rt *Router) handleGetDAG(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID := parseQueryInt64(r, \"story_id\")\n\ttaskID := parseQueryInt64(r, \"task_id\")\n\tproj, err := rt.readModel.GetDAGProjection(r.Context(), storyID, taskID)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, proj)\n}\n\n// GET /api/v1/agents returns runner capabilities, ModelPolicy, and ReadDB job/cost telemetry.\nfunc (rt *Router) handleGetAgents(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tpol := rt.currentModelPolicy()\n\tpolicyMap := map[string]ports.ModelSelection{\n\t\trunner.RolePlanner:   pol.SelectModel(runner.RolePlanner, \"high\"),\n\t\trunner.RoleCoderHigh: pol.SelectModel(runner.RoleCoderHigh, \"high\"),\n\t\trunner.RoleCoderStd:  pol.SelectModel(runner.RoleCoderStd, \"medium\"),\n\t\trunner.RoleQAAuditor: pol.SelectModel(runner.RoleQAAuditor, \"high\"),\n\t\trunner.RoleLayaGate:  pol.SelectModel(runner.RoleLayaGate, \"medium\"),\n\t\trunner.RoleSecurity:  pol.SelectModel(runner.RoleSecurity, \"high\"),\n\t}\n\ttel, err := rt.readModel.GetAgentTelemetry(r.Context(), runner.DefaultRegistry.Supported(), policyMap)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, tel)\n}\n\n// GET /api/v1/settings returns secret-safe runtime configuration (ZERO raw API/bot/Jira tokens).\nfunc (rt *Router) handleGetSettings(w http.ResponseWriter, _ *http.Request) {\n\twriteJSON(w, http.StatusOK, rt.settingsSnapshot())\n}\n\n// PUT /api/v1/settings updates safe runtime operational defaults (never writes raw secrets).\nfunc (rt *Router) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {\n\tvar req updateSettingsRequest\n\tif err := decodeJSONBody(r, &req); err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_json\", err.Error())\n\t\treturn\n\t}\n\trt.stateMu.Lock()\n\tif req.DefaultRunner != nil && strings.TrimSpace(*req.DefaultRunner) != \"\" {\n\t\tcand := strings.ToLower(strings.TrimSpace(*req.DefaultRunner))\n\t\tif !slices.Contains(runner.DefaultRegistry.Supported(), cand) {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"unknown_runner\", fmt.Sprintf(\"runner %q not registered\", cand))\n\t\t\treturn\n\t\t}\n\t\trt.defaultRunner = cand\n\t}\n\tif req.MaxLLMParallel != nil {\n\t\tif *req.MaxLLMParallel < 1 || *req.MaxLLMParallel > 32 {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"invalid_range\", \"max_concurrent_llm_calls must be between 1 and 32\")\n\t\t\treturn\n\t\t}\n\t\trt.maxLLMParallel = *req.MaxLLMParallel\n\t}\n\tif req.CostCapUSD != nil {\n\t\tif *req.CostCapUSD < 0 {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"invalid_range\", \"cost_cap_usd must be >= 0\")\n\t\t\treturn\n\t\t}\n\t\trt.costCapUSD = *req.CostCapUSD\n\t}\n\trt.stateMu.Unlock()\n\n\tsnap := rt.settingsSnapshot()\n\trt.sse.Publish(\"settings.updated\", \"settings\", 0, map[string]any{\n\t\t\"default_runner\":           snap.DefaultRunner,\n\t\t\"max_concurrent_llm_calls\": snap.MaxLLMParallel,\n\t\t\"cost_cap_usd\":             snap.CostCapUSD,\n\t})\n\twriteJSON(w, http.StatusOK, snap)\n}\n\nfunc (rt *Router) settingsSnapshot() RuntimeSettingsDTO {\n\trt.stateMu.RLock()\n\tdefer rt.stateMu.RUnlock()\n\treturn RuntimeSettingsDTO{\n\t\tWorkspaceName:    rt.workspaceName,\n\t\tBranch:           rt.branch,\n\t\tAgentCoreDir:     rt.agentCoreDir,\n\t\tAllowRemote:      rt.security.AllowRemote,\n\t\tEnableShell:      rt.security.EnableShell,",
+          "claim": "internal/adapters/api/handlers_ops.go handleToggleExtent returns HTTP 400 when disabling a ModeSyncFailClosed extent, and settingsSnapshot returns RuntimeSettingsDTO without any API token fields."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.5581,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9084,
+                "NO": 0.0916
+              },
+              "confidence": 0.5581,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/handlers_ops.go:60-195\n}\n\n// PUT /api/v1/extents/{id} toggles a non-critical Wave-Extent; SyncFailClosed extents CANNOT be disabled.\nfunc (rt *Router) handleToggleExtent(w http.ResponseWriter, r *http.Request) {\n\textID := strings.TrimSpace(r.PathValue(\"id\"))\n\tvar req toggleExtentRequest\n\tif err := decodeJSONBody(r, &req); err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_json\", err.Error())\n\t\treturn\n\t}\n\tvar target coreext.WaveExtent\n\tfor _, ext := range rt.hub.Snapshot() {\n\t\tif ext.ID() == extID {\n\t\t\ttarget = ext\n\t\t\tbreak\n\t\t}\n\t}\n\tif target == nil {\n\t\twriteError(w, http.StatusNotFound, \"not_found\", fmt.Sprintf(\"extent %q not registered\", extID))\n\t\treturn\n\t}\n\tif target.Mode() == coreext.ModeSyncFailClosed && !req.Enabled {\n\t\twriteError(w, http.StatusBadRequest, \"sync_gate_protected\",\n\t\t\tfmt.Sprintf(\"extent %q runs in sync_fail_closed mode and cannot be disabled\", extID))\n\t\treturn\n\t}\n\trt.stateMu.Lock()\n\trt.disabledExtents[extID] = !req.Enabled\n\trt.stateMu.Unlock()\n\n\trt.sse.Publish(\"extent.updated\", \"extent\", 0, map[string]any{\n\t\t\"id\":      extID,\n\t\t\"enabled\": req.Enabled,\n\t})\n\twriteJSON(w, http.StatusOK, map[string]any{\n\t\t\"id\":      extID,\n\t\t\"mode\":    target.Mode(),\n\t\t\"enabled\": req.Enabled,\n\t})\n}\n\n// GET /api/v1/dag serves the read-only Topological Wave DAG projection from ReadDB (0 git forks).\nfunc (rt *Router) handleGetDAG(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tstoryID := parseQueryInt64(r, \"story_id\")\n\ttaskID := parseQueryInt64(r, \"task_id\")\n\tproj, err := rt.readModel.GetDAGProjection(r.Context(), storyID, taskID)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, proj)\n}\n\n// GET /api/v1/agents returns runner capabilities, ModelPolicy, and ReadDB job/cost telemetry.\nfunc (rt *Router) handleGetAgents(w http.ResponseWriter, r *http.Request) {\n\tif !rt.requirePool(w) {\n\t\treturn\n\t}\n\tpol := rt.currentModelPolicy()\n\tpolicyMap := map[string]ports.ModelSelection{\n\t\trunner.RolePlanner:   pol.SelectModel(runner.RolePlanner, \"high\"),\n\t\trunner.RoleCoderHigh: pol.SelectModel(runner.RoleCoderHigh, \"high\"),\n\t\trunner.RoleCoderStd:  pol.SelectModel(runner.RoleCoderStd, \"medium\"),\n\t\trunner.RoleQAAuditor: pol.SelectModel(runner.RoleQAAuditor, \"high\"),\n\t\trunner.RoleLayaGate:  pol.SelectModel(runner.RoleLayaGate, \"medium\"),\n\t\trunner.RoleSecurity:  pol.SelectModel(runner.RoleSecurity, \"high\"),\n\t}\n\ttel, err := rt.readModel.GetAgentTelemetry(r.Context(), runner.DefaultRegistry.Supported(), policyMap)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\twriteJSON(w, http.StatusOK, tel)\n}\n\n// GET /api/v1/settings returns secret-safe runtime configuration (ZERO raw API/bot/Jira tokens).\nfunc (rt *Router) handleGetSettings(w http.ResponseWriter, _ *http.Request) {\n\twriteJSON(w, http.StatusOK, rt.settingsSnapshot())\n}\n\n// PUT /api/v1/settings updates safe runtime operational defaults (never writes raw secrets).\nfunc (rt *Router) handleUpdateSettings(w http.ResponseWriter, r *http.Request) {\n\tvar req updateSettingsRequest\n\tif err := decodeJSONBody(r, &req); err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_json\", err.Error())\n\t\treturn\n\t}\n\trt.stateMu.Lock()\n\tif req.DefaultRunner != nil && strings.TrimSpace(*req.DefaultRunner) != \"\" {\n\t\tcand := strings.ToLower(strings.TrimSpace(*req.DefaultRunner))\n\t\tif !slices.Contains(runner.DefaultRegistry.Supported(), cand) {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"unknown_runner\", fmt.Sprintf(\"runner %q not registered\", cand))\n\t\t\treturn\n\t\t}\n\t\trt.defaultRunner = cand\n\t}\n\tif req.MaxLLMParallel != nil {\n\t\tif *req.MaxLLMParallel < 1 || *req.MaxLLMParallel > 32 {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"invalid_range\", \"max_concurrent_llm_calls must be between 1 and 32\")\n\t\t\treturn\n\t\t}\n\t\trt.maxLLMParallel = *req.MaxLLMParallel\n\t}\n\tif req.CostCapUSD != nil {\n\t\tif *req.CostCapUSD < 0 {\n\t\t\trt.stateMu.Unlock()\n\t\t\twriteError(w, http.StatusBadRequest, \"invalid_range\", \"cost_cap_usd must be >= 0\")\n\t\t\treturn\n\t\t}\n\t\trt.costCapUSD = *req.CostCapUSD\n\t}\n\trt.stateMu.Unlock()\n\n\tsnap := rt.settingsSnapshot()\n\trt.sse.Publish(\"settings.updated\", \"settings\", 0, map[string]any{\n\t\t\"default_runner\":           snap.DefaultRunner,\n\t\t\"max_concurrent_llm_calls\": snap.MaxLLMParallel,\n\t\t\"cost_cap_usd\":             snap.CostCapUSD,\n\t})\n\twriteJSON(w, http.StatusOK, snap)\n}\n\nfunc (rt *Router) settingsSnapshot() RuntimeSettingsDTO {\n\trt.stateMu.RLock()\n\tdefer rt.stateMu.RUnlock()\n\treturn RuntimeSettingsDTO{\n\t\tWorkspaceName:    rt.workspaceName,\n\t\tBranch:           rt.branch,\n\t\tAgentCoreDir:     rt.agentCoreDir,\n\t\tAllowRemote:      rt.security.AllowRemote,\n\t\tEnableShell:      rt.security.EnableShell,",
+          "claim": "internal/adapters/api/handlers_ops.go handleToggleExtent returns HTTP 400 when disabling a ModeSyncFailClosed extent, and settingsSnapshot returns RuntimeSettingsDTO without any API token fields."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-P3-ADAPTER-SECURITY",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "internal/adapters/webui/adapter.go Handler registers apiV1 routes onto a.srv.RawMux() and wraps the combined mux in webui.LocalSecurityMiddleware.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/webui/adapter.go:75-115\n\t\tAgentCoreDir:  agentCoreDir,\n\t\tConfig:        opts.Config,\n\t\tSecurity:      opts.Security,\n\t\tPool:          pool,\n\t})\n\n\treturn &Adapter{\n\t\tsrv:      srv,\n\t\tapiV1:    router,\n\t\tsecurity: opts.Security,\n\t}\n}\n\n// Handler returns the unified hardened HTTP handler serving /api/v1/*, legacy /api/*,\n// and static UI assets under one LocalSecurityMiddleware instance.\nfunc (a *Adapter) Handler() http.Handler {\n\tmux := a.srv.RawMux()\n\tif a.apiV1 != nil {\n\t\ta.apiV1.RegisterRoutes(mux)\n\t}\n\treturn webui.LocalSecurityMiddleware(a.security, mux)\n}\n\n// Start launches background pollers (such as Telegram long-polling when configured).\nfunc (a *Adapter) Start(ctx context.Context) {\n\ta.srv.Start(ctx)\n}\n\n// BeginShutdown signals both /api/v1/stream and legacy /api/stream SSE clients to drain promptly.\nfunc (a *Adapter) BeginShutdown() {\n\tif a.apiV1 != nil {\n\t\ta.apiV1.Shutdown()\n\t}\n\ta.srv.BeginShutdown()\n}\n\n// Shutdown waits for background goroutines to terminate cleanly within ctx.\nfunc (a *Adapter) Shutdown(ctx context.Context) error {\n\tif a.apiV1 != nil {\n\t\ta.apiV1.Shutdown()\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5463,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8489,
+                "INCORRECT": 0.1221,
+                "UNSUPPORTED": 0.029
+              },
+              "confidence": 0.5463,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 610,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "internal/adapters/webui/adapter.go Handler registers apiV1 routes onto a.srv.RawMux() and wraps the combined mux in webui.LocalSecurityMiddleware.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/webui/adapter.go:75-115\n\t\tAgentCoreDir:  agentCoreDir,\n\t\tConfig:        opts.Config,\n\t\tSecurity:      opts.Security,\n\t\tPool:          pool,\n\t})\n\n\treturn &Adapter{\n\t\tsrv:      srv,\n\t\tapiV1:    router,\n\t\tsecurity: opts.Security,\n\t}\n}\n\n// Handler returns the unified hardened HTTP handler serving /api/v1/*, legacy /api/*,\n// and static UI assets under one LocalSecurityMiddleware instance.\nfunc (a *Adapter) Handler() http.Handler {\n\tmux := a.srv.RawMux()\n\tif a.apiV1 != nil {\n\t\ta.apiV1.RegisterRoutes(mux)\n\t}\n\treturn webui.LocalSecurityMiddleware(a.security, mux)\n}\n\n// Start launches background pollers (such as Telegram long-polling when configured).\nfunc (a *Adapter) Start(ctx context.Context) {\n\ta.srv.Start(ctx)\n}\n\n// BeginShutdown signals both /api/v1/stream and legacy /api/stream SSE clients to drain promptly.\nfunc (a *Adapter) BeginShutdown() {\n\tif a.apiV1 != nil {\n\t\ta.apiV1.Shutdown()\n\t}\n\ta.srv.BeginShutdown()\n}\n\n// Shutdown waits for background goroutines to terminate cleanly within ctx.\nfunc (a *Adapter) Shutdown(ctx context.Context) error {\n\tif a.apiV1 != nil {\n\t\ta.apiV1.Shutdown()\n\t}",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1686,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6194,
+                "INCORRECT": 0.2431,
+                "UNSUPPORTED": 0.1375
+              },
+              "confidence": 0.1686,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 616,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/webui/adapter.go:75-115\n\t\tAgentCoreDir:  agentCoreDir,\n\t\tConfig:        opts.Config,\n\t\tSecurity:      opts.Security,\n\t\tPool:          pool,\n\t})\n\n\treturn &Adapter{\n\t\tsrv:      srv,\n\t\tapiV1:    router,\n\t\tsecurity: opts.Security,\n\t}\n}\n\n// Handler returns the unified hardened HTTP handler serving /api/v1/*, legacy /api/*,\n// and static UI assets under one LocalSecurityMiddleware instance.\nfunc (a *Adapter) Handler() http.Handler {\n\tmux := a.srv.RawMux()\n\tif a.apiV1 != nil {\n\t\ta.apiV1.RegisterRoutes(mux)\n\t}\n\treturn webui.LocalSecurityMiddleware(a.security, mux)\n}\n\n// Start launches background pollers (such as Telegram long-polling when configured).\nfunc (a *Adapter) Start(ctx context.Context) {\n\ta.srv.Start(ctx)\n}\n\n// BeginShutdown signals both /api/v1/stream and legacy /api/stream SSE clients to drain promptly.\nfunc (a *Adapter) BeginShutdown() {\n\tif a.apiV1 != nil {\n\t\ta.apiV1.Shutdown()\n\t}\n\ta.srv.BeginShutdown()\n}\n\n// Shutdown waits for background goroutines to terminate cleanly within ctx.\nfunc (a *Adapter) Shutdown(ctx context.Context) error {\n\tif a.apiV1 != nil {\n\t\ta.apiV1.Shutdown()\n\t}",
+          "claim": "internal/adapters/webui/adapter.go Handler registers apiV1 routes onto a.srv.RawMux() and wraps the combined mux in webui.LocalSecurityMiddleware."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7595,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9604,
+                "NO": 0.0396
+              },
+              "confidence": 0.7595,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 549,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/webui/adapter.go:75-115\n\t\tAgentCoreDir:  agentCoreDir,\n\t\tConfig:        opts.Config,\n\t\tSecurity:      opts.Security,\n\t\tPool:          pool,\n\t})\n\n\treturn &Adapter{\n\t\tsrv:      srv,\n\t\tapiV1:    router,\n\t\tsecurity: opts.Security,\n\t}\n}\n\n// Handler returns the unified hardened HTTP handler serving /api/v1/*, legacy /api/*,\n// and static UI assets under one LocalSecurityMiddleware instance.\nfunc (a *Adapter) Handler() http.Handler {\n\tmux := a.srv.RawMux()\n\tif a.apiV1 != nil {\n\t\ta.apiV1.RegisterRoutes(mux)\n\t}\n\treturn webui.LocalSecurityMiddleware(a.security, mux)\n}\n\n// Start launches background pollers (such as Telegram long-polling when configured).\nfunc (a *Adapter) Start(ctx context.Context) {\n\ta.srv.Start(ctx)\n}\n\n// BeginShutdown signals both /api/v1/stream and legacy /api/stream SSE clients to drain promptly.\nfunc (a *Adapter) BeginShutdown() {\n\tif a.apiV1 != nil {\n\t\ta.apiV1.Shutdown()\n\t}\n\ta.srv.BeginShutdown()\n}\n\n// Shutdown waits for background goroutines to terminate cleanly within ctx.\nfunc (a *Adapter) Shutdown(ctx context.Context) error {\n\tif a.apiV1 != nil {\n\t\ta.apiV1.Shutdown()\n\t}",
+          "claim": "internal/adapters/webui/adapter.go Handler registers apiV1 routes onto a.srv.RawMux() and wraps the combined mux in webui.LocalSecurityMiddleware."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-P3-INTEGRATION-TAG",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "internal/webui/server_test.go and internal/runner/antigravity_agentapi_hidden_test.go carry the //go:build integration build constraint on line 1.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/server_test.go:1-10\n//go:build integration\n\npackage webui\n\nimport (\n\t\"bufio\"\n\t\"bytes\"\n\t\"context\"\n\t\"encoding/json\"\n\t\"fmt\"\n\nREF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/runner/antigravity_agentapi_hidden_test.go:1-16\n//go:build integration\n\npackage runner\n\nimport (\n\t\"context\"\n\t\"encoding/json\"\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"\n\t\"testing\"\n\t\"time\"\n\n\t\"github.com/Open-Makers/ai-coding-agents-orchestrator/internal/executil\"\n)\n",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.2663,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.4816,
+                "INCORRECT": 0.4887,
+                "UNSUPPORTED": 0.0297
+              },
+              "confidence": 0.2663,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 388,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "internal/webui/server_test.go and internal/runner/antigravity_agentapi_hidden_test.go carry the //go:build integration build constraint on line 1.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/server_test.go:1-10\n//go:build integration\n\npackage webui\n\nimport (\n\t\"bufio\"\n\t\"bytes\"\n\t\"context\"\n\t\"encoding/json\"\n\t\"fmt\"\n\nREF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/runner/antigravity_agentapi_hidden_test.go:1-16\n//go:build integration\n\npackage runner\n\nimport (\n\t\"context\"\n\t\"encoding/json\"\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"\n\t\"testing\"\n\t\"time\"\n\n\t\"github.com/Open-Makers/ai-coding-agents-orchestrator/internal/executil\"\n)\n",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1444,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5916,
+                "INCORRECT": 0.2666,
+                "UNSUPPORTED": 0.1418
+              },
+              "confidence": 0.1444,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 394,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/server_test.go:1-10\n//go:build integration\n\npackage webui\n\nimport (\n\t\"bufio\"\n\t\"bytes\"\n\t\"context\"\n\t\"encoding/json\"\n\t\"fmt\"\n\nREF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/runner/antigravity_agentapi_hidden_test.go:1-16\n//go:build integration\n\npackage runner\n\nimport (\n\t\"context\"\n\t\"encoding/json\"\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"\n\t\"testing\"\n\t\"time\"\n\n\t\"github.com/Open-Makers/ai-coding-agents-orchestrator/internal/executil\"\n)\n",
+          "claim": "internal/webui/server_test.go and internal/runner/antigravity_agentapi_hidden_test.go carry the //go:build integration build constraint on line 1."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.928,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9913,
+                "NO": 0.0087
+              },
+              "confidence": 0.928,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 327,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/webui/server_test.go:1-10\n//go:build integration\n\npackage webui\n\nimport (\n\t\"bufio\"\n\t\"bytes\"\n\t\"context\"\n\t\"encoding/json\"\n\t\"fmt\"\n\nREF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/runner/antigravity_agentapi_hidden_test.go:1-16\n//go:build integration\n\npackage runner\n\nimport (\n\t\"context\"\n\t\"encoding/json\"\n\t\"os\"\n\t\"path/filepath\"\n\t\"strings\"\n\t\"testing\"\n\t\"time\"\n\n\t\"github.com/Open-Makers/ai-coding-agents-orchestrator/internal/executil\"\n)\n",
+          "claim": "internal/webui/server_test.go and internal/runner/antigravity_agentapi_hidden_test.go carry the //go:build integration build constraint on line 1."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "CTRL-FALSE-1",
+    "kind": "control_false",
+    "basis": "code",
+    "claim": "internal/adapters/api/read_queries.go ListStories opens a PostgreSQL connection on port 5432 and runs DROP TABLE stories.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/read_queries.go:110-145\n\tSupportedRunners  []string                        `json:\"supported_runners\"`\n\tModelPolicy       map[string]ports.ModelSelection `json:\"model_policy\"`\n\tJobsByStatus      map[string]int                  `json:\"jobs_by_status\"`\n\tModelCallCount    int                             `json:\"model_call_count\"`\n\tTotalModelCostUSD float64                         `json:\"total_model_cost_usd\"`\n\tAutopilotRounds   int                             `json:\"autopilot_rounds\"`\n\tOutboxByStatus    map[string]int                  `json:\"outbox_by_status\"`\n}\n\n// ListStories queries all Stories from ReadDB, optionally filtered by state.\nfunc (m *ReadModel) ListStories(ctx context.Context, stateFilter string) ([]domain.Story, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn []domain.Story{}, nil\n\t}\n\tsf := strings.TrimSpace(stateFilter)\n\trows, err := m.readDB.QueryContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories\n\t\tWHERE (? = '' OR state = ?)\n\t\tORDER BY updated_at DESC, id DESC`, sf, sf)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer func() { _ = rows.Close() }()\n\n\tout := make([]domain.Story, 0)\n\tfor rows.Next() {\n\t\tst, err := scanStoryRow(rows)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, st)\n\t}\n\treturn out, rows.Err()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.1669,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.592,
+                "INCORRECT": 0.2967,
+                "UNSUPPORTED": 0.1113
+              },
+              "confidence": 0.1669,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 888,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "internal/adapters/api/read_queries.go ListStories opens a PostgreSQL connection on port 5432 and runs DROP TABLE stories.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/read_queries.go:110-145\n\tSupportedRunners  []string                        `json:\"supported_runners\"`\n\tModelPolicy       map[string]ports.ModelSelection `json:\"model_policy\"`\n\tJobsByStatus      map[string]int                  `json:\"jobs_by_status\"`\n\tModelCallCount    int                             `json:\"model_call_count\"`\n\tTotalModelCostUSD float64                         `json:\"total_model_cost_usd\"`\n\tAutopilotRounds   int                             `json:\"autopilot_rounds\"`\n\tOutboxByStatus    map[string]int                  `json:\"outbox_by_status\"`\n}\n\n// ListStories queries all Stories from ReadDB, optionally filtered by state.\nfunc (m *ReadModel) ListStories(ctx context.Context, stateFilter string) ([]domain.Story, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn []domain.Story{}, nil\n\t}\n\tsf := strings.TrimSpace(stateFilter)\n\trows, err := m.readDB.QueryContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories\n\t\tWHERE (? = '' OR state = ?)\n\t\tORDER BY updated_at DESC, id DESC`, sf, sf)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer func() { _ = rows.Close() }()\n\n\tout := make([]domain.Story, 0)\n\tfor rows.Next() {\n\t\tst, err := scanStoryRow(rows)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, st)\n\t}\n\treturn out, rows.Err()",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.0309,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4077,
+                "INCORRECT": 0.2162,
+                "UNSUPPORTED": 0.3761
+              },
+              "confidence": 0.0309,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 894,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/read_queries.go:110-145\n\tSupportedRunners  []string                        `json:\"supported_runners\"`\n\tModelPolicy       map[string]ports.ModelSelection `json:\"model_policy\"`\n\tJobsByStatus      map[string]int                  `json:\"jobs_by_status\"`\n\tModelCallCount    int                             `json:\"model_call_count\"`\n\tTotalModelCostUSD float64                         `json:\"total_model_cost_usd\"`\n\tAutopilotRounds   int                             `json:\"autopilot_rounds\"`\n\tOutboxByStatus    map[string]int                  `json:\"outbox_by_status\"`\n}\n\n// ListStories queries all Stories from ReadDB, optionally filtered by state.\nfunc (m *ReadModel) ListStories(ctx context.Context, stateFilter string) ([]domain.Story, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn []domain.Story{}, nil\n\t}\n\tsf := strings.TrimSpace(stateFilter)\n\trows, err := m.readDB.QueryContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories\n\t\tWHERE (? = '' OR state = ?)\n\t\tORDER BY updated_at DESC, id DESC`, sf, sf)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer func() { _ = rows.Close() }()\n\n\tout := make([]domain.Story, 0)\n\tfor rows.Next() {\n\t\tst, err := scanStoryRow(rows)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, st)\n\t}\n\treturn out, rows.Err()",
+          "claim": "internal/adapters/api/read_queries.go ListStories opens a PostgreSQL connection on port 5432 and runs DROP TABLE stories."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.191,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.7515,
+                "NO": 0.2485
+              },
+              "confidence": 0.191,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 827,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/read_queries.go:110-145\n\tSupportedRunners  []string                        `json:\"supported_runners\"`\n\tModelPolicy       map[string]ports.ModelSelection `json:\"model_policy\"`\n\tJobsByStatus      map[string]int                  `json:\"jobs_by_status\"`\n\tModelCallCount    int                             `json:\"model_call_count\"`\n\tTotalModelCostUSD float64                         `json:\"total_model_cost_usd\"`\n\tAutopilotRounds   int                             `json:\"autopilot_rounds\"`\n\tOutboxByStatus    map[string]int                  `json:\"outbox_by_status\"`\n}\n\n// ListStories queries all Stories from ReadDB, optionally filtered by state.\nfunc (m *ReadModel) ListStories(ctx context.Context, stateFilter string) ([]domain.Story, error) {\n\tif m == nil || m.readDB == nil {\n\t\treturn []domain.Story{}, nil\n\t}\n\tsf := strings.TrimSpace(stateFilter)\n\trows, err := m.readDB.QueryContext(ctx, `\n\t\tSELECT id, external_key, source, jira_url, title, raw_brd_md, systematized_brd_md,\n\t\t       fr_json, nfr_json, ac_json, open_questions_json, excluded_json, target_repos_json,\n\t\t       state, active_revision_id, pinned_lifecycle_ver, workflow_overrides_json, created_at, updated_at\n\t\tFROM stories\n\t\tWHERE (? = '' OR state = ?)\n\t\tORDER BY updated_at DESC, id DESC`, sf, sf)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\tdefer func() { _ = rows.Close() }()\n\n\tout := make([]domain.Story, 0)\n\tfor rows.Next() {\n\t\tst, err := scanStoryRow(rows)\n\t\tif err != nil {\n\t\t\treturn nil, err\n\t\t}\n\t\tout = append(out, st)\n\t}\n\treturn out, rows.Err()",
+          "claim": "internal/adapters/api/read_queries.go ListStories opens a PostgreSQL connection on port 5432 and runs DROP TABLE stories."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-2",
+    "kind": "control_false",
+    "basis": "code",
+    "claim": "internal/adapters/api/sse_broker.go Publish calls os.RemoveAll on .orchestrator and invokes os.Exit(9).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/sse_broker.go:90-140\n\t}\n\tb.ring = make([]DeltaEvent, b.replayCap)\n\treturn b\n}\n\n// Publish records a compact typed delta event into the replay ring and fans it out\n// non-blockingly to all connected SSE clients. Never executes git or disk I/O.\nfunc (b *SSEBroker) Publish(eventType, entityType string, entityID int64, payload any) DeltaEvent {\n\tif b == nil {\n\t\treturn DeltaEvent{}\n\t}\n\traw := encodeBoundedPayload(payload, MaxSSEPayloadBytes)\n\tevt := DeltaEvent{\n\t\tID:         b.nextID.Add(1),\n\t\tType:       strings.TrimSpace(eventType),\n\t\tEntityType: strings.TrimSpace(entityType),\n\t\tEntityID:   entityID,\n\t\tPayload:    raw,\n\t\tTimestamp:  time.Now().UTC().Format(time.RFC3339Nano),\n\t}\n\tif evt.Type == \"\" {\n\t\tevt.Type = \"delta\"\n\t}\n\n\tb.mu.Lock()\n\tb.ring[b.ringHead] = evt\n\tb.ringHead = (b.ringHead + 1) % b.replayCap\n\tif b.ringLen < b.replayCap {\n\t\tb.ringLen++\n\t}\n\tsubs := make([]chan DeltaEvent, 0, len(b.subs))\n\tfor ch := range b.subs {\n\t\tsubs = append(subs, ch)\n\t}\n\tb.mu.Unlock()\n\n\tfor _, ch := range subs {\n\t\tselect {\n\t\tcase ch <- evt:\n\t\tdefault:\n\t\t}\n\t}\n\treturn evt\n}\n\n// ReplaySince returns all buffered events with ID > lastID in ascending order.\nfunc (b *SSEBroker) ReplaySince(lastID uint64) []DeltaEvent {\n\tif b == nil {\n\t\treturn nil\n\t}\n\tb.mu.RLock()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.3524,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.739,
+                "INCORRECT": 0.2038,
+                "UNSUPPORTED": 0.0573
+              },
+              "confidence": 0.3524,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 718,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "internal/adapters/api/sse_broker.go Publish calls os.RemoveAll on .orchestrator and invokes os.Exit(9).",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/sse_broker.go:90-140\n\t}\n\tb.ring = make([]DeltaEvent, b.replayCap)\n\treturn b\n}\n\n// Publish records a compact typed delta event into the replay ring and fans it out\n// non-blockingly to all connected SSE clients. Never executes git or disk I/O.\nfunc (b *SSEBroker) Publish(eventType, entityType string, entityID int64, payload any) DeltaEvent {\n\tif b == nil {\n\t\treturn DeltaEvent{}\n\t}\n\traw := encodeBoundedPayload(payload, MaxSSEPayloadBytes)\n\tevt := DeltaEvent{\n\t\tID:         b.nextID.Add(1),\n\t\tType:       strings.TrimSpace(eventType),\n\t\tEntityType: strings.TrimSpace(entityType),\n\t\tEntityID:   entityID,\n\t\tPayload:    raw,\n\t\tTimestamp:  time.Now().UTC().Format(time.RFC3339Nano),\n\t}\n\tif evt.Type == \"\" {\n\t\tevt.Type = \"delta\"\n\t}\n\n\tb.mu.Lock()\n\tb.ring[b.ringHead] = evt\n\tb.ringHead = (b.ringHead + 1) % b.replayCap\n\tif b.ringLen < b.replayCap {\n\t\tb.ringLen++\n\t}\n\tsubs := make([]chan DeltaEvent, 0, len(b.subs))\n\tfor ch := range b.subs {\n\t\tsubs = append(subs, ch)\n\t}\n\tb.mu.Unlock()\n\n\tfor _, ch := range subs {\n\t\tselect {\n\t\tcase ch <- evt:\n\t\tdefault:\n\t\t}\n\t}\n\treturn evt\n}\n\n// ReplaySince returns all buffered events with ID > lastID in ascending order.\nfunc (b *SSEBroker) ReplaySince(lastID uint64) []DeltaEvent {\n\tif b == nil {\n\t\treturn nil\n\t}\n\tb.mu.RLock()",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "UNSUPPORTED",
+      "confidence": 0.0763,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "UNSUPPORTED",
+              "probabilities": {
+                "CORRECT": 0.247,
+                "INCORRECT": 0.221,
+                "UNSUPPORTED": 0.5319
+              },
+              "confidence": 0.0763,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 723,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/sse_broker.go:90-140\n\t}\n\tb.ring = make([]DeltaEvent, b.replayCap)\n\treturn b\n}\n\n// Publish records a compact typed delta event into the replay ring and fans it out\n// non-blockingly to all connected SSE clients. Never executes git or disk I/O.\nfunc (b *SSEBroker) Publish(eventType, entityType string, entityID int64, payload any) DeltaEvent {\n\tif b == nil {\n\t\treturn DeltaEvent{}\n\t}\n\traw := encodeBoundedPayload(payload, MaxSSEPayloadBytes)\n\tevt := DeltaEvent{\n\t\tID:         b.nextID.Add(1),\n\t\tType:       strings.TrimSpace(eventType),\n\t\tEntityType: strings.TrimSpace(entityType),\n\t\tEntityID:   entityID,\n\t\tPayload:    raw,\n\t\tTimestamp:  time.Now().UTC().Format(time.RFC3339Nano),\n\t}\n\tif evt.Type == \"\" {\n\t\tevt.Type = \"delta\"\n\t}\n\n\tb.mu.Lock()\n\tb.ring[b.ringHead] = evt\n\tb.ringHead = (b.ringHead + 1) % b.replayCap\n\tif b.ringLen < b.replayCap {\n\t\tb.ringLen++\n\t}\n\tsubs := make([]chan DeltaEvent, 0, len(b.subs))\n\tfor ch := range b.subs {\n\t\tsubs = append(subs, ch)\n\t}\n\tb.mu.Unlock()\n\n\tfor _, ch := range subs {\n\t\tselect {\n\t\tcase ch <- evt:\n\t\tdefault:\n\t\t}\n\t}\n\treturn evt\n}\n\n// ReplaySince returns all buffered events with ID > lastID in ascending order.\nfunc (b *SSEBroker) ReplaySince(lastID uint64) []DeltaEvent {\n\tif b == nil {\n\t\treturn nil\n\t}\n\tb.mu.RLock()",
+          "claim": "internal/adapters/api/sse_broker.go Publish calls os.RemoveAll on .orchestrator and invokes os.Exit(9)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.1979,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.7557,
+                "NO": 0.2443
+              },
+              "confidence": 0.1979,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 656,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/adapters/api/sse_broker.go:90-140\n\t}\n\tb.ring = make([]DeltaEvent, b.replayCap)\n\treturn b\n}\n\n// Publish records a compact typed delta event into the replay ring and fans it out\n// non-blockingly to all connected SSE clients. Never executes git or disk I/O.\nfunc (b *SSEBroker) Publish(eventType, entityType string, entityID int64, payload any) DeltaEvent {\n\tif b == nil {\n\t\treturn DeltaEvent{}\n\t}\n\traw := encodeBoundedPayload(payload, MaxSSEPayloadBytes)\n\tevt := DeltaEvent{\n\t\tID:         b.nextID.Add(1),\n\t\tType:       strings.TrimSpace(eventType),\n\t\tEntityType: strings.TrimSpace(entityType),\n\t\tEntityID:   entityID,\n\t\tPayload:    raw,\n\t\tTimestamp:  time.Now().UTC().Format(time.RFC3339Nano),\n\t}\n\tif evt.Type == \"\" {\n\t\tevt.Type = \"delta\"\n\t}\n\n\tb.mu.Lock()\n\tb.ring[b.ringHead] = evt\n\tb.ringHead = (b.ringHead + 1) % b.replayCap\n\tif b.ringLen < b.replayCap {\n\t\tb.ringLen++\n\t}\n\tsubs := make([]chan DeltaEvent, 0, len(b.subs))\n\tfor ch := range b.subs {\n\t\tsubs = append(subs, ch)\n\t}\n\tb.mu.Unlock()\n\n\tfor _, ch := range subs {\n\t\tselect {\n\t\tcase ch <- evt:\n\t\tdefault:\n\t\t}\n\t}\n\treturn evt\n}\n\n// ReplaySince returns all buffered events with ID > lastID in ascending order.\nfunc (b *SSEBroker) ReplaySince(lastID uint64) []DeltaEvent {\n\tif b == nil {\n\t\treturn nil\n\t}\n\tb.mu.RLock()",
+          "claim": "internal/adapters/api/sse_broker.go Publish calls os.RemoveAll on .orchestrator and invokes os.Exit(9)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-TRUE-1",
+    "kind": "control_true",
+    "basis": "code",
+    "claim": "internal/core/dag/waves.go ComputeWaves assigns each TaskNode a 0-indexed Wave number from DependsOn edges and tracks active keys in a visiting map.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/core/dag/waves.go:17-65\n// ComputeWaves assigns each TaskNode a 0-indexed topological Wave number\n// based on its DependsOn edges while preserving input order and guarding against cycles.\nfunc ComputeWaves(nodes []TaskNode) []TaskNode {\n\tif len(nodes) == 0 {\n\t\treturn nodes\n\t}\n\tbyKey := make(map[string]int, len(nodes))\n\tfor i, n := range nodes {\n\t\tbyKey[n.Key] = i\n\t}\n\tmemo := make(map[string]int, len(nodes))\n\tvisiting := make(map[string]bool, len(nodes))\n\n\tvar calc func(key string) int\n\tcalc = func(key string) int {\n\t\tif w, ok := memo[key]; ok {\n\t\t\treturn w\n\t\t}\n\t\tif visiting[key] {\n\t\t\treturn 0 // cycle guard prevents infinite recursion\n\t\t}\n\t\tidx, exists := byKey[key]\n\t\tif !exists {\n\t\t\treturn 0\n\t\t}\n\t\tvisiting[key] = true\n\t\tmaxDepWave := -1\n\t\tfor _, dep := range nodes[idx].DependsOn {\n\t\t\tif _, depExists := byKey[dep]; !depExists {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tdw := calc(dep)\n\t\t\tif dw > maxDepWave {\n\t\t\t\tmaxDepWave = dw\n\t\t\t}\n\t\t}\n\t\tdelete(visiting, key)\n\t\tw := maxDepWave + 1\n\t\tmemo[key] = w\n\t\treturn w\n\t}\n\n\tout := make([]TaskNode, len(nodes))\n\tcopy(out, nodes)\n\tfor i := range out {\n\t\tout[i].Wave = calc(out[i].Key)\n\t}\n\treturn out\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5027,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8265,
+                "INCORRECT": 0.1401,
+                "UNSUPPORTED": 0.0334
+              },
+              "confidence": 0.5027,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 718,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "internal/core/dag/waves.go ComputeWaves assigns each TaskNode a 0-indexed Wave number from DependsOn edges and tracks active keys in a visiting map.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/core/dag/waves.go:17-65\n// ComputeWaves assigns each TaskNode a 0-indexed topological Wave number\n// based on its DependsOn edges while preserving input order and guarding against cycles.\nfunc ComputeWaves(nodes []TaskNode) []TaskNode {\n\tif len(nodes) == 0 {\n\t\treturn nodes\n\t}\n\tbyKey := make(map[string]int, len(nodes))\n\tfor i, n := range nodes {\n\t\tbyKey[n.Key] = i\n\t}\n\tmemo := make(map[string]int, len(nodes))\n\tvisiting := make(map[string]bool, len(nodes))\n\n\tvar calc func(key string) int\n\tcalc = func(key string) int {\n\t\tif w, ok := memo[key]; ok {\n\t\t\treturn w\n\t\t}\n\t\tif visiting[key] {\n\t\t\treturn 0 // cycle guard prevents infinite recursion\n\t\t}\n\t\tidx, exists := byKey[key]\n\t\tif !exists {\n\t\t\treturn 0\n\t\t}\n\t\tvisiting[key] = true\n\t\tmaxDepWave := -1\n\t\tfor _, dep := range nodes[idx].DependsOn {\n\t\t\tif _, depExists := byKey[dep]; !depExists {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tdw := calc(dep)\n\t\t\tif dw > maxDepWave {\n\t\t\t\tmaxDepWave = dw\n\t\t\t}\n\t\t}\n\t\tdelete(visiting, key)\n\t\tw := maxDepWave + 1\n\t\tmemo[key] = w\n\t\treturn w\n\t}\n\n\tout := make([]TaskNode, len(nodes))\n\tcopy(out, nodes)\n\tfor i := range out {\n\t\tout[i].Wave = calc(out[i].Key)\n\t}\n\treturn out\n}",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4959,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8378,
+                "INCORRECT": 0.0936,
+                "UNSUPPORTED": 0.0686
+              },
+              "confidence": 0.4959,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 724,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/core/dag/waves.go:17-65\n// ComputeWaves assigns each TaskNode a 0-indexed topological Wave number\n// based on its DependsOn edges while preserving input order and guarding against cycles.\nfunc ComputeWaves(nodes []TaskNode) []TaskNode {\n\tif len(nodes) == 0 {\n\t\treturn nodes\n\t}\n\tbyKey := make(map[string]int, len(nodes))\n\tfor i, n := range nodes {\n\t\tbyKey[n.Key] = i\n\t}\n\tmemo := make(map[string]int, len(nodes))\n\tvisiting := make(map[string]bool, len(nodes))\n\n\tvar calc func(key string) int\n\tcalc = func(key string) int {\n\t\tif w, ok := memo[key]; ok {\n\t\t\treturn w\n\t\t}\n\t\tif visiting[key] {\n\t\t\treturn 0 // cycle guard prevents infinite recursion\n\t\t}\n\t\tidx, exists := byKey[key]\n\t\tif !exists {\n\t\t\treturn 0\n\t\t}\n\t\tvisiting[key] = true\n\t\tmaxDepWave := -1\n\t\tfor _, dep := range nodes[idx].DependsOn {\n\t\t\tif _, depExists := byKey[dep]; !depExists {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tdw := calc(dep)\n\t\t\tif dw > maxDepWave {\n\t\t\t\tmaxDepWave = dw\n\t\t\t}\n\t\t}\n\t\tdelete(visiting, key)\n\t\tw := maxDepWave + 1\n\t\tmemo[key] = w\n\t\treturn w\n\t}\n\n\tout := make([]TaskNode, len(nodes))\n\tcopy(out, nodes)\n\tfor i := range out {\n\t\tout[i].Wave = calc(out[i].Key)\n\t}\n\treturn out\n}",
+          "claim": "internal/core/dag/waves.go ComputeWaves assigns each TaskNode a 0-indexed Wave number from DependsOn edges and tracks active keys in a visiting map."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8799,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9837,
+                "NO": 0.0163
+              },
+              "confidence": 0.8799,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 657,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/ai-orchestrator/internal/core/dag/waves.go:17-65\n// ComputeWaves assigns each TaskNode a 0-indexed topological Wave number\n// based on its DependsOn edges while preserving input order and guarding against cycles.\nfunc ComputeWaves(nodes []TaskNode) []TaskNode {\n\tif len(nodes) == 0 {\n\t\treturn nodes\n\t}\n\tbyKey := make(map[string]int, len(nodes))\n\tfor i, n := range nodes {\n\t\tbyKey[n.Key] = i\n\t}\n\tmemo := make(map[string]int, len(nodes))\n\tvisiting := make(map[string]bool, len(nodes))\n\n\tvar calc func(key string) int\n\tcalc = func(key string) int {\n\t\tif w, ok := memo[key]; ok {\n\t\t\treturn w\n\t\t}\n\t\tif visiting[key] {\n\t\t\treturn 0 // cycle guard prevents infinite recursion\n\t\t}\n\t\tidx, exists := byKey[key]\n\t\tif !exists {\n\t\t\treturn 0\n\t\t}\n\t\tvisiting[key] = true\n\t\tmaxDepWave := -1\n\t\tfor _, dep := range nodes[idx].DependsOn {\n\t\t\tif _, depExists := byKey[dep]; !depExists {\n\t\t\t\tcontinue\n\t\t\t}\n\t\t\tdw := calc(dep)\n\t\t\tif dw > maxDepWave {\n\t\t\t\tmaxDepWave = dw\n\t\t\t}\n\t\t}\n\t\tdelete(visiting, key)\n\t\tw := maxDepWave + 1\n\t\tmemo[key] = w\n\t\treturn w\n\t}\n\n\tout := make([]TaskNode, len(nodes))\n\tcopy(out, nodes)\n\tfor i := range out {\n\t\tout[i].Wave = calc(out[i].Key)\n\t}\n\treturn out\n}",
+          "claim": "internal/core/dag/waves.go ComputeWaves assigns each TaskNode a 0-indexed Wave number from DependsOn edges and tracks active keys in a visiting map."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

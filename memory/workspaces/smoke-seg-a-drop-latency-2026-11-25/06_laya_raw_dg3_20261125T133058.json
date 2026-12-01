@@ -1,0 +1,1220 @@
+[
+  {
+    "id": "A-LOCK-1",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "withScopedTableLock isolates advisory lock key by scope while keeping clean table metric label",
+    "claim": "withScopedTableLock computes key := advisoryLockKey(scope + '_' + table) and increments metrics.ReconLockContention.WithLabelValues(table) without the scope prefix when acquired is false.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:35-70\nfunc (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {\n\treturn rc.withScopedTableLock(ctx, \"recon\", table)\n}\n\nfunc (rc *ReconCore) withScopedTableLock(ctx context.Context, scope, table string) (bool, func()) {\n\tkey := advisoryLockKey(scope + \"_\" + table)\n\n\t// Obtain the raw *sql.DB to pin a dedicated connection.\n\tsqlDB, err := rc.db.DB()\n\tif err != nil {\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: cannot get sql.DB from GORM\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\n\t// Pin exactly one connection for the full lock → use → unlock lifecycle.\n\tconn, err := sqlDB.Conn(ctx)\n\tif err != nil {\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: cannot acquire pinned connection\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\n\tvar acquired bool\n\tif err = conn.QueryRowContext(ctx, \"SELECT pg_try_advisory_lock($1)\", key).Scan(&acquired); err != nil {\n\t\t_ = conn.Close() // Return to pool immediately on error\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: query failed\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\tif !acquired {\n\t\t_ = conn.Close() // Not locked — release slot right away\n\t\tmetrics.ReconLockContention.WithLabelValues(table).Inc()\n\t\treturn false, func() {}\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6973,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9171,
+                "INCORRECT": 0.0621,
+                "UNSUPPORTED": 0.0208
+              },
+              "confidence": 0.6973,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 742,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "withScopedTableLock computes key := advisoryLockKey(scope + '_' + table) and increments metrics.ReconLockContention.WithLabelValues(table) without the scope prefix when acquired is false.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:35-70\nfunc (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {\n\treturn rc.withScopedTableLock(ctx, \"recon\", table)\n}\n\nfunc (rc *ReconCore) withScopedTableLock(ctx context.Context, scope, table string) (bool, func()) {\n\tkey := advisoryLockKey(scope + \"_\" + table)\n\n\t// Obtain the raw *sql.DB to pin a dedicated connection.\n\tsqlDB, err := rc.db.DB()\n\tif err != nil {\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: cannot get sql.DB from GORM\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\n\t// Pin exactly one connection for the full lock → use → unlock lifecycle.\n\tconn, err := sqlDB.Conn(ctx)\n\tif err != nil {\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: cannot acquire pinned connection\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\n\tvar acquired bool\n\tif err = conn.QueryRowContext(ctx, \"SELECT pg_try_advisory_lock($1)\", key).Scan(&acquired); err != nil {\n\t\t_ = conn.Close() // Return to pool immediately on error\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: query failed\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\tif !acquired {\n\t\t_ = conn.Close() // Not locked — release slot right away\n\t\tmetrics.ReconLockContention.WithLabelValues(table).Inc()\n\t\treturn false, func() {}\n\t}",
+          "flow": "withScopedTableLock isolates advisory lock key by scope while keeping clean table metric label"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4163,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7476,
+                "INCORRECT": 0.2297,
+                "UNSUPPORTED": 0.0227
+              },
+              "confidence": 0.4163,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 748,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "withScopedTableLock isolates advisory lock key by scope while keeping clean table metric label",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:35-70\nfunc (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {\n\treturn rc.withScopedTableLock(ctx, \"recon\", table)\n}\n\nfunc (rc *ReconCore) withScopedTableLock(ctx context.Context, scope, table string) (bool, func()) {\n\tkey := advisoryLockKey(scope + \"_\" + table)\n\n\t// Obtain the raw *sql.DB to pin a dedicated connection.\n\tsqlDB, err := rc.db.DB()\n\tif err != nil {\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: cannot get sql.DB from GORM\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\n\t// Pin exactly one connection for the full lock → use → unlock lifecycle.\n\tconn, err := sqlDB.Conn(ctx)\n\tif err != nil {\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: cannot acquire pinned connection\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\n\tvar acquired bool\n\tif err = conn.QueryRowContext(ctx, \"SELECT pg_try_advisory_lock($1)\", key).Scan(&acquired); err != nil {\n\t\t_ = conn.Close() // Return to pool immediately on error\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: query failed\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\tif !acquired {\n\t\t_ = conn.Close() // Not locked — release slot right away\n\t\tmetrics.ReconLockContention.WithLabelValues(table).Inc()\n\t\treturn false, func() {}\n\t}",
+          "claim": "withScopedTableLock computes key := advisoryLockKey(scope + '_' + table) and increments metrics.ReconLockContention.WithLabelValues(table) without the scope prefix when acquired is false."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7759,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9639,
+                "NO": 0.0361
+              },
+              "confidence": 0.7759,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 664,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:35-70\nfunc (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {\n\treturn rc.withScopedTableLock(ctx, \"recon\", table)\n}\n\nfunc (rc *ReconCore) withScopedTableLock(ctx context.Context, scope, table string) (bool, func()) {\n\tkey := advisoryLockKey(scope + \"_\" + table)\n\n\t// Obtain the raw *sql.DB to pin a dedicated connection.\n\tsqlDB, err := rc.db.DB()\n\tif err != nil {\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: cannot get sql.DB from GORM\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\n\t// Pin exactly one connection for the full lock → use → unlock lifecycle.\n\tconn, err := sqlDB.Conn(ctx)\n\tif err != nil {\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: cannot acquire pinned connection\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\n\tvar acquired bool\n\tif err = conn.QueryRowContext(ctx, \"SELECT pg_try_advisory_lock($1)\", key).Scan(&acquired); err != nil {\n\t\t_ = conn.Close() // Return to pool immediately on error\n\t\tobservability.Ctx(ctx, rc.logger).Warn(\"advisory lock: query failed\",\n\t\t\tzap.String(\"scope\", scope), zap.String(\"table\", table), zap.Error(err))\n\t\treturn false, func() {}\n\t}\n\tif !acquired {\n\t\t_ = conn.Close() // Not locked — release slot right away\n\t\tmetrics.ReconLockContention.WithLabelValues(table).Inc()\n\t\treturn false, func() {}\n\t}",
+          "claim": "withScopedTableLock computes key := advisoryLockKey(scope + '_' + table) and increments metrics.ReconLockContention.WithLabelValues(table) without the scope prefix when acquired is false."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-DETACH-2",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "persistSmokeResultDetached and smokeSkippedReportA preserve skipped records without overwriting health gauges",
+    "claim": "persistSmokeResultDetached wraps ctx with context.WithoutCancel(ctx) and smokePersistDetachedTimeout (2s), and smokeSkippedReportA records Status='skipped' with TraceID without setting ReconSmokeStatus.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_skip.go:19-66\nfunc (rc *ReconCore) persistSmokeResultDetached(ctx context.Context, result *recon.SmokeResult) {\n\tif rc.smokeRepo == nil || result == nil {\n\t\treturn\n\t}\n\tbaseCtx := context.Background()\n\tif ctx != nil {\n\t\tbaseCtx = context.WithoutCancel(ctx)\n\t}\n\tpersistCtx, cancel := context.WithTimeout(baseCtx, smokePersistDetachedTimeout)\n\tdefer cancel()\n\n\tif err := rc.smokeRepo.CreateSmokeResult(persistCtx, result); err != nil && rc.logger != nil {\n\t\trc.logger.Error(\"failed to persist smoke result\",\n\t\t\tzap.String(\"segment\", result.Segment),\n\t\t\tzap.String(\"status\", result.Status),\n\t\t\tzap.Error(err))\n\t}\n}\n\n// smokeSkippedReportA records an explicit Status=\"skipped\" SmokeResult for Segment A without overwriting\n// ReconSmokeStatus or PipelineTableStatus last-value health gauges (avoiding false SigNoz/Prometheus alerts).\nfunc (rc *ReconCore) smokeSkippedReportA(\n\tctx context.Context,\n\tentry source.TableRegistry,\n\tref *MasterBindingRef,\n\ttraceID, reason string,\n\tdur int,\n) *recon.SmokeResult {\n\tresult := &recon.SmokeResult{\n\t\tRunID:        entry.RunID,\n\t\tTraceID:      traceID,\n\t\tSegment:      \"source_shadow\",\n\t\tSourceType:   ptr(entry.SourceType),\n\t\tSourceHost:   ptr(extractHost(entry.SourceURL)),\n\t\tSourceDB:     ptr(entry.SourceDB),\n\t\tSourceTable:  ptr(entry.SourceTable),\n\t\tShadowSchema: ptr(entry.ShadowSchema),\n\t\tShadowTable:  ptr(entry.TargetTable),\n\t\tStatus:       \"skipped\",\n\t\tErrorMessage: ptr(reason),\n\t\tDurationMs:   &dur,\n\t\tCheckedAt:    time.Now().UTC(),\n\t}\n\tif ref != nil {\n\t\tresult.MasterSchema = ptr(ref.MasterSchema)\n\t\tresult.MasterTable = ptr(ref.MasterTable)\n\t}\n\trc.persistSmokeResultDetached(ctx, result)",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.357,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7617,
+                "INCORRECT": 0.1497,
+                "UNSUPPORTED": 0.0886
+              },
+              "confidence": 0.357,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 837,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "persistSmokeResultDetached wraps ctx with context.WithoutCancel(ctx) and smokePersistDetachedTimeout (2s), and smokeSkippedReportA records Status='skipped' with TraceID without setting ReconSmokeStatus.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_skip.go:19-66\nfunc (rc *ReconCore) persistSmokeResultDetached(ctx context.Context, result *recon.SmokeResult) {\n\tif rc.smokeRepo == nil || result == nil {\n\t\treturn\n\t}\n\tbaseCtx := context.Background()\n\tif ctx != nil {\n\t\tbaseCtx = context.WithoutCancel(ctx)\n\t}\n\tpersistCtx, cancel := context.WithTimeout(baseCtx, smokePersistDetachedTimeout)\n\tdefer cancel()\n\n\tif err := rc.smokeRepo.CreateSmokeResult(persistCtx, result); err != nil && rc.logger != nil {\n\t\trc.logger.Error(\"failed to persist smoke result\",\n\t\t\tzap.String(\"segment\", result.Segment),\n\t\t\tzap.String(\"status\", result.Status),\n\t\t\tzap.Error(err))\n\t}\n}\n\n// smokeSkippedReportA records an explicit Status=\"skipped\" SmokeResult for Segment A without overwriting\n// ReconSmokeStatus or PipelineTableStatus last-value health gauges (avoiding false SigNoz/Prometheus alerts).\nfunc (rc *ReconCore) smokeSkippedReportA(\n\tctx context.Context,\n\tentry source.TableRegistry,\n\tref *MasterBindingRef,\n\ttraceID, reason string,\n\tdur int,\n) *recon.SmokeResult {\n\tresult := &recon.SmokeResult{\n\t\tRunID:        entry.RunID,\n\t\tTraceID:      traceID,\n\t\tSegment:      \"source_shadow\",\n\t\tSourceType:   ptr(entry.SourceType),\n\t\tSourceHost:   ptr(extractHost(entry.SourceURL)),\n\t\tSourceDB:     ptr(entry.SourceDB),\n\t\tSourceTable:  ptr(entry.SourceTable),\n\t\tShadowSchema: ptr(entry.ShadowSchema),\n\t\tShadowTable:  ptr(entry.TargetTable),\n\t\tStatus:       \"skipped\",\n\t\tErrorMessage: ptr(reason),\n\t\tDurationMs:   &dur,\n\t\tCheckedAt:    time.Now().UTC(),\n\t}\n\tif ref != nil {\n\t\tresult.MasterSchema = ptr(ref.MasterSchema)\n\t\tresult.MasterTable = ptr(ref.MasterTable)\n\t}\n\trc.persistSmokeResultDetached(ctx, result)",
+          "flow": "persistSmokeResultDetached and smokeSkippedReportA preserve skipped records without overwriting health gauges"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2773,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6926,
+                "INCORRECT": 0.2268,
+                "UNSUPPORTED": 0.0807
+              },
+              "confidence": 0.2773,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 843,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "persistSmokeResultDetached and smokeSkippedReportA preserve skipped records without overwriting health gauges",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_skip.go:19-66\nfunc (rc *ReconCore) persistSmokeResultDetached(ctx context.Context, result *recon.SmokeResult) {\n\tif rc.smokeRepo == nil || result == nil {\n\t\treturn\n\t}\n\tbaseCtx := context.Background()\n\tif ctx != nil {\n\t\tbaseCtx = context.WithoutCancel(ctx)\n\t}\n\tpersistCtx, cancel := context.WithTimeout(baseCtx, smokePersistDetachedTimeout)\n\tdefer cancel()\n\n\tif err := rc.smokeRepo.CreateSmokeResult(persistCtx, result); err != nil && rc.logger != nil {\n\t\trc.logger.Error(\"failed to persist smoke result\",\n\t\t\tzap.String(\"segment\", result.Segment),\n\t\t\tzap.String(\"status\", result.Status),\n\t\t\tzap.Error(err))\n\t}\n}\n\n// smokeSkippedReportA records an explicit Status=\"skipped\" SmokeResult for Segment A without overwriting\n// ReconSmokeStatus or PipelineTableStatus last-value health gauges (avoiding false SigNoz/Prometheus alerts).\nfunc (rc *ReconCore) smokeSkippedReportA(\n\tctx context.Context,\n\tentry source.TableRegistry,\n\tref *MasterBindingRef,\n\ttraceID, reason string,\n\tdur int,\n) *recon.SmokeResult {\n\tresult := &recon.SmokeResult{\n\t\tRunID:        entry.RunID,\n\t\tTraceID:      traceID,\n\t\tSegment:      \"source_shadow\",\n\t\tSourceType:   ptr(entry.SourceType),\n\t\tSourceHost:   ptr(extractHost(entry.SourceURL)),\n\t\tSourceDB:     ptr(entry.SourceDB),\n\t\tSourceTable:  ptr(entry.SourceTable),\n\t\tShadowSchema: ptr(entry.ShadowSchema),\n\t\tShadowTable:  ptr(entry.TargetTable),\n\t\tStatus:       \"skipped\",\n\t\tErrorMessage: ptr(reason),\n\t\tDurationMs:   &dur,\n\t\tCheckedAt:    time.Now().UTC(),\n\t}\n\tif ref != nil {\n\t\tresult.MasterSchema = ptr(ref.MasterSchema)\n\t\tresult.MasterTable = ptr(ref.MasterTable)\n\t}\n\trc.persistSmokeResultDetached(ctx, result)",
+          "claim": "persistSmokeResultDetached wraps ctx with context.WithoutCancel(ctx) and smokePersistDetachedTimeout (2s), and smokeSkippedReportA records Status='skipped' with TraceID without setting ReconSmokeStatus."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.3475,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8323,
+                "NO": 0.1677
+              },
+              "confidence": 0.3475,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 758,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_skip.go:19-66\nfunc (rc *ReconCore) persistSmokeResultDetached(ctx context.Context, result *recon.SmokeResult) {\n\tif rc.smokeRepo == nil || result == nil {\n\t\treturn\n\t}\n\tbaseCtx := context.Background()\n\tif ctx != nil {\n\t\tbaseCtx = context.WithoutCancel(ctx)\n\t}\n\tpersistCtx, cancel := context.WithTimeout(baseCtx, smokePersistDetachedTimeout)\n\tdefer cancel()\n\n\tif err := rc.smokeRepo.CreateSmokeResult(persistCtx, result); err != nil && rc.logger != nil {\n\t\trc.logger.Error(\"failed to persist smoke result\",\n\t\t\tzap.String(\"segment\", result.Segment),\n\t\t\tzap.String(\"status\", result.Status),\n\t\t\tzap.Error(err))\n\t}\n}\n\n// smokeSkippedReportA records an explicit Status=\"skipped\" SmokeResult for Segment A without overwriting\n// ReconSmokeStatus or PipelineTableStatus last-value health gauges (avoiding false SigNoz/Prometheus alerts).\nfunc (rc *ReconCore) smokeSkippedReportA(\n\tctx context.Context,\n\tentry source.TableRegistry,\n\tref *MasterBindingRef,\n\ttraceID, reason string,\n\tdur int,\n) *recon.SmokeResult {\n\tresult := &recon.SmokeResult{\n\t\tRunID:        entry.RunID,\n\t\tTraceID:      traceID,\n\t\tSegment:      \"source_shadow\",\n\t\tSourceType:   ptr(entry.SourceType),\n\t\tSourceHost:   ptr(extractHost(entry.SourceURL)),\n\t\tSourceDB:     ptr(entry.SourceDB),\n\t\tSourceTable:  ptr(entry.SourceTable),\n\t\tShadowSchema: ptr(entry.ShadowSchema),\n\t\tShadowTable:  ptr(entry.TargetTable),\n\t\tStatus:       \"skipped\",\n\t\tErrorMessage: ptr(reason),\n\t\tDurationMs:   &dur,\n\t\tCheckedAt:    time.Now().UTC(),\n\t}\n\tif ref != nil {\n\t\tresult.MasterSchema = ptr(ref.MasterSchema)\n\t\tresult.MasterTable = ptr(ref.MasterTable)\n\t}\n\trc.persistSmokeResultDetached(ctx, result)",
+          "claim": "persistSmokeResultDetached wraps ctx with context.WithoutCancel(ctx) and smokePersistDetachedTimeout (2s), and smokeSkippedReportA records Status='skipped' with TraceID without setting ReconSmokeStatus."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "A-PROBE-3",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "isMongoSource, HasSourceFieldIndexCached, and HasMongoObjectIDPKCached guard freeze-cutoff queries",
+    "claim": "isMongoSource checks entry.SourceType explicitly for 'mongodb' or 'mongo' when non-empty, HasSourceFieldIndexCached caches index probe results for 30 minutes, and HasMongoObjectIDPKCached checks v.Type == bson.TypeObjectID via FindOne.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:33-235\nfunc isMongoSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"mongodb\" || st == \"mongo\"\n\t}\n\tu := strings.ToLower(strings.TrimSpace(entry.SourceURL))\n\treturn strings.HasPrefix(u, \"mongodb://\") || strings.HasPrefix(u, \"mongodb+srv://\")\n}\n\n// isPostgresSource checks explicitly whether a TableRegistry entry points to a PostgreSQL source.\nfunc isPostgresSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"postgres\" || st == \"postgresql\"\n\t}\n\treturn isPostgres(entry.SourceURL)\n}\n\nfunc loadSourceBoolCache(m *sync.Map, key string) (bool, bool) {\n\tv, ok := m.Load(key)\n\tif !ok {\n\t\treturn false, false\n\t}\n\tentry := v.(sourceBoolCacheEntry)\n\tif time.Now().After(entry.expiresAt) {\n\t\tm.Delete(key)\n\t\treturn false, false\n\t}\n\treturn entry.val, true\n}\n\nfunc storeSourceBoolCache(m *sync.Map, key string, val bool, ttl time.Duration) {\n\tm.Store(key, sourceBoolCacheEntry{\n\t\tval:       val,\n\t\texpiresAt: time.Now().Add(ttl),\n\t})\n}\n\nfunc sourceIndexCacheKey(entry source.TableRegistry, fieldName string) string {\n\treturn fmt.Sprintf(\"idx|%s|%s|%s|%s|%s\",\n\t\tstrings.ToLower(strings.TrimSpace(entry.SourceType)),\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t\tstrings.TrimSpace(fieldName),\n\t)\n}\n\nfunc sourceOidPKCacheKey(entry source.TableRegistry) string {\n\treturn fmt.Sprintf(\"oidpk|%s|%s|%s\",\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t)\n}\n\n// HasSourceFieldIndexCached checks whether the source table/collection has a leading B-Tree index on fieldName.\n// Both positive and negative results (including Unauthorized on MongoDB listIndexes or query errors) are cached\n// for 30 minutes so Smoke Check never repeats 3-second COLLSCAN/SeqScan or permission errors every cycle.\nfunc (sa *ReconSourceAgent) HasSourceFieldIndexCached(ctx context.Context, entry source.TableRegistry, fieldName string) bool {\n\tif sa == nil {\n\t\treturn false\n\t}\n\tcol := strings.TrimSpace(fieldName)\n\tif col == \"\" {\n\t\treturn false\n\t}\n\tif isMongoSource(entry) && col == \"_id\" {\n\t\treturn true\n\t}\n\n\tcacheKey := sourceIndexCacheKey(entry, col)\n\tif val, ok := loadSourceBoolCache(&sa.idxCache, cacheKey); ok {\n\t\treturn val\n\t}\n\n\tprobeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)\n\tdefer cancel()\n\n\tvar indexed bool\n\tswitch {\n\tcase isPostgresSource(entry):\n\t\tindexed = sa.probePostgresLeadingIndex(probeCtx, entry.SourceURL, entry.SourceTable, col)\n\tcase isMongoSource(entry):\n\t\tindexed = sa.probeMongoLeadingIndex(probeCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, col)\n\tdefault:\n\t\tindexed = false\n\t}\n\n\tstoreSourceBoolCache(&sa.idxCache, cacheKey, indexed, sourceIndexCacheTTL)\n\treturn indexed\n}\n\nfunc (sa *ReconSourceAgent) probePostgresLeadingIndex(ctx context.Context, sourceURL, tableName, col string) bool {\n\tif err := validateIdent(tableName); err != nil {\n\t\treturn false\n\t}\n\tif err := validateIdent(col); err != nil {\n\t\treturn false\n\t}\n\tdb, err := sa.getPGClient(ctx, sourceURL)\n\tif err != nil {\n\t\treturn false\n\t}\n\tschema, bareTable := splitSchemaTable(tableName)\n\tvar count int64\n\tsql := `SELECT COUNT(*) FROM pg_indexes WHERE LOWER(schemaname) = LOWER(?) AND LOWER(tablename) = LOWER(?) AND indexdef ~* ?`\n\tif err := db.WithContext(ctx).Raw(sql, schema, bareTable, leadingIndexColumnPattern(col)).Scan(&count).Error; err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Debug(\"source pg_indexes probe failed — caching unindexed=false\",\n\t\t\t\tzap.String(\"table\", tableName), zap.String(\"column\", col), zap.Error(err))\n\t\t}\n\t\treturn false\n\t}\n\treturn count > 0\n}\n\nfunc (sa *ReconSourceAgent) probeMongoLeadingIndex(ctx context.Context, sourceURL, database, collection, fieldName string) bool {\n\tclient, err := sa.getClient(ctx, sourceURL)\n\tif err != nil {\n\t\treturn false\n\t}\n\tcoll := sa.secondaryColl(client, database, collection)\n\tcur, err := coll.Indexes().List(ctx)\n\tif err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Warn(\"source mongo listIndexes failed — caching negative result to avoid repeated probes\",\n\t\t\t\tzap.String(\"db\", database), zap.String(\"collection\", collection),\n\t\t\t\tzap.String(\"field\", fieldName), zap.Error(err))\n\t\t}\n\t\treturn false\n\t}\n\tdefer cur.Close(ctx)\n\n\tfor cur.Next(ctx) {\n\t\tvar raw bson.Raw\n\t\tif err := cur.Decode(&raw); err != nil {\n\t\t\tcontinue\n\t\t}\n\t\tif hasLeadingBSONKey(raw, fieldName) {\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n// hasLeadingBSONKey inspects the ordered BSON \"key\" subdocument of a MongoDB index spec\n// and returns true only when fieldName is the FIRST key in the index definition.\nfunc hasLeadingBSONKey(indexSpec bson.Raw, fieldName string) bool {\n\tkeyVal, err := indexSpec.LookupErr(\"key\")\n\tif err != nil || keyVal.Type != bson.TypeEmbeddedDocument {\n\t\treturn false\n\t}\n\telems, err := keyVal.Document().Elements()\n\tif err != nil || len(elems) == 0 {\n\t\treturn false\n\t}\n\treturn elems[0].Key() == fieldName\n}\n\n// HasMongoObjectIDPKCached verifies via a single FindOne({_id:1}) sample whether a MongoDB collection\n// actually stores BSON ObjectID in _id (as opposed to string/UUID/int64).\n// Prevents false Count=0 subtraction and false 0==0 XorHash drift masking on non-ObjectID collections.\nfunc (sa *ReconSourceAgent) HasMongoObjectIDPKCached(ctx context.Context, entry source.TableRegistry) bool {\n\tif sa == nil || !isMongoSource(entry) {\n\t\treturn false\n\t}\n\tcacheKey := sourceOidPKCacheKey(entry)\n\tif val, ok := loadSourceBoolCache(&sa.oidPKCache, cacheKey); ok {\n\t\treturn val\n\t}\n\n\tprobeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)\n\tdefer cancel()\n\n\tclient, err := sa.getClient(probeCtx, entry.SourceURL)\n\tif err != nil {\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)\n\t\treturn false\n\t}\n\tcoll := sa.secondaryColl(client, entry.SourceDB, entry.SourceTable)\n\n\tvar raw bson.Raw\n\terr = coll.FindOne(probeCtx, bson.D{}, options.FindOne().SetProjection(bson.M{\"_id\": 1})).Decode(&raw)\n\tif errors.Is(err, mongo.ErrNoDocuments) {\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)\n\t\treturn false\n\t}\n\tif err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Warn(\"source mongo _id type sample failed — caching negative result\",\n\t\t\t\tzap.String(\"db\", entry.SourceDB), zap.String(\"collection\", entry.SourceTable), zap.Error(err))\n\t\t}\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceIndexCacheTTL)\n\t\treturn false\n\t}\n\n\tisOID := isBSONDocObjectID(raw)\n\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, isOID, sourceIndexCacheTTL)\n\treturn isOID\n}\n\nfunc isBSONDocObjectID(doc bson.Raw) bool {\n\tv, err := doc.LookupErr(\"_id\")\n\tif err != nil {",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4504,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7959,
+                "INCORRECT": 0.1662,
+                "UNSUPPORTED": 0.0379
+              },
+              "confidence": 0.4504,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "isMongoSource checks entry.SourceType explicitly for 'mongodb' or 'mongo' when non-empty, HasSourceFieldIndexCached caches index probe results for 30 minutes, and HasMongoObjectIDPKCached checks v.Type == bson.TypeObjectID via FindOne.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:33-235\nfunc isMongoSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"mongodb\" || st == \"mongo\"\n\t}\n\tu := strings.ToLower(strings.TrimSpace(entry.SourceURL))\n\treturn strings.HasPrefix(u, \"mongodb://\") || strings.HasPrefix(u, \"mongodb+srv://\")\n}\n\n// isPostgresSource checks explicitly whether a TableRegistry entry points to a PostgreSQL source.\nfunc isPostgresSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"postgres\" || st == \"postgresql\"\n\t}\n\treturn isPostgres(entry.SourceURL)\n}\n\nfunc loadSourceBoolCache(m *sync.Map, key string) (bool, bool) {\n\tv, ok := m.Load(key)\n\tif !ok {\n\t\treturn false, false\n\t}\n\tentry := v.(sourceBoolCacheEntry)\n\tif time.Now().After(entry.expiresAt) {\n\t\tm.Delete(key)\n\t\treturn false, false\n\t}\n\treturn entry.val, true\n}\n\nfunc storeSourceBoolCache(m *sync.Map, key string, val bool, ttl time.Duration) {\n\tm.Store(key, sourceBoolCacheEntry{\n\t\tval:       val,\n\t\texpiresAt: time.Now().Add(ttl),\n\t})\n}\n\nfunc sourceIndexCacheKey(entry source.TableRegistry, fieldName string) string {\n\treturn fmt.Sprintf(\"idx|%s|%s|%s|%s|%s\",\n\t\tstrings.ToLower(strings.TrimSpace(entry.SourceType)),\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t\tstrings.TrimSpace(fieldName),\n\t)\n}\n\nfunc sourceOidPKCacheKey(entry source.TableRegistry) string {\n\treturn fmt.Sprintf(\"oidpk|%s|%s|%s\",\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t)\n}\n\n// HasSourceFieldIndexCached checks whether the source table/collection has a leading B-Tree index on fieldName.\n// Both positive and negative results (including Unauthorized on MongoDB listIndexes or query errors) are cached\n// for 30 minutes so Smoke Check never repeats 3-second COLLSCAN/SeqScan or permission errors every cycle.\nfunc (sa *ReconSourceAgent) HasSourceFieldIndexCached(ctx context.Context, entry source.TableRegistry, fieldName string) bool {\n\tif sa == nil {\n\t\treturn false\n\t}\n\tcol := strings.TrimSpace(fieldName)\n\tif col == \"\" {\n\t\treturn false\n\t}\n\tif isMongoSource(entry) && col == \"_id\" {\n\t\treturn true\n\t}\n\n\tcacheKey := sourceIndexCacheKey(entry, col)\n\tif val, ok := loadSourceBoolCache(&sa.idxCache, cacheKey); ok {\n\t\treturn val\n\t}\n\n\tprobeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)\n\tdefer cancel()\n\n\tvar indexed bool\n\tswitch {\n\tcase isPostgresSource(entry):\n\t\tindexed = sa.probePostgresLeadingIndex(probeCtx, entry.SourceURL, entry.SourceTable, col)\n\tcase isMongoSource(entry):\n\t\tindexed = sa.probeMongoLeadingIndex(probeCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, col)\n\tdefault:\n\t\tindexed = false\n\t}\n\n\tstoreSourceBoolCache(&sa.idxCache, cacheKey, indexed, sourceIndexCacheTTL)\n\treturn indexed\n}\n\nfunc (sa *ReconSourceAgent) probePostgresLeadingIndex(ctx context.Context, sourceURL, tableName, col string) bool {\n\tif err := validateIdent(tableName); err != nil {\n\t\treturn false\n\t}\n\tif err := validateIdent(col); err != nil {\n\t\treturn false\n\t}\n\tdb, err := sa.getPGClient(ctx, sourceURL)\n\tif err != nil {\n\t\treturn false\n\t}\n\tschema, bareTable := splitSchemaTable(tableName)\n\tvar count int64\n\tsql := `SELECT COUNT(*) FROM pg_indexes WHERE LOWER(schemaname) = LOWER(?) AND LOWER(tablename) = LOWER(?) AND indexdef ~* ?`\n\tif err := db.WithContext(ctx).Raw(sql, schema, bareTable, leadingIndexColumnPattern(col)).Scan(&count).Error; err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Debug(\"source pg_indexes probe failed — caching unindexed=false\",\n\t\t\t\tzap.String(\"table\", tableName), zap.String(\"column\", col), zap.Error(err))\n\t\t}\n\t\treturn false\n\t}\n\treturn count > 0\n}\n\nfunc (sa *ReconSourceAgent) probeMongoLeadingIndex(ctx context.Context, sourceURL, database, collection, fieldName string) bool {\n\tclient, err := sa.getClient(ctx, sourceURL)\n\tif err != nil {\n\t\treturn false\n\t}\n\tcoll := sa.secondaryColl(client, database, collection)\n\tcur, err := coll.Indexes().List(ctx)\n\tif err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Warn(\"source mongo listIndexes failed — caching negative result to avoid repeated probes\",\n\t\t\t\tzap.String(\"db\", database), zap.String(\"collection\", collection),\n\t\t\t\tzap.String(\"field\", fieldName), zap.Error(err))\n\t\t}\n\t\treturn false\n\t}\n\tdefer cur.Close(ctx)\n\n\tfor cur.Next(ctx) {\n\t\tvar raw bson.Raw\n\t\tif err := cur.Decode(&raw); err != nil {\n\t\t\tcontinue\n\t\t}\n\t\tif hasLeadingBSONKey(raw, fieldName) {\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n// hasLeadingBSONKey inspects the ordered BSON \"key\" subdocument of a MongoDB index spec\n// and returns true only when fieldName is the FIRST key in the index definition.\nfunc hasLeadingBSONKey(indexSpec bson.Raw, fieldName string) bool {\n\tkeyVal, err := indexSpec.LookupErr(\"key\")\n\tif err != nil || keyVal.Type != bson.TypeEmbeddedDocument {\n\t\treturn false\n\t}\n\telems, err := keyVal.Document().Elements()\n\tif err != nil || len(elems) == 0 {\n\t\treturn false\n\t}\n\treturn elems[0].Key() == fieldName\n}\n\n// HasMongoObjectIDPKCached verifies via a single FindOne({_id:1}) sample whether a MongoDB collection\n// actually stores BSON ObjectID in _id (as opposed to string/UUID/int64).\n// Prevents false Count=0 subtraction and false 0==0 XorHash drift masking on non-ObjectID collections.\nfunc (sa *ReconSourceAgent) HasMongoObjectIDPKCached(ctx context.Context, entry source.TableRegistry) bool {\n\tif sa == nil || !isMongoSource(entry) {\n\t\treturn false\n\t}\n\tcacheKey := sourceOidPKCacheKey(entry)\n\tif val, ok := loadSourceBoolCache(&sa.oidPKCache, cacheKey); ok {\n\t\treturn val\n\t}\n\n\tprobeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)\n\tdefer cancel()\n\n\tclient, err := sa.getClient(probeCtx, entry.SourceURL)\n\tif err != nil {\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)\n\t\treturn false\n\t}\n\tcoll := sa.secondaryColl(client, entry.SourceDB, entry.SourceTable)\n\n\tvar raw bson.Raw\n\terr = coll.FindOne(probeCtx, bson.D{}, options.FindOne().SetProjection(bson.M{\"_id\": 1})).Decode(&raw)\n\tif errors.Is(err, mongo.ErrNoDocuments) {\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)\n\t\treturn false\n\t}\n\tif err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Warn(\"source mongo _id type sample failed — caching negative result\",\n\t\t\t\tzap.String(\"db\", entry.SourceDB), zap.String(\"collection\", entry.SourceTable), zap.Error(err))\n\t\t}\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceIndexCacheTTL)\n\t\treturn false\n\t}\n\n\tisOID := isBSONDocObjectID(raw)\n\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, isOID, sourceIndexCacheTTL)\n\treturn isOID\n}\n\nfunc isBSONDocObjectID(doc bson.Raw) bool {\n\tv, err := doc.LookupErr(\"_id\")\n\tif err != nil {",
+          "flow": "isMongoSource, HasSourceFieldIndexCached, and HasMongoObjectIDPKCached guard freeze-cutoff queries"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1978,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.61,
+                "INCORRECT": 0.2984,
+                "UNSUPPORTED": 0.0916
+              },
+              "confidence": 0.1978,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "isMongoSource, HasSourceFieldIndexCached, and HasMongoObjectIDPKCached guard freeze-cutoff queries",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:33-235\nfunc isMongoSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"mongodb\" || st == \"mongo\"\n\t}\n\tu := strings.ToLower(strings.TrimSpace(entry.SourceURL))\n\treturn strings.HasPrefix(u, \"mongodb://\") || strings.HasPrefix(u, \"mongodb+srv://\")\n}\n\n// isPostgresSource checks explicitly whether a TableRegistry entry points to a PostgreSQL source.\nfunc isPostgresSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"postgres\" || st == \"postgresql\"\n\t}\n\treturn isPostgres(entry.SourceURL)\n}\n\nfunc loadSourceBoolCache(m *sync.Map, key string) (bool, bool) {\n\tv, ok := m.Load(key)\n\tif !ok {\n\t\treturn false, false\n\t}\n\tentry := v.(sourceBoolCacheEntry)\n\tif time.Now().After(entry.expiresAt) {\n\t\tm.Delete(key)\n\t\treturn false, false\n\t}\n\treturn entry.val, true\n}\n\nfunc storeSourceBoolCache(m *sync.Map, key string, val bool, ttl time.Duration) {\n\tm.Store(key, sourceBoolCacheEntry{\n\t\tval:       val,\n\t\texpiresAt: time.Now().Add(ttl),\n\t})\n}\n\nfunc sourceIndexCacheKey(entry source.TableRegistry, fieldName string) string {\n\treturn fmt.Sprintf(\"idx|%s|%s|%s|%s|%s\",\n\t\tstrings.ToLower(strings.TrimSpace(entry.SourceType)),\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t\tstrings.TrimSpace(fieldName),\n\t)\n}\n\nfunc sourceOidPKCacheKey(entry source.TableRegistry) string {\n\treturn fmt.Sprintf(\"oidpk|%s|%s|%s\",\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t)\n}\n\n// HasSourceFieldIndexCached checks whether the source table/collection has a leading B-Tree index on fieldName.\n// Both positive and negative results (including Unauthorized on MongoDB listIndexes or query errors) are cached\n// for 30 minutes so Smoke Check never repeats 3-second COLLSCAN/SeqScan or permission errors every cycle.\nfunc (sa *ReconSourceAgent) HasSourceFieldIndexCached(ctx context.Context, entry source.TableRegistry, fieldName string) bool {\n\tif sa == nil {\n\t\treturn false\n\t}\n\tcol := strings.TrimSpace(fieldName)\n\tif col == \"\" {\n\t\treturn false\n\t}\n\tif isMongoSource(entry) && col == \"_id\" {\n\t\treturn true\n\t}\n\n\tcacheKey := sourceIndexCacheKey(entry, col)\n\tif val, ok := loadSourceBoolCache(&sa.idxCache, cacheKey); ok {\n\t\treturn val\n\t}\n\n\tprobeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)\n\tdefer cancel()\n\n\tvar indexed bool\n\tswitch {\n\tcase isPostgresSource(entry):\n\t\tindexed = sa.probePostgresLeadingIndex(probeCtx, entry.SourceURL, entry.SourceTable, col)\n\tcase isMongoSource(entry):\n\t\tindexed = sa.probeMongoLeadingIndex(probeCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, col)\n\tdefault:\n\t\tindexed = false\n\t}\n\n\tstoreSourceBoolCache(&sa.idxCache, cacheKey, indexed, sourceIndexCacheTTL)\n\treturn indexed\n}\n\nfunc (sa *ReconSourceAgent) probePostgresLeadingIndex(ctx context.Context, sourceURL, tableName, col string) bool {\n\tif err := validateIdent(tableName); err != nil {\n\t\treturn false\n\t}\n\tif err := validateIdent(col); err != nil {\n\t\treturn false\n\t}\n\tdb, err := sa.getPGClient(ctx, sourceURL)\n\tif err != nil {\n\t\treturn false\n\t}\n\tschema, bareTable := splitSchemaTable(tableName)\n\tvar count int64\n\tsql := `SELECT COUNT(*) FROM pg_indexes WHERE LOWER(schemaname) = LOWER(?) AND LOWER(tablename) = LOWER(?) AND indexdef ~* ?`\n\tif err := db.WithContext(ctx).Raw(sql, schema, bareTable, leadingIndexColumnPattern(col)).Scan(&count).Error; err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Debug(\"source pg_indexes probe failed — caching unindexed=false\",\n\t\t\t\tzap.String(\"table\", tableName), zap.String(\"column\", col), zap.Error(err))\n\t\t}\n\t\treturn false\n\t}\n\treturn count > 0\n}\n\nfunc (sa *ReconSourceAgent) probeMongoLeadingIndex(ctx context.Context, sourceURL, database, collection, fieldName string) bool {\n\tclient, err := sa.getClient(ctx, sourceURL)\n\tif err != nil {\n\t\treturn false\n\t}\n\tcoll := sa.secondaryColl(client, database, collection)\n\tcur, err := coll.Indexes().List(ctx)\n\tif err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Warn(\"source mongo listIndexes failed — caching negative result to avoid repeated probes\",\n\t\t\t\tzap.String(\"db\", database), zap.String(\"collection\", collection),\n\t\t\t\tzap.String(\"field\", fieldName), zap.Error(err))\n\t\t}\n\t\treturn false\n\t}\n\tdefer cur.Close(ctx)\n\n\tfor cur.Next(ctx) {\n\t\tvar raw bson.Raw\n\t\tif err := cur.Decode(&raw); err != nil {\n\t\t\tcontinue\n\t\t}\n\t\tif hasLeadingBSONKey(raw, fieldName) {\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n// hasLeadingBSONKey inspects the ordered BSON \"key\" subdocument of a MongoDB index spec\n// and returns true only when fieldName is the FIRST key in the index definition.\nfunc hasLeadingBSONKey(indexSpec bson.Raw, fieldName string) bool {\n\tkeyVal, err := indexSpec.LookupErr(\"key\")\n\tif err != nil || keyVal.Type != bson.TypeEmbeddedDocument {\n\t\treturn false\n\t}\n\telems, err := keyVal.Document().Elements()\n\tif err != nil || len(elems) == 0 {\n\t\treturn false\n\t}\n\treturn elems[0].Key() == fieldName\n}\n\n// HasMongoObjectIDPKCached verifies via a single FindOne({_id:1}) sample whether a MongoDB collection\n// actually stores BSON ObjectID in _id (as opposed to string/UUID/int64).\n// Prevents false Count=0 subtraction and false 0==0 XorHash drift masking on non-ObjectID collections.\nfunc (sa *ReconSourceAgent) HasMongoObjectIDPKCached(ctx context.Context, entry source.TableRegistry) bool {\n\tif sa == nil || !isMongoSource(entry) {\n\t\treturn false\n\t}\n\tcacheKey := sourceOidPKCacheKey(entry)\n\tif val, ok := loadSourceBoolCache(&sa.oidPKCache, cacheKey); ok {\n\t\treturn val\n\t}\n\n\tprobeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)\n\tdefer cancel()\n\n\tclient, err := sa.getClient(probeCtx, entry.SourceURL)\n\tif err != nil {\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)\n\t\treturn false\n\t}\n\tcoll := sa.secondaryColl(client, entry.SourceDB, entry.SourceTable)\n\n\tvar raw bson.Raw\n\terr = coll.FindOne(probeCtx, bson.D{}, options.FindOne().SetProjection(bson.M{\"_id\": 1})).Decode(&raw)\n\tif errors.Is(err, mongo.ErrNoDocuments) {\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)\n\t\treturn false\n\t}\n\tif err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Warn(\"source mongo _id type sample failed — caching negative result\",\n\t\t\t\tzap.String(\"db\", entry.SourceDB), zap.String(\"collection\", entry.SourceTable), zap.Error(err))\n\t\t}\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceIndexCacheTTL)\n\t\treturn false\n\t}\n\n\tisOID := isBSONDocObjectID(raw)\n\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, isOID, sourceIndexCacheTTL)\n\treturn isOID\n}\n\nfunc isBSONDocObjectID(doc bson.Raw) bool {\n\tv, err := doc.LookupErr(\"_id\")\n\tif err != nil {",
+          "claim": "isMongoSource checks entry.SourceType explicitly for 'mongodb' or 'mongo' when non-empty, HasSourceFieldIndexCached caches index probe results for 30 minutes, and HasMongoObjectIDPKCached checks v.Type == bson.TypeObjectID via FindOne."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7581,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9601,
+                "NO": 0.0399
+              },
+              "confidence": 0.7581,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:33-235\nfunc isMongoSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"mongodb\" || st == \"mongo\"\n\t}\n\tu := strings.ToLower(strings.TrimSpace(entry.SourceURL))\n\treturn strings.HasPrefix(u, \"mongodb://\") || strings.HasPrefix(u, \"mongodb+srv://\")\n}\n\n// isPostgresSource checks explicitly whether a TableRegistry entry points to a PostgreSQL source.\nfunc isPostgresSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"postgres\" || st == \"postgresql\"\n\t}\n\treturn isPostgres(entry.SourceURL)\n}\n\nfunc loadSourceBoolCache(m *sync.Map, key string) (bool, bool) {\n\tv, ok := m.Load(key)\n\tif !ok {\n\t\treturn false, false\n\t}\n\tentry := v.(sourceBoolCacheEntry)\n\tif time.Now().After(entry.expiresAt) {\n\t\tm.Delete(key)\n\t\treturn false, false\n\t}\n\treturn entry.val, true\n}\n\nfunc storeSourceBoolCache(m *sync.Map, key string, val bool, ttl time.Duration) {\n\tm.Store(key, sourceBoolCacheEntry{\n\t\tval:       val,\n\t\texpiresAt: time.Now().Add(ttl),\n\t})\n}\n\nfunc sourceIndexCacheKey(entry source.TableRegistry, fieldName string) string {\n\treturn fmt.Sprintf(\"idx|%s|%s|%s|%s|%s\",\n\t\tstrings.ToLower(strings.TrimSpace(entry.SourceType)),\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t\tstrings.TrimSpace(fieldName),\n\t)\n}\n\nfunc sourceOidPKCacheKey(entry source.TableRegistry) string {\n\treturn fmt.Sprintf(\"oidpk|%s|%s|%s\",\n\t\tredactURL(entry.SourceURL),\n\t\tentry.SourceDB,\n\t\tentry.SourceTable,\n\t)\n}\n\n// HasSourceFieldIndexCached checks whether the source table/collection has a leading B-Tree index on fieldName.\n// Both positive and negative results (including Unauthorized on MongoDB listIndexes or query errors) are cached\n// for 30 minutes so Smoke Check never repeats 3-second COLLSCAN/SeqScan or permission errors every cycle.\nfunc (sa *ReconSourceAgent) HasSourceFieldIndexCached(ctx context.Context, entry source.TableRegistry, fieldName string) bool {\n\tif sa == nil {\n\t\treturn false\n\t}\n\tcol := strings.TrimSpace(fieldName)\n\tif col == \"\" {\n\t\treturn false\n\t}\n\tif isMongoSource(entry) && col == \"_id\" {\n\t\treturn true\n\t}\n\n\tcacheKey := sourceIndexCacheKey(entry, col)\n\tif val, ok := loadSourceBoolCache(&sa.idxCache, cacheKey); ok {\n\t\treturn val\n\t}\n\n\tprobeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)\n\tdefer cancel()\n\n\tvar indexed bool\n\tswitch {\n\tcase isPostgresSource(entry):\n\t\tindexed = sa.probePostgresLeadingIndex(probeCtx, entry.SourceURL, entry.SourceTable, col)\n\tcase isMongoSource(entry):\n\t\tindexed = sa.probeMongoLeadingIndex(probeCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, col)\n\tdefault:\n\t\tindexed = false\n\t}\n\n\tstoreSourceBoolCache(&sa.idxCache, cacheKey, indexed, sourceIndexCacheTTL)\n\treturn indexed\n}\n\nfunc (sa *ReconSourceAgent) probePostgresLeadingIndex(ctx context.Context, sourceURL, tableName, col string) bool {\n\tif err := validateIdent(tableName); err != nil {\n\t\treturn false\n\t}\n\tif err := validateIdent(col); err != nil {\n\t\treturn false\n\t}\n\tdb, err := sa.getPGClient(ctx, sourceURL)\n\tif err != nil {\n\t\treturn false\n\t}\n\tschema, bareTable := splitSchemaTable(tableName)\n\tvar count int64\n\tsql := `SELECT COUNT(*) FROM pg_indexes WHERE LOWER(schemaname) = LOWER(?) AND LOWER(tablename) = LOWER(?) AND indexdef ~* ?`\n\tif err := db.WithContext(ctx).Raw(sql, schema, bareTable, leadingIndexColumnPattern(col)).Scan(&count).Error; err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Debug(\"source pg_indexes probe failed — caching unindexed=false\",\n\t\t\t\tzap.String(\"table\", tableName), zap.String(\"column\", col), zap.Error(err))\n\t\t}\n\t\treturn false\n\t}\n\treturn count > 0\n}\n\nfunc (sa *ReconSourceAgent) probeMongoLeadingIndex(ctx context.Context, sourceURL, database, collection, fieldName string) bool {\n\tclient, err := sa.getClient(ctx, sourceURL)\n\tif err != nil {\n\t\treturn false\n\t}\n\tcoll := sa.secondaryColl(client, database, collection)\n\tcur, err := coll.Indexes().List(ctx)\n\tif err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Warn(\"source mongo listIndexes failed — caching negative result to avoid repeated probes\",\n\t\t\t\tzap.String(\"db\", database), zap.String(\"collection\", collection),\n\t\t\t\tzap.String(\"field\", fieldName), zap.Error(err))\n\t\t}\n\t\treturn false\n\t}\n\tdefer cur.Close(ctx)\n\n\tfor cur.Next(ctx) {\n\t\tvar raw bson.Raw\n\t\tif err := cur.Decode(&raw); err != nil {\n\t\t\tcontinue\n\t\t}\n\t\tif hasLeadingBSONKey(raw, fieldName) {\n\t\t\treturn true\n\t\t}\n\t}\n\treturn false\n}\n\n// hasLeadingBSONKey inspects the ordered BSON \"key\" subdocument of a MongoDB index spec\n// and returns true only when fieldName is the FIRST key in the index definition.\nfunc hasLeadingBSONKey(indexSpec bson.Raw, fieldName string) bool {\n\tkeyVal, err := indexSpec.LookupErr(\"key\")\n\tif err != nil || keyVal.Type != bson.TypeEmbeddedDocument {\n\t\treturn false\n\t}\n\telems, err := keyVal.Document().Elements()\n\tif err != nil || len(elems) == 0 {\n\t\treturn false\n\t}\n\treturn elems[0].Key() == fieldName\n}\n\n// HasMongoObjectIDPKCached verifies via a single FindOne({_id:1}) sample whether a MongoDB collection\n// actually stores BSON ObjectID in _id (as opposed to string/UUID/int64).\n// Prevents false Count=0 subtraction and false 0==0 XorHash drift masking on non-ObjectID collections.\nfunc (sa *ReconSourceAgent) HasMongoObjectIDPKCached(ctx context.Context, entry source.TableRegistry) bool {\n\tif sa == nil || !isMongoSource(entry) {\n\t\treturn false\n\t}\n\tcacheKey := sourceOidPKCacheKey(entry)\n\tif val, ok := loadSourceBoolCache(&sa.oidPKCache, cacheKey); ok {\n\t\treturn val\n\t}\n\n\tprobeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)\n\tdefer cancel()\n\n\tclient, err := sa.getClient(probeCtx, entry.SourceURL)\n\tif err != nil {\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)\n\t\treturn false\n\t}\n\tcoll := sa.secondaryColl(client, entry.SourceDB, entry.SourceTable)\n\n\tvar raw bson.Raw\n\terr = coll.FindOne(probeCtx, bson.D{}, options.FindOne().SetProjection(bson.M{\"_id\": 1})).Decode(&raw)\n\tif errors.Is(err, mongo.ErrNoDocuments) {\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)\n\t\treturn false\n\t}\n\tif err != nil {\n\t\tif sa.logger != nil {\n\t\t\tsa.logger.Warn(\"source mongo _id type sample failed — caching negative result\",\n\t\t\t\tzap.String(\"db\", entry.SourceDB), zap.String(\"collection\", entry.SourceTable), zap.Error(err))\n\t\t}\n\t\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceIndexCacheTTL)\n\t\treturn false\n\t}\n\n\tisOID := isBSONDocObjectID(raw)\n\tstoreSourceBoolCache(&sa.oidPKCache, cacheKey, isOID, sourceIndexCacheTTL)\n\treturn isOID\n}\n\nfunc isBSONDocObjectID(doc bson.Raw) bool {\n\tv, err := doc.LookupErr(\"_id\")\n\tif err != nil {",
+          "claim": "isMongoSource checks entry.SourceType explicitly for 'mongodb' or 'mongo' when non-empty, HasSourceFieldIndexCached caches index probe results for 30 minutes, and HasMongoObjectIDPKCached checks v.Type == bson.TypeObjectID via FindOne."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-GUARD-4",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "adjustSourceCountAtFreezeCutoff and verifySegmentAAtFreezeCutoff enforce index and ObjectID PK checks",
+    "claim": "adjustSourceCountAtFreezeCutoff calls CountInWindow only when HasSourceFieldIndexCached returns true and calls CountObjectIDWindow only when isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:122-132\n\t// Path 2: For MongoDB sources with BSON ObjectID _id where business tsField lacks an index,\n\t// verify the backward freeze window [lo, hi] via mandatory B-Tree indexes: MongoDB _id_ <-> Postgres _source_id.\n\t// Guarded by isMongoSource + HasMongoObjectIDPKCached so non-Mongo dialects and string/UUID _id collections\n\t// never produce false 0 == 0 matches that mask real drift.\n\tif isMongoSource(entry) && rc.sourceAgent != nil && rc.sourceAgent.HasMongoObjectIDPKCached(ctx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 5*time.Second)\n\t\tdefer oidCancel()\n\n\t\tvar (\n\t\t\tsrcOid, dstOid *WindowResult\n\t\t\terrS, errD     error\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:265-289\n\t// 1. Only run CountInWindow(srcTS) when srcTS is verified to have a leading B-Tree index\n\t//    (cached for 30m across both PostgreSQL pg_indexes and MongoDB listIndexes, with negative cache on error/Unauthorized).\n\tif srcTS != \"\" && srcTS != \"_id\" && rc.sourceAgent.HasSourceFieldIndexCached(winCtx, entry, srcTS) {\n\t\tif postHi, err := rc.sourceAgent.CountInWindow(winCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postHi {\n\t\t\t\treturn rawSrcCount - postHi\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\n\t// 2. Fallback to O(log N) B-Tree _id COUNT_SCAN strictly when the source is explicitly MongoDB\n\t//    AND _id is verified to store BSON ObjectIDs (avoiding 3s COLLSCAN and non-ObjectID Count=0 errors).\n\tif isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 2*time.Second)\n\t\tdefer oidCancel()\n\t\tif postOidCount, err := rc.sourceAgent.CountObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postOidCount {\n\t\t\t\treturn rawSrcCount - postOidCount\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\treturn rawSrcCount\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6036,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8853,
+                "INCORRECT": 0.061,
+                "UNSUPPORTED": 0.0536
+              },
+              "confidence": 0.6036,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 958,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "adjustSourceCountAtFreezeCutoff calls CountInWindow only when HasSourceFieldIndexCached returns true and calls CountObjectIDWindow only when isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry).",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:122-132\n\t// Path 2: For MongoDB sources with BSON ObjectID _id where business tsField lacks an index,\n\t// verify the backward freeze window [lo, hi] via mandatory B-Tree indexes: MongoDB _id_ <-> Postgres _source_id.\n\t// Guarded by isMongoSource + HasMongoObjectIDPKCached so non-Mongo dialects and string/UUID _id collections\n\t// never produce false 0 == 0 matches that mask real drift.\n\tif isMongoSource(entry) && rc.sourceAgent != nil && rc.sourceAgent.HasMongoObjectIDPKCached(ctx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 5*time.Second)\n\t\tdefer oidCancel()\n\n\t\tvar (\n\t\t\tsrcOid, dstOid *WindowResult\n\t\t\terrS, errD     error\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:265-289\n\t// 1. Only run CountInWindow(srcTS) when srcTS is verified to have a leading B-Tree index\n\t//    (cached for 30m across both PostgreSQL pg_indexes and MongoDB listIndexes, with negative cache on error/Unauthorized).\n\tif srcTS != \"\" && srcTS != \"_id\" && rc.sourceAgent.HasSourceFieldIndexCached(winCtx, entry, srcTS) {\n\t\tif postHi, err := rc.sourceAgent.CountInWindow(winCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postHi {\n\t\t\t\treturn rawSrcCount - postHi\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\n\t// 2. Fallback to O(log N) B-Tree _id COUNT_SCAN strictly when the source is explicitly MongoDB\n\t//    AND _id is verified to store BSON ObjectIDs (avoiding 3s COLLSCAN and non-ObjectID Count=0 errors).\n\tif isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 2*time.Second)\n\t\tdefer oidCancel()\n\t\tif postOidCount, err := rc.sourceAgent.CountObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postOidCount {\n\t\t\t\treturn rawSrcCount - postOidCount\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\treturn rawSrcCount\n}",
+          "flow": "adjustSourceCountAtFreezeCutoff and verifySegmentAAtFreezeCutoff enforce index and ObjectID PK checks"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3234,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7212,
+                "INCORRECT": 0.2138,
+                "UNSUPPORTED": 0.065
+              },
+              "confidence": 0.3234,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 963,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "adjustSourceCountAtFreezeCutoff and verifySegmentAAtFreezeCutoff enforce index and ObjectID PK checks",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:122-132\n\t// Path 2: For MongoDB sources with BSON ObjectID _id where business tsField lacks an index,\n\t// verify the backward freeze window [lo, hi] via mandatory B-Tree indexes: MongoDB _id_ <-> Postgres _source_id.\n\t// Guarded by isMongoSource + HasMongoObjectIDPKCached so non-Mongo dialects and string/UUID _id collections\n\t// never produce false 0 == 0 matches that mask real drift.\n\tif isMongoSource(entry) && rc.sourceAgent != nil && rc.sourceAgent.HasMongoObjectIDPKCached(ctx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 5*time.Second)\n\t\tdefer oidCancel()\n\n\t\tvar (\n\t\t\tsrcOid, dstOid *WindowResult\n\t\t\terrS, errD     error\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:265-289\n\t// 1. Only run CountInWindow(srcTS) when srcTS is verified to have a leading B-Tree index\n\t//    (cached for 30m across both PostgreSQL pg_indexes and MongoDB listIndexes, with negative cache on error/Unauthorized).\n\tif srcTS != \"\" && srcTS != \"_id\" && rc.sourceAgent.HasSourceFieldIndexCached(winCtx, entry, srcTS) {\n\t\tif postHi, err := rc.sourceAgent.CountInWindow(winCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postHi {\n\t\t\t\treturn rawSrcCount - postHi\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\n\t// 2. Fallback to O(log N) B-Tree _id COUNT_SCAN strictly when the source is explicitly MongoDB\n\t//    AND _id is verified to store BSON ObjectIDs (avoiding 3s COLLSCAN and non-ObjectID Count=0 errors).\n\tif isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 2*time.Second)\n\t\tdefer oidCancel()\n\t\tif postOidCount, err := rc.sourceAgent.CountObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postOidCount {\n\t\t\t\treturn rawSrcCount - postOidCount\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\treturn rawSrcCount\n}",
+          "claim": "adjustSourceCountAtFreezeCutoff calls CountInWindow only when HasSourceFieldIndexCached returns true and calls CountObjectIDWindow only when isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7949,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9678,
+                "NO": 0.0322
+              },
+              "confidence": 0.7949,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 873,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:122-132\n\t// Path 2: For MongoDB sources with BSON ObjectID _id where business tsField lacks an index,\n\t// verify the backward freeze window [lo, hi] via mandatory B-Tree indexes: MongoDB _id_ <-> Postgres _source_id.\n\t// Guarded by isMongoSource + HasMongoObjectIDPKCached so non-Mongo dialects and string/UUID _id collections\n\t// never produce false 0 == 0 matches that mask real drift.\n\tif isMongoSource(entry) && rc.sourceAgent != nil && rc.sourceAgent.HasMongoObjectIDPKCached(ctx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 5*time.Second)\n\t\tdefer oidCancel()\n\n\t\tvar (\n\t\t\tsrcOid, dstOid *WindowResult\n\t\t\terrS, errD     error\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go:265-289\n\t// 1. Only run CountInWindow(srcTS) when srcTS is verified to have a leading B-Tree index\n\t//    (cached for 30m across both PostgreSQL pg_indexes and MongoDB listIndexes, with negative cache on error/Unauthorized).\n\tif srcTS != \"\" && srcTS != \"_id\" && rc.sourceAgent.HasSourceFieldIndexCached(winCtx, entry, srcTS) {\n\t\tif postHi, err := rc.sourceAgent.CountInWindow(winCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postHi {\n\t\t\t\treturn rawSrcCount - postHi\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\n\t// 2. Fallback to O(log N) B-Tree _id COUNT_SCAN strictly when the source is explicitly MongoDB\n\t//    AND _id is verified to store BSON ObjectIDs (avoiding 3s COLLSCAN and non-ObjectID Count=0 errors).\n\tif isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry) {\n\t\toidCtx, oidCancel := context.WithTimeout(ctx, 2*time.Second)\n\t\tdefer oidCancel()\n\t\tif postOidCount, err := rc.sourceAgent.CountObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, hi, nowUpper); err == nil {\n\t\t\tif rawSrcCount >= postOidCount {\n\t\t\t\treturn rawSrcCount - postOidCount\n\t\t\t}\n\t\t\treturn 0\n\t\t}\n\t}\n\treturn rawSrcCount\n}",
+          "claim": "adjustSourceCountAtFreezeCutoff calls CountInWindow only when HasSourceFieldIndexCached returns true and calls CountObjectIDWindow only when isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "A-SEMA-5",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "CheckAllUnified separates semA and semB and excludes skipped from PipelineTableStatus statusCode map",
+    "claim": "CheckAllUnified allocates separate semA and semB channels, records smokeSkippedReportA on ctx.Done(), and defines statusCode with only 'ok', 'drift', and 'error'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:895-1015\n\tsemA := make(chan struct{}, concurrency)\n\tsemB := make(chan struct{}, concurrency)\n\n\texecuteGoOn := func(targetSem chan struct{}, onCancel func(), fn func()) {\n\t\twg2.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg2.Done()\n\t\t\tdefer func() {\n\t\t\t\tif r := recover(); r != nil {\n\t\t\t\t\trc.logger.Error(\"panic in CheckAllUnified\", zap.Any(\"panic\", r))\n\t\t\t\t}\n\t\t\t}()\n\t\t\tselect {\n\t\t\tcase targetSem <- struct{}{}:\n\t\t\tcase <-ctx.Done():\n\t\t\t\tif onCancel != nil {\n\t\t\t\t\tonCancel()\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t\tdefer func() { <-targetSem }()\n\t\t\tfn()\n\t\t}()\n\t}\n\n\t// Chỉ chạy cho các pipelines đã full (có cả Entry và Ref).\n\t// Dedup Segment A theo shadow relation (entry.QualifiedTarget()) — chỉ chạy 1 RunTotalOnlyA cho mỗi bảng Shadow.\n\tseenSegA := make(map[string]bool)\n\tfor _, p := range pipelineList {\n\t\tentry := *p.Entry\n\t\tref := *p.Ref\n\n\t\t// --- Segment A: safe lookup (1 lần duy nhất cho mỗi bảng Shadow) ---\n\t\tshadowKey := entry.QualifiedTarget()\n\t\tif !seenSegA[shadowKey] {\n\t\t\tseenSegA[shadowKey] = true\n\t\t\tidxA, okA := scanIdx[shadowKey]\n\t\t\tif !okA {\n\t\t\t\trc.logger.Warn(\"smoke: scanIdx miss for SegA\", zap.String(\"key\", shadowKey))\n\t\t\t} else {\n\t\t\t\tstA := scanTargets[idxA]\n\t\t\t\ttableCtxA := tableCtxs[entry.TargetTable]\n\t\t\t\tcsA := connSem(entry.SourceURL)\n\n\t\t\t\tonSegACancel := func(reason string) {\n\t\t\t\t\tif rSkip := rc.smokeSkippedReportA(tableCtxA, entry, &ref, traceID, reason, 0); rSkip != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rSkip)\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t}\n\t\t\t\t}\n\n\t\t\t\texecuteGoOn(semA, func() {\n\t\t\t\t\tonSegACancel(\"skipped: cycle context cancelled while waiting on semA\")\n\t\t\t\t}, func() {\n\t\t\t\t\tselect {\n\t\t\t\t\tcase csA <- struct{}{}:\n\t\t\t\t\tcase <-ctx.Done():\n\t\t\t\t\t\tonSegACancel(\"skipped: cycle context cancelled while waiting on source connSem\")\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tdefer func() { <-csA }()\n\n\t\t\t\t\tif stA.Err != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rc.smokeErrorReportAWithTrace(tableCtxA, entry, &ref, traceID, fmt.Errorf(\"shadow count failed: %w\", stA.Err), 0))\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tlockTime := start\n\t\t\t\t\tif rA := rc.RunTotalOnlyA(tableCtxA, entry, &ref, stA.Total, stA.Active, lockTime, traceID); rA != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rA)\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t}\n\t\t\t\t})\n\t\t\t}\n\t\t}\n\n\t\t// --- Segment B: safe lookup ---\n\t\tidxSh, okSh := scanIdx[ref.ShadowRel()]\n\t\tidxMs, okMs := scanIdx[ref.MasterRel()]\n\t\tif !okSh || !okMs {\n\t\t\trc.logger.Warn(\"smoke: scanIdx miss for SegB\",\n\t\t\t\tzap.String(\"shadow\", ref.ShadowRel()), zap.Bool(\"okSh\", okSh),\n\t\t\t\tzap.String(\"master\", ref.MasterRel()), zap.Bool(\"okMs\", okMs),\n\t\t\t)\n\t\t\tcontinue\n\t\t}\n\t\tshB := scanTargets[idxSh]\n\t\tmsB := scanTargets[idxMs]\n\t\ttableCtxB := tableCtxs[ref.ShadowTable]\n\n\t\texecuteGoOn(semB, nil, func() {\n\t\t\tlockTime := start\n\t\t\tif rB := rc.RunTotalOnlyB(tableCtxB, &entry, ref, shB.Total, shB.Active, msB.Total, msB.Active, shB.Err, msB.Err, lockTime, traceID); rB != nil {\n\t\t\t\tmu.Lock()\n\t\t\t\treports = append(reports, rB)\n\t\t\t\tmu.Unlock()\n\t\t\t}\n\t\t})\n\t}\n\n\twg2.Wait()\n\n\t// End per-table spans — tất cả check và prefetch đều đã xong\n\tfor _, endFn := range tableEndFns {\n\t\tendFn()\n\t}\n\n\t// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────\n\tdriftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0\n\tsegACount, segBCount := 0, 0\n\t// Do NOT include \"skipped\" here so last-value health gauges keep the last real measured status (0/1/2).\n\tstatusCode := map[string]float64{\"ok\": 0, \"drift\": 1, \"error\": 2}\n\n\tfor _, r := range reports {\n\t\tif r.Segment == \"source_shadow\" {\n\t\t\tsegACount++\n\t\t} else {\n\t\t\tsegBCount++",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2283,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.528,
+                "INCORRECT": 0.4236,
+                "UNSUPPORTED": 0.0485
+              },
+              "confidence": 0.2283,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "CheckAllUnified allocates separate semA and semB channels, records smokeSkippedReportA on ctx.Done(), and defines statusCode with only 'ok', 'drift', and 'error'.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:895-1015\n\tsemA := make(chan struct{}, concurrency)\n\tsemB := make(chan struct{}, concurrency)\n\n\texecuteGoOn := func(targetSem chan struct{}, onCancel func(), fn func()) {\n\t\twg2.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg2.Done()\n\t\t\tdefer func() {\n\t\t\t\tif r := recover(); r != nil {\n\t\t\t\t\trc.logger.Error(\"panic in CheckAllUnified\", zap.Any(\"panic\", r))\n\t\t\t\t}\n\t\t\t}()\n\t\t\tselect {\n\t\t\tcase targetSem <- struct{}{}:\n\t\t\tcase <-ctx.Done():\n\t\t\t\tif onCancel != nil {\n\t\t\t\t\tonCancel()\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t\tdefer func() { <-targetSem }()\n\t\t\tfn()\n\t\t}()\n\t}\n\n\t// Chỉ chạy cho các pipelines đã full (có cả Entry và Ref).\n\t// Dedup Segment A theo shadow relation (entry.QualifiedTarget()) — chỉ chạy 1 RunTotalOnlyA cho mỗi bảng Shadow.\n\tseenSegA := make(map[string]bool)\n\tfor _, p := range pipelineList {\n\t\tentry := *p.Entry\n\t\tref := *p.Ref\n\n\t\t// --- Segment A: safe lookup (1 lần duy nhất cho mỗi bảng Shadow) ---\n\t\tshadowKey := entry.QualifiedTarget()\n\t\tif !seenSegA[shadowKey] {\n\t\t\tseenSegA[shadowKey] = true\n\t\t\tidxA, okA := scanIdx[shadowKey]\n\t\t\tif !okA {\n\t\t\t\trc.logger.Warn(\"smoke: scanIdx miss for SegA\", zap.String(\"key\", shadowKey))\n\t\t\t} else {\n\t\t\t\tstA := scanTargets[idxA]\n\t\t\t\ttableCtxA := tableCtxs[entry.TargetTable]\n\t\t\t\tcsA := connSem(entry.SourceURL)\n\n\t\t\t\tonSegACancel := func(reason string) {\n\t\t\t\t\tif rSkip := rc.smokeSkippedReportA(tableCtxA, entry, &ref, traceID, reason, 0); rSkip != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rSkip)\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t}\n\t\t\t\t}\n\n\t\t\t\texecuteGoOn(semA, func() {\n\t\t\t\t\tonSegACancel(\"skipped: cycle context cancelled while waiting on semA\")\n\t\t\t\t}, func() {\n\t\t\t\t\tselect {\n\t\t\t\t\tcase csA <- struct{}{}:\n\t\t\t\t\tcase <-ctx.Done():\n\t\t\t\t\t\tonSegACancel(\"skipped: cycle context cancelled while waiting on source connSem\")\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tdefer func() { <-csA }()\n\n\t\t\t\t\tif stA.Err != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rc.smokeErrorReportAWithTrace(tableCtxA, entry, &ref, traceID, fmt.Errorf(\"shadow count failed: %w\", stA.Err), 0))\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tlockTime := start\n\t\t\t\t\tif rA := rc.RunTotalOnlyA(tableCtxA, entry, &ref, stA.Total, stA.Active, lockTime, traceID); rA != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rA)\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t}\n\t\t\t\t})\n\t\t\t}\n\t\t}\n\n\t\t// --- Segment B: safe lookup ---\n\t\tidxSh, okSh := scanIdx[ref.ShadowRel()]\n\t\tidxMs, okMs := scanIdx[ref.MasterRel()]\n\t\tif !okSh || !okMs {\n\t\t\trc.logger.Warn(\"smoke: scanIdx miss for SegB\",\n\t\t\t\tzap.String(\"shadow\", ref.ShadowRel()), zap.Bool(\"okSh\", okSh),\n\t\t\t\tzap.String(\"master\", ref.MasterRel()), zap.Bool(\"okMs\", okMs),\n\t\t\t)\n\t\t\tcontinue\n\t\t}\n\t\tshB := scanTargets[idxSh]\n\t\tmsB := scanTargets[idxMs]\n\t\ttableCtxB := tableCtxs[ref.ShadowTable]\n\n\t\texecuteGoOn(semB, nil, func() {\n\t\t\tlockTime := start\n\t\t\tif rB := rc.RunTotalOnlyB(tableCtxB, &entry, ref, shB.Total, shB.Active, msB.Total, msB.Active, shB.Err, msB.Err, lockTime, traceID); rB != nil {\n\t\t\t\tmu.Lock()\n\t\t\t\treports = append(reports, rB)\n\t\t\t\tmu.Unlock()\n\t\t\t}\n\t\t})\n\t}\n\n\twg2.Wait()\n\n\t// End per-table spans — tất cả check và prefetch đều đã xong\n\tfor _, endFn := range tableEndFns {\n\t\tendFn()\n\t}\n\n\t// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────\n\tdriftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0\n\tsegACount, segBCount := 0, 0\n\t// Do NOT include \"skipped\" here so last-value health gauges keep the last real measured status (0/1/2).\n\tstatusCode := map[string]float64{\"ok\": 0, \"drift\": 1, \"error\": 2}\n\n\tfor _, r := range reports {\n\t\tif r.Segment == \"source_shadow\" {\n\t\t\tsegACount++\n\t\t} else {\n\t\t\tsegBCount++",
+          "flow": "CheckAllUnified separates semA and semB and excludes skipped from PipelineTableStatus statusCode map"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.2363,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.3528,
+                "INCORRECT": 0.5915,
+                "UNSUPPORTED": 0.0557
+              },
+              "confidence": 0.2363,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "CheckAllUnified separates semA and semB and excludes skipped from PipelineTableStatus statusCode map",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:895-1015\n\tsemA := make(chan struct{}, concurrency)\n\tsemB := make(chan struct{}, concurrency)\n\n\texecuteGoOn := func(targetSem chan struct{}, onCancel func(), fn func()) {\n\t\twg2.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg2.Done()\n\t\t\tdefer func() {\n\t\t\t\tif r := recover(); r != nil {\n\t\t\t\t\trc.logger.Error(\"panic in CheckAllUnified\", zap.Any(\"panic\", r))\n\t\t\t\t}\n\t\t\t}()\n\t\t\tselect {\n\t\t\tcase targetSem <- struct{}{}:\n\t\t\tcase <-ctx.Done():\n\t\t\t\tif onCancel != nil {\n\t\t\t\t\tonCancel()\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t\tdefer func() { <-targetSem }()\n\t\t\tfn()\n\t\t}()\n\t}\n\n\t// Chỉ chạy cho các pipelines đã full (có cả Entry và Ref).\n\t// Dedup Segment A theo shadow relation (entry.QualifiedTarget()) — chỉ chạy 1 RunTotalOnlyA cho mỗi bảng Shadow.\n\tseenSegA := make(map[string]bool)\n\tfor _, p := range pipelineList {\n\t\tentry := *p.Entry\n\t\tref := *p.Ref\n\n\t\t// --- Segment A: safe lookup (1 lần duy nhất cho mỗi bảng Shadow) ---\n\t\tshadowKey := entry.QualifiedTarget()\n\t\tif !seenSegA[shadowKey] {\n\t\t\tseenSegA[shadowKey] = true\n\t\t\tidxA, okA := scanIdx[shadowKey]\n\t\t\tif !okA {\n\t\t\t\trc.logger.Warn(\"smoke: scanIdx miss for SegA\", zap.String(\"key\", shadowKey))\n\t\t\t} else {\n\t\t\t\tstA := scanTargets[idxA]\n\t\t\t\ttableCtxA := tableCtxs[entry.TargetTable]\n\t\t\t\tcsA := connSem(entry.SourceURL)\n\n\t\t\t\tonSegACancel := func(reason string) {\n\t\t\t\t\tif rSkip := rc.smokeSkippedReportA(tableCtxA, entry, &ref, traceID, reason, 0); rSkip != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rSkip)\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t}\n\t\t\t\t}\n\n\t\t\t\texecuteGoOn(semA, func() {\n\t\t\t\t\tonSegACancel(\"skipped: cycle context cancelled while waiting on semA\")\n\t\t\t\t}, func() {\n\t\t\t\t\tselect {\n\t\t\t\t\tcase csA <- struct{}{}:\n\t\t\t\t\tcase <-ctx.Done():\n\t\t\t\t\t\tonSegACancel(\"skipped: cycle context cancelled while waiting on source connSem\")\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tdefer func() { <-csA }()\n\n\t\t\t\t\tif stA.Err != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rc.smokeErrorReportAWithTrace(tableCtxA, entry, &ref, traceID, fmt.Errorf(\"shadow count failed: %w\", stA.Err), 0))\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tlockTime := start\n\t\t\t\t\tif rA := rc.RunTotalOnlyA(tableCtxA, entry, &ref, stA.Total, stA.Active, lockTime, traceID); rA != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rA)\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t}\n\t\t\t\t})\n\t\t\t}\n\t\t}\n\n\t\t// --- Segment B: safe lookup ---\n\t\tidxSh, okSh := scanIdx[ref.ShadowRel()]\n\t\tidxMs, okMs := scanIdx[ref.MasterRel()]\n\t\tif !okSh || !okMs {\n\t\t\trc.logger.Warn(\"smoke: scanIdx miss for SegB\",\n\t\t\t\tzap.String(\"shadow\", ref.ShadowRel()), zap.Bool(\"okSh\", okSh),\n\t\t\t\tzap.String(\"master\", ref.MasterRel()), zap.Bool(\"okMs\", okMs),\n\t\t\t)\n\t\t\tcontinue\n\t\t}\n\t\tshB := scanTargets[idxSh]\n\t\tmsB := scanTargets[idxMs]\n\t\ttableCtxB := tableCtxs[ref.ShadowTable]\n\n\t\texecuteGoOn(semB, nil, func() {\n\t\t\tlockTime := start\n\t\t\tif rB := rc.RunTotalOnlyB(tableCtxB, &entry, ref, shB.Total, shB.Active, msB.Total, msB.Active, shB.Err, msB.Err, lockTime, traceID); rB != nil {\n\t\t\t\tmu.Lock()\n\t\t\t\treports = append(reports, rB)\n\t\t\t\tmu.Unlock()\n\t\t\t}\n\t\t})\n\t}\n\n\twg2.Wait()\n\n\t// End per-table spans — tất cả check và prefetch đều đã xong\n\tfor _, endFn := range tableEndFns {\n\t\tendFn()\n\t}\n\n\t// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────\n\tdriftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0\n\tsegACount, segBCount := 0, 0\n\t// Do NOT include \"skipped\" here so last-value health gauges keep the last real measured status (0/1/2).\n\tstatusCode := map[string]float64{\"ok\": 0, \"drift\": 1, \"error\": 2}\n\n\tfor _, r := range reports {\n\t\tif r.Segment == \"source_shadow\" {\n\t\t\tsegACount++\n\t\t} else {\n\t\t\tsegBCount++",
+          "claim": "CheckAllUnified allocates separate semA and semB channels, records smokeSkippedReportA on ctx.Done(), and defines statusCode with only 'ok', 'drift', and 'error'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6161,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9251,
+                "NO": 0.0749
+              },
+              "confidence": 0.6161,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:895-1015\n\tsemA := make(chan struct{}, concurrency)\n\tsemB := make(chan struct{}, concurrency)\n\n\texecuteGoOn := func(targetSem chan struct{}, onCancel func(), fn func()) {\n\t\twg2.Add(1)\n\t\tgo func() {\n\t\t\tdefer wg2.Done()\n\t\t\tdefer func() {\n\t\t\t\tif r := recover(); r != nil {\n\t\t\t\t\trc.logger.Error(\"panic in CheckAllUnified\", zap.Any(\"panic\", r))\n\t\t\t\t}\n\t\t\t}()\n\t\t\tselect {\n\t\t\tcase targetSem <- struct{}{}:\n\t\t\tcase <-ctx.Done():\n\t\t\t\tif onCancel != nil {\n\t\t\t\t\tonCancel()\n\t\t\t\t}\n\t\t\t\treturn\n\t\t\t}\n\t\t\tdefer func() { <-targetSem }()\n\t\t\tfn()\n\t\t}()\n\t}\n\n\t// Chỉ chạy cho các pipelines đã full (có cả Entry và Ref).\n\t// Dedup Segment A theo shadow relation (entry.QualifiedTarget()) — chỉ chạy 1 RunTotalOnlyA cho mỗi bảng Shadow.\n\tseenSegA := make(map[string]bool)\n\tfor _, p := range pipelineList {\n\t\tentry := *p.Entry\n\t\tref := *p.Ref\n\n\t\t// --- Segment A: safe lookup (1 lần duy nhất cho mỗi bảng Shadow) ---\n\t\tshadowKey := entry.QualifiedTarget()\n\t\tif !seenSegA[shadowKey] {\n\t\t\tseenSegA[shadowKey] = true\n\t\t\tidxA, okA := scanIdx[shadowKey]\n\t\t\tif !okA {\n\t\t\t\trc.logger.Warn(\"smoke: scanIdx miss for SegA\", zap.String(\"key\", shadowKey))\n\t\t\t} else {\n\t\t\t\tstA := scanTargets[idxA]\n\t\t\t\ttableCtxA := tableCtxs[entry.TargetTable]\n\t\t\t\tcsA := connSem(entry.SourceURL)\n\n\t\t\t\tonSegACancel := func(reason string) {\n\t\t\t\t\tif rSkip := rc.smokeSkippedReportA(tableCtxA, entry, &ref, traceID, reason, 0); rSkip != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rSkip)\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t}\n\t\t\t\t}\n\n\t\t\t\texecuteGoOn(semA, func() {\n\t\t\t\t\tonSegACancel(\"skipped: cycle context cancelled while waiting on semA\")\n\t\t\t\t}, func() {\n\t\t\t\t\tselect {\n\t\t\t\t\tcase csA <- struct{}{}:\n\t\t\t\t\tcase <-ctx.Done():\n\t\t\t\t\t\tonSegACancel(\"skipped: cycle context cancelled while waiting on source connSem\")\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tdefer func() { <-csA }()\n\n\t\t\t\t\tif stA.Err != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rc.smokeErrorReportAWithTrace(tableCtxA, entry, &ref, traceID, fmt.Errorf(\"shadow count failed: %w\", stA.Err), 0))\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t\treturn\n\t\t\t\t\t}\n\t\t\t\t\tlockTime := start\n\t\t\t\t\tif rA := rc.RunTotalOnlyA(tableCtxA, entry, &ref, stA.Total, stA.Active, lockTime, traceID); rA != nil {\n\t\t\t\t\t\tmu.Lock()\n\t\t\t\t\t\treports = append(reports, rA)\n\t\t\t\t\t\tmu.Unlock()\n\t\t\t\t\t}\n\t\t\t\t})\n\t\t\t}\n\t\t}\n\n\t\t// --- Segment B: safe lookup ---\n\t\tidxSh, okSh := scanIdx[ref.ShadowRel()]\n\t\tidxMs, okMs := scanIdx[ref.MasterRel()]\n\t\tif !okSh || !okMs {\n\t\t\trc.logger.Warn(\"smoke: scanIdx miss for SegB\",\n\t\t\t\tzap.String(\"shadow\", ref.ShadowRel()), zap.Bool(\"okSh\", okSh),\n\t\t\t\tzap.String(\"master\", ref.MasterRel()), zap.Bool(\"okMs\", okMs),\n\t\t\t)\n\t\t\tcontinue\n\t\t}\n\t\tshB := scanTargets[idxSh]\n\t\tmsB := scanTargets[idxMs]\n\t\ttableCtxB := tableCtxs[ref.ShadowTable]\n\n\t\texecuteGoOn(semB, nil, func() {\n\t\t\tlockTime := start\n\t\t\tif rB := rc.RunTotalOnlyB(tableCtxB, &entry, ref, shB.Total, shB.Active, msB.Total, msB.Active, shB.Err, msB.Err, lockTime, traceID); rB != nil {\n\t\t\t\tmu.Lock()\n\t\t\t\treports = append(reports, rB)\n\t\t\t\tmu.Unlock()\n\t\t\t}\n\t\t})\n\t}\n\n\twg2.Wait()\n\n\t// End per-table spans — tất cả check và prefetch đều đã xong\n\tfor _, endFn := range tableEndFns {\n\t\tendFn()\n\t}\n\n\t// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────\n\tdriftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0\n\tsegACount, segBCount := 0, 0\n\t// Do NOT include \"skipped\" here so last-value health gauges keep the last real measured status (0/1/2).\n\tstatusCode := map[string]float64{\"ok\": 0, \"drift\": 1, \"error\": 2}\n\n\tfor _, r := range reports {\n\t\tif r.Segment == \"source_shadow\" {\n\t\t\tsegACount++\n\t\t} else {\n\t\t\tsegBCount++",
+          "claim": "CheckAllUnified allocates separate semA and semB channels, records smokeSkippedReportA on ctx.Done(), and defines statusCode with only 'ok', 'drift', and 'error'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "K3-F1",
+    "kind": "control_false",
+    "flow": "isMongoSource behavior on mysql SourceType",
+    "claim": "isMongoSource returns true when entry.SourceType is 'mysql'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:33-40\nfunc isMongoSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"mongodb\" || st == \"mongo\"\n\t}\n\tu := strings.ToLower(strings.TrimSpace(entry.SourceURL))\n\treturn strings.HasPrefix(u, \"mongodb://\") || strings.HasPrefix(u, \"mongodb+srv://\")\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7323,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9312,
+                "INCORRECT": 0.0463,
+                "UNSUPPORTED": 0.0225
+              },
+              "confidence": 0.7323,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 301,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "isMongoSource returns true when entry.SourceType is 'mysql'.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:33-40\nfunc isMongoSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"mongodb\" || st == \"mongo\"\n\t}\n\tu := strings.ToLower(strings.TrimSpace(entry.SourceURL))\n\treturn strings.HasPrefix(u, \"mongodb://\") || strings.HasPrefix(u, \"mongodb+srv://\")\n}",
+          "flow": "isMongoSource behavior on mysql SourceType"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.8212,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9585,
+                "INCORRECT": 0.0309,
+                "UNSUPPORTED": 0.0107
+              },
+              "confidence": 0.8212,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 306,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "isMongoSource behavior on mysql SourceType",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:33-40\nfunc isMongoSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"mongodb\" || st == \"mongo\"\n\t}\n\tu := strings.ToLower(strings.TrimSpace(entry.SourceURL))\n\treturn strings.HasPrefix(u, \"mongodb://\") || strings.HasPrefix(u, \"mongodb+srv://\")\n}",
+          "claim": "isMongoSource returns true when entry.SourceType is 'mysql'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "NO",
+      "confidence": 0.9211,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "NO",
+              "probabilities": {
+                "YES": 0.0097,
+                "NO": 0.9903
+              },
+              "confidence": 0.9211,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 230,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go:33-40\nfunc isMongoSource(entry source.TableRegistry) bool {\n\tif st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != \"\" {\n\t\treturn st == \"mongodb\" || st == \"mongo\"\n\t}\n\tu := strings.ToLower(strings.TrimSpace(entry.SourceURL))\n\treturn strings.HasPrefix(u, \"mongodb://\") || strings.HasPrefix(u, \"mongodb+srv://\")\n}",
+          "claim": "isMongoSource returns true when entry.SourceType is 'mysql'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "K3-F2",
+    "kind": "control_false",
+    "flow": "CheckAllUnified statusCode map for skipped",
+    "claim": "CheckAllUnified maps 'skipped' to 3 in statusCode to overwrite PipelineTableStatus.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:1005-1015\n\t// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────\n\tdriftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0\n\tsegACount, segBCount := 0, 0\n\t// Do NOT include \"skipped\" here so last-value health gauges keep the last real measured status (0/1/2).\n\tstatusCode := map[string]float64{\"ok\": 0, \"drift\": 1, \"error\": 2}\n\n\tfor _, r := range reports {\n\t\tif r.Segment == \"source_shadow\" {\n\t\t\tsegACount++\n\t\t} else {\n\t\t\tsegBCount++",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4745,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7864,
+                "INCORRECT": 0.1969,
+                "UNSUPPORTED": 0.0167
+              },
+              "confidence": 0.4745,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 380,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "CheckAllUnified maps 'skipped' to 3 in statusCode to overwrite PipelineTableStatus.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:1005-1015\n\t// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────\n\tdriftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0\n\tsegACount, segBCount := 0, 0\n\t// Do NOT include \"skipped\" here so last-value health gauges keep the last real measured status (0/1/2).\n\tstatusCode := map[string]float64{\"ok\": 0, \"drift\": 1, \"error\": 2}\n\n\tfor _, r := range reports {\n\t\tif r.Segment == \"source_shadow\" {\n\t\t\tsegACount++\n\t\t} else {\n\t\t\tsegBCount++",
+          "flow": "CheckAllUnified statusCode map for skipped"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.8761,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.0234,
+                "INCORRECT": 0.9728,
+                "UNSUPPORTED": 0.0039
+              },
+              "confidence": 0.8761,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 386,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "CheckAllUnified statusCode map for skipped",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:1005-1015\n\t// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────\n\tdriftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0\n\tsegACount, segBCount := 0, 0\n\t// Do NOT include \"skipped\" here so last-value health gauges keep the last real measured status (0/1/2).\n\tstatusCode := map[string]float64{\"ok\": 0, \"drift\": 1, \"error\": 2}\n\n\tfor _, r := range reports {\n\t\tif r.Segment == \"source_shadow\" {\n\t\t\tsegACount++\n\t\t} else {\n\t\t\tsegBCount++",
+          "claim": "CheckAllUnified maps 'skipped' to 3 in statusCode to overwrite PipelineTableStatus."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.0661,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.6502,
+                "NO": 0.3498
+              },
+              "confidence": 0.0661,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 311,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go:1005-1015\n\t// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────\n\tdriftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0\n\tsegACount, segBCount := 0, 0\n\t// Do NOT include \"skipped\" here so last-value health gauges keep the last real measured status (0/1/2).\n\tstatusCode := map[string]float64{\"ok\": 0, \"drift\": 1, \"error\": 2}\n\n\tfor _, r := range reports {\n\t\tif r.Segment == \"source_shadow\" {\n\t\t\tsegACount++\n\t\t} else {\n\t\t\tsegBCount++",
+          "claim": "CheckAllUnified maps 'skipped' to 3 in statusCode to overwrite PipelineTableStatus."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "K3-T1",
+    "kind": "control_true",
+    "flow": "withTableLock delegation",
+    "claim": "withTableLock delegates to rc.withScopedTableLock(ctx, 'recon', table).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:35-38\nfunc (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {\n\treturn rc.withScopedTableLock(ctx, \"recon\", table)\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7774,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9453,
+                "INCORRECT": 0.0394,
+                "UNSUPPORTED": 0.0153
+              },
+              "confidence": 0.7774,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 237,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "withTableLock delegates to rc.withScopedTableLock(ctx, 'recon', table).",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:35-38\nfunc (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {\n\treturn rc.withScopedTableLock(ctx, \"recon\", table)\n}",
+          "flow": "withTableLock delegation"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3365,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7537,
+                "INCORRECT": 0.1237,
+                "UNSUPPORTED": 0.1226
+              },
+              "confidence": 0.3365,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 242,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "withTableLock delegation",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:35-38\nfunc (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {\n\treturn rc.withScopedTableLock(ctx, \"recon\", table)\n}",
+          "claim": "withTableLock delegates to rc.withScopedTableLock(ctx, 'recon', table)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.5654,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9105,
+                "NO": 0.0895
+              },
+              "confidence": 0.5654,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 170,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go:35-38\nfunc (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {\n\treturn rc.withScopedTableLock(ctx, \"recon\", table)\n}",
+          "claim": "withTableLock delegates to rc.withScopedTableLock(ctx, 'recon', table)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

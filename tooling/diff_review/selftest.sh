@@ -67,3 +67,75 @@ assert n["chokepoints_touched"] == [] and n["layer_violations"] == [] and n["mon
 assert n["summary"]["files"] == 3
 print("SELFTEST PASS: with-manifest flags OK; without-manifest no crash, flags empty")
 EOF
+
+# ---- mr_resolve.py: không cần mạng ----
+python3 -m py_compile "$HERE/mr_resolve.py"
+B="$TMP/remote.git"; git init -q --bare -b main "$B"
+M="$TMP/mrrepo"; git clone -q "$B" "$M" 2>/dev/null
+git -C "$M" config user.email t@t; git -C "$M" config user.name t
+echo a > "$M/a.txt"; git -C "$M" add -A; git -C "$M" commit -qm base; git -C "$M" push -q origin main
+git -C "$M" checkout -q -b feat/x; echo b > "$M/b.txt"; git -C "$M" add -A; git -C "$M" commit -qm feat
+git -C "$M" push -q origin feat/x:refs/merge-requests/7/head
+git -C "$M" checkout -q main; git -C "$M" remote set-head origin main >/dev/null 2>&1 || true
+
+python3 "$HERE/mr_resolve.py" --repo "$M" --mr "/remote/-/merge_requests/7" --out "$TMP/mr.json" 2>"$TMP/mr.err"
+python3 "$HERE/mr_resolve.py" --repo "$M" --mr '!7' --out "$TMP/mr2.json" 2>/dev/null
+set +e
+python3 "$HERE/mr_resolve.py" --repo "$M" --mr 'not-a-mr' 2>/dev/null; RC_BAD=$?
+python3 "$HERE/mr_resolve.py" --repo "$M" --mr '!99' 2>/dev/null; RC_MISS=$?
+set -e
+
+python3 - "$TMP/mr.json" "$TMP/mr2.json" "$RC_BAD" "$RC_MISS" "$TMP/mr.err" "$HERE" <<'EOF'
+import json, sys
+sys.path.insert(0, sys.argv[6])
+import mr_resolve as m
+a = json.load(open(sys.argv[1])); b = json.load(open(sys.argv[2]))
+assert a["source"] == "git-only" and a["iid"] == 7, a
+for k in ("title", "description", "state", "source_branch", "target_branch"):
+    assert a[k] == "UNAVAILABLE", (k, a[k])
+assert a["base_assumed"] is True and a["head_ref"] == "origin/mr/7"
+assert a["head_sha"] == a["remote_head_sha"] and len(a["base_sha"]) == 40 and a["base_sha"] != a["head_sha"]
+assert "UNAVAILABLE" in open(sys.argv[5]).read(), "must warn when metadata unavailable"
+assert b["head_sha"] == a["head_sha"] and b["base_sha"] == a["base_sha"]
+assert sys.argv[3] == "3" and sys.argv[4] == "2", (sys.argv[3], sys.argv[4])
+o = "git@gitlab.example.com:grp/sub/repo.git"
+assert m.parse_mr("https://gitlab.other.io/ns/proj/-/merge_requests/120", o) == ("gitlab.other.io", "ns/proj", 120)
+assert m.parse_mr("/repo/-/merge_requests/120", o) == ("gitlab.example.com", "grp/sub/repo", 120)
+assert m.parse_mr("!5", o) == ("gitlab.example.com", "grp/sub/repo", 5)
+assert m.parse_mr("https://gitlab.example.com/grp/sub/repo/-/merge_requests/9/diffs", o)[2] == 9
+assert m._normalize({"iid": 1, "title": "t", "description": None, "state": "opened", "source_branch": "s",
+    "target_branch": "main", "sha": "h", "diff_refs": {"base_sha": "b"}})["description"] == ""
+assert a["target_source"] == "UNAVAILABLE" and a["source_branch_candidates"] == [], a
+assert [c["target"] for c in a["base_candidates"]] == ["main"] and a["base_candidates"][0]["commits"] == 1, a["base_candidates"]
+print("SELFTEST PASS: mr_resolve parse/git-only/UNAVAILABLE/exit-codes OK")
+EOF
+
+# --target ghi đè khi API không có: base_assumed=false, target_source=user
+python3 "$HERE/mr_resolve.py" --repo "$M" --mr '!7' --target main --out "$TMP/mr4.json" 2>/dev/null
+python3 - "$TMP/mr4.json" <<'EOF'
+import json, sys
+d = json.load(open(sys.argv[1]))
+assert d["target_branch"] == "main" and d["target_source"] == "user" and d["base_assumed"] is False and d["base_candidates"] == [], d
+assert d["title"] == "UNAVAILABLE", "--target must not fabricate other metadata"
+print("SELFTEST PASS: mr_resolve --target override OK")
+EOF
+
+# nhánh API: glab giả (chỉ chạy trong selftest) trả JSON MR; target_branch=main
+mkdir -p "$TMP/fakebin"
+cat > "$TMP/fakebin/glab" <<'EOF'
+#!/usr/bin/env bash
+echo '{"iid":7,"title":"Add b","description":"Thêm file b\nMục đích: demo","state":"opened","source_branch":"feat/x","target_branch":"main","sha":"deadbeef","diff_refs":{"base_sha":"cafebabe"},"web_url":"https://h/x/-/merge_requests/7"}'
+EOF
+chmod +x "$TMP/fakebin/glab"
+PATH="$TMP/fakebin:$PATH" python3 "$HERE/mr_resolve.py" --repo "$M" --mr 'https://h.example/grp/repo/-/merge_requests/7' --out "$TMP/mr3.json" 2>"$TMP/mr3.err"
+python3 - "$TMP/mr3.json" "$TMP/mr3.err" "$TMP/mr.json" <<'EOF'
+import json, sys
+c = json.load(open(sys.argv[1])); g = json.load(open(sys.argv[3]))
+assert c["source"] == "glab" and c["source_branch"] == "feat/x" and c["target_branch"] == "main", c
+assert c["description"].startswith("Thêm file b") and c["state"] == "opened" and c["unavailable"] == [], c
+assert c["base_assumed"] is False and c["base_sha"] == g["base_sha"], "base must be local merge-base, not API base_sha"
+assert c["head_sha"] == g["head_sha"], "head must be fetched SHA, not API sha"
+err = open(sys.argv[2]).read()
+assert "API head_sha" in err and "API base_sha" in err, "must warn on API/local SHA mismatch"
+print("SELFTEST PASS: mr_resolve API path (fake glab) OK")
+EOF

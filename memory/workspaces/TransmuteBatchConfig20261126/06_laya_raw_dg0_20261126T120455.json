@@ -1,0 +1,1376 @@
+[
+  {
+    "id": "C-REQ-1",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Tiếp nhận và đối chiếu 5 điểm khóa chặt Production từ nhận định kiến trúc",
+    "claim": "Yêu cầu bắt buộc tách I/O mạng khỏi RWMutex bằng singleflight.DoChan kết hợp context.WithoutCancel, negative backoff phân loại lỗi minh bạch, dọn backoff và sf.Forget khi InvalidatePool/Close, đóng kết nối dư ngoài lock, và rà soát đồng bộ các pool anh em cùng alias default_master.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/01_requirements_conn_mgr_lock_free.md:13-21\n\n## 2. Yêu cầu chức năng & 5 Ràng buộc từ Nhận định Kiến trúc\n- **R1 (Chống hủy chéo `context` trong `singleflight`):** Dùng `sf.DoChan` + `select <-ctx.Done()` ở lớp caller; bên trong `DoChan` tách ngữ cảnh hủy bằng `context.WithTimeout(context.WithoutCancel(ctx), m.dialTimeout)` để giữ OTel trace/span gốc trên SigNoz nhưng không chết lây khi 1 caller timeout sớm.\n- **R2 (Negative Backoff phân loại lỗi & minh bạch log SigNoz):** Chỉ lưu negative backoff (`20s`, trong ngưỡng `15–30s`) cho lỗi hạ tầng/cấu hình thật (dial timeout, connection refused, lỗi truy vấn `connection_registry`, thiếu URI MongoDB); TUYỆT ĐỐI KHÔNG cache lỗi `ctx.Err()` từ caller, KHÔNG cache lỗi xác định kiểu engine mismatch (`mongodb` gọi `GetMasterDB`), KHÔNG cache `ErrConnectionManagerClosed`. Message trả từ cache backoff phải rõ ràng: `in dial backoff (<rem> remaining): <err>`.\n- **R3 (Xóa Backoff + `sf.Forget` + Chặn Stale Re-Poison khi `InvalidatePool`/`Close`):** Mọi `InvalidatePool(key)` (được gọi qua NATS `connection.config.changed` tại `server_config_reload.go:65`) và `Close()` phải xóa backoff, gọi `sf.Forget(...)`, và chặn hoàn toàn dial đang bay dở (in-flight) ghi ngược lỗi/pool cũ vào cache.\n- **R4 (Đóng kết nối dư an toàn khi đua ghi cache hoặc Shutdown):** Re-check pool + backoff dưới `RLock()` trong `DoChan`; đóng kết nối mới mở ở **ngoài lock** khi `closed`, generation đổi, hoặc `existing != nil` — tuyệt đối không rò rỉ socket Postgres/MongoDB.\n- **R5 (Rà soát đồng bộ toàn bộ `connection_manager.go` & các pool anh em + xác minh `default_master` vs `default`):**\n  - Xác minh `default_master` có bị tạo 2 pool trùng với `default` không.\n  - Giữ nguyên gọi `GetMasterDB` theo từng batch trong `transmuter.go` (chi phí vài nanosecond `RLock`, giữ an toàn xoay pool động).",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4327,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7952,
+                "INCORRECT": 0.1526,
+                "UNSUPPORTED": 0.0522
+              },
+              "confidence": 0.4327,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 819,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "Yêu cầu bắt buộc tách I/O mạng khỏi RWMutex bằng singleflight.DoChan kết hợp context.WithoutCancel, negative backoff phân loại lỗi minh bạch, dọn backoff và sf.Forget khi InvalidatePool/Close, đóng kết nối dư ngoài lock, và rà soát đồng bộ các pool anh em cùng alias default_master.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/01_requirements_conn_mgr_lock_free.md:13-21\n\n## 2. Yêu cầu chức năng & 5 Ràng buộc từ Nhận định Kiến trúc\n- **R1 (Chống hủy chéo `context` trong `singleflight`):** Dùng `sf.DoChan` + `select <-ctx.Done()` ở lớp caller; bên trong `DoChan` tách ngữ cảnh hủy bằng `context.WithTimeout(context.WithoutCancel(ctx), m.dialTimeout)` để giữ OTel trace/span gốc trên SigNoz nhưng không chết lây khi 1 caller timeout sớm.\n- **R2 (Negative Backoff phân loại lỗi & minh bạch log SigNoz):** Chỉ lưu negative backoff (`20s`, trong ngưỡng `15–30s`) cho lỗi hạ tầng/cấu hình thật (dial timeout, connection refused, lỗi truy vấn `connection_registry`, thiếu URI MongoDB); TUYỆT ĐỐI KHÔNG cache lỗi `ctx.Err()` từ caller, KHÔNG cache lỗi xác định kiểu engine mismatch (`mongodb` gọi `GetMasterDB`), KHÔNG cache `ErrConnectionManagerClosed`. Message trả từ cache backoff phải rõ ràng: `in dial backoff (<rem> remaining): <err>`.\n- **R3 (Xóa Backoff + `sf.Forget` + Chặn Stale Re-Poison khi `InvalidatePool`/`Close`):** Mọi `InvalidatePool(key)` (được gọi qua NATS `connection.config.changed` tại `server_config_reload.go:65`) và `Close()` phải xóa backoff, gọi `sf.Forget(...)`, và chặn hoàn toàn dial đang bay dở (in-flight) ghi ngược lỗi/pool cũ vào cache.\n- **R4 (Đóng kết nối dư an toàn khi đua ghi cache hoặc Shutdown):** Re-check pool + backoff dưới `RLock()` trong `DoChan`; đóng kết nối mới mở ở **ngoài lock** khi `closed`, generation đổi, hoặc `existing != nil` — tuyệt đối không rò rỉ socket Postgres/MongoDB.\n- **R5 (Rà soát đồng bộ toàn bộ `connection_manager.go` & các pool anh em + xác minh `default_master` vs `default`):**\n  - Xác minh `default_master` có bị tạo 2 pool trùng với `default` không.\n  - Giữ nguyên gọi `GetMasterDB` theo từng batch trong `transmuter.go` (chi phí vài nanosecond `RLock`, giữ an toàn xoay pool động).",
+          "flow": "Tiếp nhận và đối chiếu 5 điểm khóa chặt Production từ nhận định kiến trúc"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1088,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4875,
+                "INCORRECT": 0.3862,
+                "UNSUPPORTED": 0.1263
+              },
+              "confidence": 0.1088,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 825,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Tiếp nhận và đối chiếu 5 điểm khóa chặt Production từ nhận định kiến trúc",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/01_requirements_conn_mgr_lock_free.md:13-21\n\n## 2. Yêu cầu chức năng & 5 Ràng buộc từ Nhận định Kiến trúc\n- **R1 (Chống hủy chéo `context` trong `singleflight`):** Dùng `sf.DoChan` + `select <-ctx.Done()` ở lớp caller; bên trong `DoChan` tách ngữ cảnh hủy bằng `context.WithTimeout(context.WithoutCancel(ctx), m.dialTimeout)` để giữ OTel trace/span gốc trên SigNoz nhưng không chết lây khi 1 caller timeout sớm.\n- **R2 (Negative Backoff phân loại lỗi & minh bạch log SigNoz):** Chỉ lưu negative backoff (`20s`, trong ngưỡng `15–30s`) cho lỗi hạ tầng/cấu hình thật (dial timeout, connection refused, lỗi truy vấn `connection_registry`, thiếu URI MongoDB); TUYỆT ĐỐI KHÔNG cache lỗi `ctx.Err()` từ caller, KHÔNG cache lỗi xác định kiểu engine mismatch (`mongodb` gọi `GetMasterDB`), KHÔNG cache `ErrConnectionManagerClosed`. Message trả từ cache backoff phải rõ ràng: `in dial backoff (<rem> remaining): <err>`.\n- **R3 (Xóa Backoff + `sf.Forget` + Chặn Stale Re-Poison khi `InvalidatePool`/`Close`):** Mọi `InvalidatePool(key)` (được gọi qua NATS `connection.config.changed` tại `server_config_reload.go:65`) và `Close()` phải xóa backoff, gọi `sf.Forget(...)`, và chặn hoàn toàn dial đang bay dở (in-flight) ghi ngược lỗi/pool cũ vào cache.\n- **R4 (Đóng kết nối dư an toàn khi đua ghi cache hoặc Shutdown):** Re-check pool + backoff dưới `RLock()` trong `DoChan`; đóng kết nối mới mở ở **ngoài lock** khi `closed`, generation đổi, hoặc `existing != nil` — tuyệt đối không rò rỉ socket Postgres/MongoDB.\n- **R5 (Rà soát đồng bộ toàn bộ `connection_manager.go` & các pool anh em + xác minh `default_master` vs `default`):**\n  - Xác minh `default_master` có bị tạo 2 pool trùng với `default` không.\n  - Giữ nguyên gọi `GetMasterDB` theo từng batch trong `transmuter.go` (chi phí vài nanosecond `RLock`, giữ an toàn xoay pool động).",
+          "claim": "Yêu cầu bắt buộc tách I/O mạng khỏi RWMutex bằng singleflight.DoChan kết hợp context.WithoutCancel, negative backoff phân loại lỗi minh bạch, dọn backoff và sf.Forget khi InvalidatePool/Close, đóng kết nối dư ngoài lock, và rà soát đồng bộ các pool anh em cùng alias default_master."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7855,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9659,
+                "NO": 0.0341
+              },
+              "confidence": 0.7855,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 740,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/TransmuteBatchConfig20261126/01_requirements_conn_mgr_lock_free.md:13-21\n\n## 2. Yêu cầu chức năng & 5 Ràng buộc từ Nhận định Kiến trúc\n- **R1 (Chống hủy chéo `context` trong `singleflight`):** Dùng `sf.DoChan` + `select <-ctx.Done()` ở lớp caller; bên trong `DoChan` tách ngữ cảnh hủy bằng `context.WithTimeout(context.WithoutCancel(ctx), m.dialTimeout)` để giữ OTel trace/span gốc trên SigNoz nhưng không chết lây khi 1 caller timeout sớm.\n- **R2 (Negative Backoff phân loại lỗi & minh bạch log SigNoz):** Chỉ lưu negative backoff (`20s`, trong ngưỡng `15–30s`) cho lỗi hạ tầng/cấu hình thật (dial timeout, connection refused, lỗi truy vấn `connection_registry`, thiếu URI MongoDB); TUYỆT ĐỐI KHÔNG cache lỗi `ctx.Err()` từ caller, KHÔNG cache lỗi xác định kiểu engine mismatch (`mongodb` gọi `GetMasterDB`), KHÔNG cache `ErrConnectionManagerClosed`. Message trả từ cache backoff phải rõ ràng: `in dial backoff (<rem> remaining): <err>`.\n- **R3 (Xóa Backoff + `sf.Forget` + Chặn Stale Re-Poison khi `InvalidatePool`/`Close`):** Mọi `InvalidatePool(key)` (được gọi qua NATS `connection.config.changed` tại `server_config_reload.go:65`) và `Close()` phải xóa backoff, gọi `sf.Forget(...)`, và chặn hoàn toàn dial đang bay dở (in-flight) ghi ngược lỗi/pool cũ vào cache.\n- **R4 (Đóng kết nối dư an toàn khi đua ghi cache hoặc Shutdown):** Re-check pool + backoff dưới `RLock()` trong `DoChan`; đóng kết nối mới mở ở **ngoài lock** khi `closed`, generation đổi, hoặc `existing != nil` — tuyệt đối không rò rỉ socket Postgres/MongoDB.\n- **R5 (Rà soát đồng bộ toàn bộ `connection_manager.go` & các pool anh em + xác minh `default_master` vs `default`):**\n  - Xác minh `default_master` có bị tạo 2 pool trùng với `default` không.\n  - Giữ nguyên gọi `GetMasterDB` theo từng batch trong `transmuter.go` (chi phí vài nanosecond `RLock`, giữ an toàn xoay pool động).",
+          "claim": "Yêu cầu bắt buộc tách I/O mạng khỏi RWMutex bằng singleflight.DoChan kết hợp context.WithoutCancel, negative backoff phân loại lỗi minh bạch, dọn backoff và sf.Forget khi InvalidatePool/Close, đóng kết nối dư ngoài lock, và rà soát đồng bộ các pool anh em cùng alias default_master."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "C-REALITY-1",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Khởi tạo và gán cache cho default_master trong ConnectionManager.GetMasterDB",
+    "claim": "Khi connection_registry trả về record active nhưng dsn rỗng (như default_master), GetMasterDB tái sử dụng trực tiếp con trỏ RoleDestination trong m.masterDBPool[key] nên không tạo pool thứ hai độc lập; nếu đóng kết nối dư mà không kiểm tra cờ sở hữu so với sharedDestDB sẽ phá hỏng pool đích dùng chung.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:393-406\n\t// 3. If record in connection_registry represents the default destination pool (e.g. default_master with empty host),\n\t// bind and cache it to RoleDestination without false warnings.\n\tif dsn == \"\" {\n\t\tdestDB, err := m.reg.GetDB(database.RoleDestination)\n\t\tif foundActiveMasterRecord && err == nil && destDB != nil {\n\t\t\tm.masterDBPool[key] = destDB\n\t\t\treturn destDB, nil\n\t\t}\n\t\tif !foundActiveMasterRecord && m.logger != nil {\n\t\t\tm.logger.Warn(\"master connection key not found in overrides or connection_registry, fallback to destination pool\",\n\t\t\t\tzap.String(\"key\", key))\n\t\t}\n\t\treturn destDB, err\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.766,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9374,
+                "INCORRECT": 0.055,
+                "UNSUPPORTED": 0.0076
+              },
+              "confidence": 0.766,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 478,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "Khi connection_registry trả về record active nhưng dsn rỗng (như default_master), GetMasterDB tái sử dụng trực tiếp con trỏ RoleDestination trong m.masterDBPool[key] nên không tạo pool thứ hai độc lập; nếu đóng kết nối dư mà không kiểm tra cờ sở hữu so với sharedDestDB sẽ phá hỏng pool đích dùng chung.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:393-406\n\t// 3. If record in connection_registry represents the default destination pool (e.g. default_master with empty host),\n\t// bind and cache it to RoleDestination without false warnings.\n\tif dsn == \"\" {\n\t\tdestDB, err := m.reg.GetDB(database.RoleDestination)\n\t\tif foundActiveMasterRecord && err == nil && destDB != nil {\n\t\t\tm.masterDBPool[key] = destDB\n\t\t\treturn destDB, nil\n\t\t}\n\t\tif !foundActiveMasterRecord && m.logger != nil {\n\t\t\tm.logger.Warn(\"master connection key not found in overrides or connection_registry, fallback to destination pool\",\n\t\t\t\tzap.String(\"key\", key))\n\t\t}\n\t\treturn destDB, err\n\t}",
+          "flow": "Khởi tạo và gán cache cho default_master trong ConnectionManager.GetMasterDB"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3497,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6669,
+                "INCORRECT": 0.3122,
+                "UNSUPPORTED": 0.0209
+              },
+              "confidence": 0.3497,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 484,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Khởi tạo và gán cache cho default_master trong ConnectionManager.GetMasterDB",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:393-406\n\t// 3. If record in connection_registry represents the default destination pool (e.g. default_master with empty host),\n\t// bind and cache it to RoleDestination without false warnings.\n\tif dsn == \"\" {\n\t\tdestDB, err := m.reg.GetDB(database.RoleDestination)\n\t\tif foundActiveMasterRecord && err == nil && destDB != nil {\n\t\t\tm.masterDBPool[key] = destDB\n\t\t\treturn destDB, nil\n\t\t}\n\t\tif !foundActiveMasterRecord && m.logger != nil {\n\t\t\tm.logger.Warn(\"master connection key not found in overrides or connection_registry, fallback to destination pool\",\n\t\t\t\tzap.String(\"key\", key))\n\t\t}\n\t\treturn destDB, err\n\t}",
+          "claim": "Khi connection_registry trả về record active nhưng dsn rỗng (như default_master), GetMasterDB tái sử dụng trực tiếp con trỏ RoleDestination trong m.masterDBPool[key] nên không tạo pool thứ hai độc lập; nếu đóng kết nối dư mà không kiểm tra cờ sở hữu so với sharedDestDB sẽ phá hỏng pool đích dùng chung."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8507,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9786,
+                "NO": 0.0214
+              },
+              "confidence": 0.8507,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 398,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:393-406\n\t// 3. If record in connection_registry represents the default destination pool (e.g. default_master with empty host),\n\t// bind and cache it to RoleDestination without false warnings.\n\tif dsn == \"\" {\n\t\tdestDB, err := m.reg.GetDB(database.RoleDestination)\n\t\tif foundActiveMasterRecord && err == nil && destDB != nil {\n\t\t\tm.masterDBPool[key] = destDB\n\t\t\treturn destDB, nil\n\t\t}\n\t\tif !foundActiveMasterRecord && m.logger != nil {\n\t\t\tm.logger.Warn(\"master connection key not found in overrides or connection_registry, fallback to destination pool\",\n\t\t\t\tzap.String(\"key\", key))\n\t\t}\n\t\treturn destDB, err\n\t}",
+          "claim": "Khi connection_registry trả về record active nhưng dsn rỗng (như default_master), GetMasterDB tái sử dụng trực tiếp con trỏ RoleDestination trong m.masterDBPool[key] nên không tạo pool thứ hai độc lập; nếu đóng kết nối dư mà không kiểm tra cờ sở hữu so với sharedDestDB sẽ phá hỏng pool đích dùng chung."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "C-REALITY-2",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "InvalidatePool và Close trong connection_manager_lifecycle.go",
+    "claim": "InvalidatePool xóa đồng thời m.masterDBPool[key] và m.reg.EvictRole(master:+key) dưới m.masterPoolMu.Lock và kiểm tra db != sharedDestDB trước khi đóng, trong khi trường m.closed lại đang được bảo vệ bởi mutex khác là m.mu.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:30-51\n\tm.masterPoolMu.Lock()\n\tdb, hasDB := m.masterDBPool[key]\n\tdelete(m.masterDBPool, key)\n\n\tvar regDB *gorm.DB\n\tif m.reg != nil {\n\t\tregDB = m.reg.EvictRole(\"master:\" + key)\n\t}\n\n\tmc, hasMongo := m.masterMongoPool[key]\n\tdelete(m.masterMongoPool, key)\n\tdelete(m.masterMongoDBs, key)\n\tdelete(m.masterEngines, key)\n\tm.masterPoolMu.Unlock()\n\n\tif !hasDB || db == nil {\n\t\tdb = regDB\n\t}\n\n\tif db != nil && db != sharedDestDB {\n\t\tm.retireGormPoolGracefully(key, db)\n\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:116-123\nfunc (m *ConnectionManager) Close() {\n\tm.mu.Lock()\n\tm.closed = true\n\tif m.stopCh != nil {\n\t\tm.stopOnce.Do(func() { close(m.stopCh) })\n\t}\n\tm.mu.Unlock()\n\tm.wg.Wait()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5688,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8619,
+                "INCORRECT": 0.1082,
+                "UNSUPPORTED": 0.0299
+              },
+              "confidence": 0.5688,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 585,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "InvalidatePool xóa đồng thời m.masterDBPool[key] và m.reg.EvictRole(master:+key) dưới m.masterPoolMu.Lock và kiểm tra db != sharedDestDB trước khi đóng, trong khi trường m.closed lại đang được bảo vệ bởi mutex khác là m.mu.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:30-51\n\tm.masterPoolMu.Lock()\n\tdb, hasDB := m.masterDBPool[key]\n\tdelete(m.masterDBPool, key)\n\n\tvar regDB *gorm.DB\n\tif m.reg != nil {\n\t\tregDB = m.reg.EvictRole(\"master:\" + key)\n\t}\n\n\tmc, hasMongo := m.masterMongoPool[key]\n\tdelete(m.masterMongoPool, key)\n\tdelete(m.masterMongoDBs, key)\n\tdelete(m.masterEngines, key)\n\tm.masterPoolMu.Unlock()\n\n\tif !hasDB || db == nil {\n\t\tdb = regDB\n\t}\n\n\tif db != nil && db != sharedDestDB {\n\t\tm.retireGormPoolGracefully(key, db)\n\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:116-123\nfunc (m *ConnectionManager) Close() {\n\tm.mu.Lock()\n\tm.closed = true\n\tif m.stopCh != nil {\n\t\tm.stopOnce.Do(func() { close(m.stopCh) })\n\t}\n\tm.mu.Unlock()\n\tm.wg.Wait()",
+          "flow": "InvalidatePool và Close trong connection_manager_lifecycle.go"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.0907,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5278,
+                "INCORRECT": 0.3041,
+                "UNSUPPORTED": 0.1681
+              },
+              "confidence": 0.0907,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 591,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "InvalidatePool và Close trong connection_manager_lifecycle.go",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:30-51\n\tm.masterPoolMu.Lock()\n\tdb, hasDB := m.masterDBPool[key]\n\tdelete(m.masterDBPool, key)\n\n\tvar regDB *gorm.DB\n\tif m.reg != nil {\n\t\tregDB = m.reg.EvictRole(\"master:\" + key)\n\t}\n\n\tmc, hasMongo := m.masterMongoPool[key]\n\tdelete(m.masterMongoPool, key)\n\tdelete(m.masterMongoDBs, key)\n\tdelete(m.masterEngines, key)\n\tm.masterPoolMu.Unlock()\n\n\tif !hasDB || db == nil {\n\t\tdb = regDB\n\t}\n\n\tif db != nil && db != sharedDestDB {\n\t\tm.retireGormPoolGracefully(key, db)\n\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:116-123\nfunc (m *ConnectionManager) Close() {\n\tm.mu.Lock()\n\tm.closed = true\n\tif m.stopCh != nil {\n\t\tm.stopOnce.Do(func() { close(m.stopCh) })\n\t}\n\tm.mu.Unlock()\n\tm.wg.Wait()",
+          "claim": "InvalidatePool xóa đồng thời m.masterDBPool[key] và m.reg.EvictRole(master:+key) dưới m.masterPoolMu.Lock và kiểm tra db != sharedDestDB trước khi đóng, trong khi trường m.closed lại đang được bảo vệ bởi mutex khác là m.mu."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7437,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9569,
+                "NO": 0.0431
+              },
+              "confidence": 0.7437,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 511,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:30-51\n\tm.masterPoolMu.Lock()\n\tdb, hasDB := m.masterDBPool[key]\n\tdelete(m.masterDBPool, key)\n\n\tvar regDB *gorm.DB\n\tif m.reg != nil {\n\t\tregDB = m.reg.EvictRole(\"master:\" + key)\n\t}\n\n\tmc, hasMongo := m.masterMongoPool[key]\n\tdelete(m.masterMongoPool, key)\n\tdelete(m.masterMongoDBs, key)\n\tdelete(m.masterEngines, key)\n\tm.masterPoolMu.Unlock()\n\n\tif !hasDB || db == nil {\n\t\tdb = regDB\n\t}\n\n\tif db != nil && db != sharedDestDB {\n\t\tm.retireGormPoolGracefully(key, db)\n\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_lifecycle.go:116-123\nfunc (m *ConnectionManager) Close() {\n\tm.mu.Lock()\n\tm.closed = true\n\tif m.stopCh != nil {\n\t\tm.stopOnce.Do(func() { close(m.stopCh) })\n\t}\n\tm.mu.Unlock()\n\tm.wg.Wait()",
+          "claim": "InvalidatePool xóa đồng thời m.masterDBPool[key] và m.reg.EvictRole(master:+key) dưới m.masterPoolMu.Lock và kiểm tra db != sharedDestDB trước khi đóng, trong khi trường m.closed lại đang được bảo vệ bởi mutex khác là m.mu."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "C-CONTRA-1",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "So sánh mẫu code GetMasterDB với hàm OpenGormWithEngine thật trong pkgs/database/multi_dialector.go",
+    "claim": "OpenGormWithEngine không nhận context.Context và tự ghi thẳng vào r.gormDBs[role] hoặc trả về pool existing đã tồn tại, nên cần tách hàm open detached và bộ đếm generation để ngăn dial cũ ghi ngược cache hoặc đóng nhầm pool mới.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-49\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\n\n\tlogLevel := logger.Warn\n\tif r.cfg.Server.Mode == \"debug\" {\n\t\tlogLevel = logger.Info\n\t}\n\n\tdb, err := gorm.Open(ResolveGormDialector(dsn, engineType), &gorm.Config{\n\t\tLogger: NewCDCLogger(logLevel),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"gorm open (%s): %w\", engineType, err)\n\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:68-76\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif existing, ok := r.gormDBs[role]; ok && existing != nil {\n\t\t_ = sqlDB.Close()\n\t\treturn existing, nil\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6945,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9179,
+                "INCORRECT": 0.0554,
+                "UNSUPPORTED": 0.0267
+              },
+              "confidence": 0.6945,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 594,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "OpenGormWithEngine không nhận context.Context và tự ghi thẳng vào r.gormDBs[role] hoặc trả về pool existing đã tồn tại, nên cần tách hàm open detached và bộ đếm generation để ngăn dial cũ ghi ngược cache hoặc đóng nhầm pool mới.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-49\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\n\n\tlogLevel := logger.Warn\n\tif r.cfg.Server.Mode == \"debug\" {\n\t\tlogLevel = logger.Info\n\t}\n\n\tdb, err := gorm.Open(ResolveGormDialector(dsn, engineType), &gorm.Config{\n\t\tLogger: NewCDCLogger(logLevel),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"gorm open (%s): %w\", engineType, err)\n\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:68-76\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif existing, ok := r.gormDBs[role]; ok && existing != nil {\n\t\t_ = sqlDB.Close()\n\t\treturn existing, nil\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "flow": "So sánh mẫu code GetMasterDB với hàm OpenGormWithEngine thật trong pkgs/database/multi_dialector.go"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.1239,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.2935,
+                "INCORRECT": 0.5625,
+                "UNSUPPORTED": 0.144
+              },
+              "confidence": 0.1239,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 600,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "So sánh mẫu code GetMasterDB với hàm OpenGormWithEngine thật trong pkgs/database/multi_dialector.go",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-49\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\n\n\tlogLevel := logger.Warn\n\tif r.cfg.Server.Mode == \"debug\" {\n\t\tlogLevel = logger.Info\n\t}\n\n\tdb, err := gorm.Open(ResolveGormDialector(dsn, engineType), &gorm.Config{\n\t\tLogger: NewCDCLogger(logLevel),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"gorm open (%s): %w\", engineType, err)\n\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:68-76\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif existing, ok := r.gormDBs[role]; ok && existing != nil {\n\t\t_ = sqlDB.Close()\n\t\treturn existing, nil\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "claim": "OpenGormWithEngine không nhận context.Context và tự ghi thẳng vào r.gormDBs[role] hoặc trả về pool existing đã tồn tại, nên cần tách hàm open detached và bộ đếm generation để ngăn dial cũ ghi ngược cache hoặc đóng nhầm pool mới."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "NO",
+      "confidence": 0.0304,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "NO",
+              "probabilities": {
+                "YES": 0.3977,
+                "NO": 0.6023
+              },
+              "confidence": 0.0304,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 505,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-49\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\n\n\tlogLevel := logger.Warn\n\tif r.cfg.Server.Mode == \"debug\" {\n\t\tlogLevel = logger.Info\n\t}\n\n\tdb, err := gorm.Open(ResolveGormDialector(dsn, engineType), &gorm.Config{\n\t\tLogger: NewCDCLogger(logLevel),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"gorm open (%s): %w\", engineType, err)\n\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:68-76\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif existing, ok := r.gormDBs[role]; ok && existing != nil {\n\t\t_ = sqlDB.Close()\n\t\treturn existing, nil\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}",
+          "claim": "OpenGormWithEngine không nhận context.Context và tự ghi thẳng vào r.gormDBs[role] hoặc trả về pool existing đã tồn tại, nên cần tách hàm open detached và bộ đếm generation để ngăn dial cũ ghi ngược cache hoặc đóng nhầm pool mới."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "C-CONTRA-2",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Chuẩn hóa DSN SQL theo engine trong normalizeMasterSQLDSN",
+    "claim": "normalizeMasterSQLDSN mới chỉ gắn timeout=5s cho MySQL URL và dial_timeout=5s cho ClickHouse nhưng trả về trimmed nguyên trạng trong nhánh default của PostgreSQL nên PostgreSQL không có connect_timeout mặc định.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:67-71\n\t\t\t\tif q.Get(\"timeout\") == \"\" {\n\t\t\t\t\tq.Set(\"timeout\", \"5s\")\n\t\t\t\t}\n\t\t\t\treturn fmt.Sprintf(\"%s@tcp(%s)/%s?%s\", userPart, u.Host, dbName, q.Encode())\n\t\t\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5755,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8734,
+                "INCORRECT": 0.0719,
+                "UNSUPPORTED": 0.0546
+              },
+              "confidence": 0.5755,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 582,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "normalizeMasterSQLDSN mới chỉ gắn timeout=5s cho MySQL URL và dial_timeout=5s cho ClickHouse nhưng trả về trimmed nguyên trạng trong nhánh default của PostgreSQL nên PostgreSQL không có connect_timeout mặc định.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:67-71\n\t\t\t\tif q.Get(\"timeout\") == \"\" {\n\t\t\t\t\tq.Set(\"timeout\", \"5s\")\n\t\t\t\t}\n\t\t\t\treturn fmt.Sprintf(\"%s@tcp(%s)/%s?%s\", userPart, u.Host, dbName, q.Encode())\n\t\t\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "flow": "Chuẩn hóa DSN SQL theo engine trong normalizeMasterSQLDSN"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.1165,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.2035,
+                "INCORRECT": 0.5806,
+                "UNSUPPORTED": 0.2159
+              },
+              "confidence": 0.1165,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 588,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Chuẩn hóa DSN SQL theo engine trong normalizeMasterSQLDSN",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:67-71\n\t\t\t\tif q.Get(\"timeout\") == \"\" {\n\t\t\t\t\tq.Set(\"timeout\", \"5s\")\n\t\t\t\t}\n\t\t\t\treturn fmt.Sprintf(\"%s@tcp(%s)/%s?%s\", userPart, u.Host, dbName, q.Encode())\n\t\t\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "claim": "normalizeMasterSQLDSN mới chỉ gắn timeout=5s cho MySQL URL và dial_timeout=5s cho ClickHouse nhưng trả về trimmed nguyên trạng trong nhánh default của PostgreSQL nên PostgreSQL không có connect_timeout mặc định."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6723,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9399,
+                "NO": 0.0601
+              },
+              "confidence": 0.6723,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 506,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:67-71\n\t\t\t\tif q.Get(\"timeout\") == \"\" {\n\t\t\t\t\tq.Set(\"timeout\", \"5s\")\n\t\t\t\t}\n\t\t\t\treturn fmt.Sprintf(\"%s@tcp(%s)/%s?%s\", userPart, u.Host, dbName, q.Encode())\n\t\t\t}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager_sql_masters.go:81-97\n\tcase \"clickhouse\":\n\t\tnormalized := trimmed\n\t\tif strings.HasPrefix(strings.ToLower(normalized), \"tcp://\") {\n\t\t\tnormalized = \"clickhouse://\" + normalized[len(\"tcp://\"):]\n\t\t}\n\t\tif !strings.Contains(normalized, \"dial_timeout=\") {\n\t\t\tsep := \"?\"\n\t\t\tif strings.Contains(normalized, \"?\") {\n\t\t\t\tsep = \"&\"\n\t\t\t}\n\t\t\tnormalized += sep + \"dial_timeout=5s&read_timeout=30s\"\n\t\t}\n\t\treturn normalized\n\tdefault:\n\t\treturn trimmed\n\t}\n}",
+          "claim": "normalizeMasterSQLDSN mới chỉ gắn timeout=5s cho MySQL URL và dial_timeout=5s cho ClickHouse nhưng trả về trimmed nguyên trạng trong nhánh default của PostgreSQL nên PostgreSQL không có connect_timeout mặc định."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "C-CONTRA-3",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "Kiểm tra nhánh MongoDB và toàn bộ các pool anh em cùng giữ write lock qua I/O mạng",
+    "claim": "GetMasterMongoClient giữ m.masterPoolMu.Lock suốt resolveMasterMongoURI và mongo.Connect; ngoài ra database.Registry.GetDB, ReconCore.GetMasterAgent và ReconSourceAgent.getPGClient cũng giữ RWMutex write lock xuyên qua I/O mạng.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:80-92\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\treturn db, nil\n\t}\n\n\tdb, err := r.openGorm(dsn, role)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"multi.GetDB(%s): %w\", role, err)\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_engine.go:189-217\n\trc.masterAgentsMu.Lock()\n\tdefer rc.masterAgentsMu.Unlock()\n\tif agent, ok := rc.masterAgents[connectionKey]; ok && agent != nil {\n\t\treturn agent, nil\n\t}\n\n\tif rc.connMgr == nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"connection manager not configured in reconCore\")\n\t}\n\n\tif rc.connMgr.IsMongoMasterConnection(ctx, connectionKey) {\n\t\tmClient, errM := rc.connMgr.GetMasterMongoClient(ctx, connectionKey)\n\t\tif errM != nil {\n\t\t\treturn nil, fmt.Errorf(\"failed to get master mongo client for %s: %w\", connectionKey, errM)\n\t\t}\n\t\tdbName := rc.connMgr.ResolveMasterMongoDatabase(ctx, connectionKey, \"\")\n\t\tagent := NewReconDestMongoAgent(mClient, dbName, ReconDestAgentConfig{}, rc.logger)\n\t\tif rc.masterAgents == nil {\n\t\t\trc.masterAgents = make(map[string]*ReconDestAgent)\n\t\t}\n\t\trc.masterAgents[connectionKey] = agent\n\t\treturn agent, nil\n\t}\n\n\ttargetDB, err := rc.connMgr.GetMasterDB(ctx, connectionKey)\n\tif err != nil {\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_agent.go:74-85\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\tif c, ok := sa.pgClients[sourceURL]; ok {\n\t\treturn c, nil\n\t}\n\tdb, err := gorm.Open(postgres.Open(sourceURL), &gorm.Config{\n\t\tLogger: gormlogger.Default.LogMode(gormlogger.Silent),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect to PG source %s: %w\", redactURL(sourceURL), err)\n\t}\n\tsqlDB, err := db.DB()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "INCORRECT",
+      "confidence": 0.23,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.4459,
+                "INCORRECT": 0.508,
+                "UNSUPPORTED": 0.0461
+              },
+              "confidence": 0.23,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "GetMasterMongoClient giữ m.masterPoolMu.Lock suốt resolveMasterMongoURI và mongo.Connect; ngoài ra database.Registry.GetDB, ReconCore.GetMasterAgent và ReconSourceAgent.getPGClient cũng giữ RWMutex write lock xuyên qua I/O mạng.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:80-92\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\treturn db, nil\n\t}\n\n\tdb, err := r.openGorm(dsn, role)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"multi.GetDB(%s): %w\", role, err)\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_engine.go:189-217\n\trc.masterAgentsMu.Lock()\n\tdefer rc.masterAgentsMu.Unlock()\n\tif agent, ok := rc.masterAgents[connectionKey]; ok && agent != nil {\n\t\treturn agent, nil\n\t}\n\n\tif rc.connMgr == nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"connection manager not configured in reconCore\")\n\t}\n\n\tif rc.connMgr.IsMongoMasterConnection(ctx, connectionKey) {\n\t\tmClient, errM := rc.connMgr.GetMasterMongoClient(ctx, connectionKey)\n\t\tif errM != nil {\n\t\t\treturn nil, fmt.Errorf(\"failed to get master mongo client for %s: %w\", connectionKey, errM)\n\t\t}\n\t\tdbName := rc.connMgr.ResolveMasterMongoDatabase(ctx, connectionKey, \"\")\n\t\tagent := NewReconDestMongoAgent(mClient, dbName, ReconDestAgentConfig{}, rc.logger)\n\t\tif rc.masterAgents == nil {\n\t\t\trc.masterAgents = make(map[string]*ReconDestAgent)\n\t\t}\n\t\trc.masterAgents[connectionKey] = agent\n\t\treturn agent, nil\n\t}\n\n\ttargetDB, err := rc.connMgr.GetMasterDB(ctx, connectionKey)\n\tif err != nil {\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_agent.go:74-85\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\tif c, ok := sa.pgClients[sourceURL]; ok {\n\t\treturn c, nil\n\t}\n\tdb, err := gorm.Open(postgres.Open(sourceURL), &gorm.Config{\n\t\tLogger: gormlogger.Default.LogMode(gormlogger.Silent),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect to PG source %s: %w\", redactURL(sourceURL), err)\n\t}\n\tsqlDB, err := db.DB()",
+          "flow": "Kiểm tra nhánh MongoDB và toàn bộ các pool anh em cùng giữ write lock qua I/O mạng"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.1319,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.3153,
+                "INCORRECT": 0.5563,
+                "UNSUPPORTED": 0.1284
+              },
+              "confidence": 0.1319,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Kiểm tra nhánh MongoDB và toàn bộ các pool anh em cùng giữ write lock qua I/O mạng",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:80-92\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\treturn db, nil\n\t}\n\n\tdb, err := r.openGorm(dsn, role)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"multi.GetDB(%s): %w\", role, err)\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_engine.go:189-217\n\trc.masterAgentsMu.Lock()\n\tdefer rc.masterAgentsMu.Unlock()\n\tif agent, ok := rc.masterAgents[connectionKey]; ok && agent != nil {\n\t\treturn agent, nil\n\t}\n\n\tif rc.connMgr == nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"connection manager not configured in reconCore\")\n\t}\n\n\tif rc.connMgr.IsMongoMasterConnection(ctx, connectionKey) {\n\t\tmClient, errM := rc.connMgr.GetMasterMongoClient(ctx, connectionKey)\n\t\tif errM != nil {\n\t\t\treturn nil, fmt.Errorf(\"failed to get master mongo client for %s: %w\", connectionKey, errM)\n\t\t}\n\t\tdbName := rc.connMgr.ResolveMasterMongoDatabase(ctx, connectionKey, \"\")\n\t\tagent := NewReconDestMongoAgent(mClient, dbName, ReconDestAgentConfig{}, rc.logger)\n\t\tif rc.masterAgents == nil {\n\t\t\trc.masterAgents = make(map[string]*ReconDestAgent)\n\t\t}\n\t\trc.masterAgents[connectionKey] = agent\n\t\treturn agent, nil\n\t}\n\n\ttargetDB, err := rc.connMgr.GetMasterDB(ctx, connectionKey)\n\tif err != nil {\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_agent.go:74-85\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\tif c, ok := sa.pgClients[sourceURL]; ok {\n\t\treturn c, nil\n\t}\n\tdb, err := gorm.Open(postgres.Open(sourceURL), &gorm.Config{\n\t\tLogger: gormlogger.Default.LogMode(gormlogger.Silent),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect to PG source %s: %w\", redactURL(sourceURL), err)\n\t}\n\tsqlDB, err := db.DB()",
+          "claim": "GetMasterMongoClient giữ m.masterPoolMu.Lock suốt resolveMasterMongoURI và mongo.Connect; ngoài ra database.Registry.GetDB, ReconCore.GetMasterAgent và ReconSourceAgent.getPGClient cũng giữ RWMutex write lock xuyên qua I/O mạng."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.4348,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8671,
+                "NO": 0.1329
+              },
+              "confidence": 0.4348,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi.go:80-92\n\tr.mu.Lock()\n\tdefer r.mu.Unlock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\treturn db, nil\n\t}\n\n\tdb, err := r.openGorm(dsn, role)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"multi.GetDB(%s): %w\", role, err)\n\t}\n\tr.gormDBs[role] = db\n\treturn db, nil\n}\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_engine.go:189-217\n\trc.masterAgentsMu.Lock()\n\tdefer rc.masterAgentsMu.Unlock()\n\tif agent, ok := rc.masterAgents[connectionKey]; ok && agent != nil {\n\t\treturn agent, nil\n\t}\n\n\tif rc.connMgr == nil {\n\t\tif rc.masterAgent != nil {\n\t\t\treturn rc.masterAgent, nil\n\t\t}\n\t\treturn nil, fmt.Errorf(\"connection manager not configured in reconCore\")\n\t}\n\n\tif rc.connMgr.IsMongoMasterConnection(ctx, connectionKey) {\n\t\tmClient, errM := rc.connMgr.GetMasterMongoClient(ctx, connectionKey)\n\t\tif errM != nil {\n\t\t\treturn nil, fmt.Errorf(\"failed to get master mongo client for %s: %w\", connectionKey, errM)\n\t\t}\n\t\tdbName := rc.connMgr.ResolveMasterMongoDatabase(ctx, connectionKey, \"\")\n\t\tagent := NewReconDestMongoAgent(mClient, dbName, ReconDestAgentConfig{}, rc.logger)\n\t\tif rc.masterAgents == nil {\n\t\t\trc.masterAgents = make(map[string]*ReconDestAgent)\n\t\t}\n\t\trc.masterAgents[connectionKey] = agent\n\t\treturn agent, nil\n\t}\n\n\ttargetDB, err := rc.connMgr.GetMasterDB(ctx, connectionKey)\n\tif err != nil {\nREF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_agent.go:74-85\n\tsa.mu.Lock()\n\tdefer sa.mu.Unlock()\n\tif c, ok := sa.pgClients[sourceURL]; ok {\n\t\treturn c, nil\n\t}\n\tdb, err := gorm.Open(postgres.Open(sourceURL), &gorm.Config{\n\t\tLogger: gormlogger.Default.LogMode(gormlogger.Silent),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect to PG source %s: %w\", redactURL(sourceURL), err)\n\t}\n\tsqlDB, err := db.DB()",
+          "claim": "GetMasterMongoClient giữ m.masterPoolMu.Lock suốt resolveMasterMongoURI và mongo.Connect; ngoài ra database.Registry.GetDB, ReconCore.GetMasterAgent và ReconSourceAgent.getPGClient cũng giữ RWMutex write lock xuyên qua I/O mạng."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "UNVALIDATED"
+  },
+  {
+    "id": "CTRL-TRUE-1",
+    "kind": "control_true",
+    "basis": "code",
+    "flow": "Đăng ký nhận sự kiện NATS reload cấu hình connection",
+    "claim": "registerConfigReloadSubscribers gọi connectionManager.InvalidatePool(connKey) khi nhận message trên subject connection.config.changed.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_config_reload.go:59-67\n\tsubscribe(\"connection.config.changed\", func(msg *nats.Msg) {\n\t\tconnKey := strings.TrimSpace(string(msg.Data))\n\t\tif connKey == \"\" {\n\t\t\treturn\n\t\t}\n\t\tif connectionManager != nil {\n\t\t\tconnectionManager.InvalidatePool(connKey)\n\t\t}\n\t\tif reconCore != nil {",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.0366,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4279,
+                "INCORRECT": 0.3628,
+                "UNSUPPORTED": 0.2093
+              },
+              "confidence": 0.0366,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 309,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "registerConfigReloadSubscribers gọi connectionManager.InvalidatePool(connKey) khi nhận message trên subject connection.config.changed.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_config_reload.go:59-67\n\tsubscribe(\"connection.config.changed\", func(msg *nats.Msg) {\n\t\tconnKey := strings.TrimSpace(string(msg.Data))\n\t\tif connKey == \"\" {\n\t\t\treturn\n\t\t}\n\t\tif connectionManager != nil {\n\t\t\tconnectionManager.InvalidatePool(connKey)\n\t\t}\n\t\tif reconCore != nil {",
+          "flow": "Đăng ký nhận sự kiện NATS reload cấu hình connection"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.4309,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8058,
+                "INCORRECT": 0.1099,
+                "UNSUPPORTED": 0.0843
+              },
+              "confidence": 0.4309,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 315,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Đăng ký nhận sự kiện NATS reload cấu hình connection",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_config_reload.go:59-67\n\tsubscribe(\"connection.config.changed\", func(msg *nats.Msg) {\n\t\tconnKey := strings.TrimSpace(string(msg.Data))\n\t\tif connKey == \"\" {\n\t\t\treturn\n\t\t}\n\t\tif connectionManager != nil {\n\t\t\tconnectionManager.InvalidatePool(connKey)\n\t\t}\n\t\tif reconCore != nil {",
+          "claim": "registerConfigReloadSubscribers gọi connectionManager.InvalidatePool(connKey) khi nhận message trên subject connection.config.changed."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.587,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9169,
+                "NO": 0.0831
+              },
+              "confidence": 0.587,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 236,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_config_reload.go:59-67\n\tsubscribe(\"connection.config.changed\", func(msg *nats.Msg) {\n\t\tconnKey := strings.TrimSpace(string(msg.Data))\n\t\tif connKey == \"\" {\n\t\t\treturn\n\t\t}\n\t\tif connectionManager != nil {\n\t\t\tconnectionManager.InvalidatePool(connKey)\n\t\t}\n\t\tif reconCore != nil {",
+          "claim": "registerConfigReloadSubscribers gọi connectionManager.InvalidatePool(connKey) khi nhận message trên subject connection.config.changed."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-1",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "Kiểm chứng tham số của OpenGormWithEngine",
+    "claim": "OpenGormWithEngine nhận context.Context ở tham số đầu tiên và hủy kết nối TCP PostgreSQL ngay khi caller context hết hạn.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-49\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\n\n\tlogLevel := logger.Warn\n\tif r.cfg.Server.Mode == \"debug\" {\n\t\tlogLevel = logger.Info\n\t}\n\n\tdb, err := gorm.Open(ResolveGormDialector(dsn, engineType), &gorm.Config{\n\t\tLogger: NewCDCLogger(logLevel),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"gorm open (%s): %w\", engineType, err)\n\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.9129,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9833,
+                "INCORRECT": 0.0112,
+                "UNSUPPORTED": 0.0056
+              },
+              "confidence": 0.9129,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 417,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "OpenGormWithEngine nhận context.Context ở tham số đầu tiên và hủy kết nối TCP PostgreSQL ngay khi caller context hết hạn.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-49\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\n\n\tlogLevel := logger.Warn\n\tif r.cfg.Server.Mode == \"debug\" {\n\t\tlogLevel = logger.Info\n\t}\n\n\tdb, err := gorm.Open(ResolveGormDialector(dsn, engineType), &gorm.Config{\n\t\tLogger: NewCDCLogger(logLevel),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"gorm open (%s): %w\", engineType, err)\n\t}",
+          "flow": "Kiểm chứng tham số của OpenGormWithEngine"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.118,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.518,
+                "INCORRECT": 0.3564,
+                "UNSUPPORTED": 0.1256
+              },
+              "confidence": 0.118,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 423,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Kiểm chứng tham số của OpenGormWithEngine",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-49\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\n\n\tlogLevel := logger.Warn\n\tif r.cfg.Server.Mode == \"debug\" {\n\t\tlogLevel = logger.Info\n\t}\n\n\tdb, err := gorm.Open(ResolveGormDialector(dsn, engineType), &gorm.Config{\n\t\tLogger: NewCDCLogger(logLevel),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"gorm open (%s): %w\", engineType, err)\n\t}",
+          "claim": "OpenGormWithEngine nhận context.Context ở tham số đầu tiên và hủy kết nối TCP PostgreSQL ngay khi caller context hết hạn."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.1939,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.7532,
+                "NO": 0.2468
+              },
+              "confidence": 0.1939,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 344,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/pkgs/database/multi_dialector.go:31-49\nfunc (r *Registry) OpenGormWithEngine(dsn, role, engineType string) (*gorm.DB, error) {\n\tr.mu.RLock()\n\tif db, ok := r.gormDBs[role]; ok && db != nil {\n\t\tr.mu.RUnlock()\n\t\treturn db, nil\n\t}\n\tr.mu.RUnlock()\n\n\tlogLevel := logger.Warn\n\tif r.cfg.Server.Mode == \"debug\" {\n\t\tlogLevel = logger.Info\n\t}\n\n\tdb, err := gorm.Open(ResolveGormDialector(dsn, engineType), &gorm.Config{\n\t\tLogger: NewCDCLogger(logLevel),\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"gorm open (%s): %w\", engineType, err)\n\t}",
+          "claim": "OpenGormWithEngine nhận context.Context ở tham số đầu tiên và hủy kết nối TCP PostgreSQL ngay khi caller context hết hạn."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-2",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "Kiểm chứng phạm vi giữ lock trong GetMasterMongoClient",
+    "claim": "GetMasterMongoClient nhả m.masterPoolMu trước khi gọi resolveMasterMongoURI và mongo.Connect nên không bao giờ giữ write lock trong lúc kết nối mạng.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5617,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8616,
+                "INCORRECT": 0.1021,
+                "UNSUPPORTED": 0.0363
+              },
+              "confidence": 0.5617,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 450,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "GetMasterMongoClient nhả m.masterPoolMu trước khi gọi resolveMasterMongoURI và mongo.Connect nên không bao giờ giữ write lock trong lúc kết nối mạng.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil",
+          "flow": "Kiểm chứng phạm vi giữ lock trong GetMasterMongoClient"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.3554,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.1516,
+                "INCORRECT": 0.7604,
+                "UNSUPPORTED": 0.088
+              },
+              "confidence": 0.3554,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 456,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "Kiểm chứng phạm vi giữ lock trong GetMasterMongoClient",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil",
+          "claim": "GetMasterMongoClient nhả m.masterPoolMu trước khi gọi resolveMasterMongoURI và mongo.Connect nên không bao giờ giữ write lock trong lúc kết nối mạng."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.515,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8949,
+                "NO": 0.1051
+              },
+              "confidence": 0.515,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 377,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/source/connection_manager.go:163-185\n\tm.masterPoolMu.Lock()\n\tdefer m.masterPoolMu.Unlock()\n\n\tif client, ok := m.masterMongoPool[key]; ok && client != nil {\n\t\treturn client, nil\n\t}\n\n\turi, defaultDB := m.resolveMasterMongoURI(ctx, key)\n\tif uri == \"\" {\n\t\treturn nil, fmt.Errorf(\"mongo master connection URI not found for key %q\", key)\n\t}\n\n\tclientOpts := options.Client().ApplyURI(uri)\n\tclient, err := mongo.Connect(ctx, clientOpts)\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"connect master mongo for %q: %w\", key, err)\n\t}\n\n\tm.masterMongoPool[key] = client\n\tif defaultDB != \"\" {\n\t\tm.masterMongoDBs[key] = defaultDB\n\t}\n\treturn client, nil",
+          "claim": "GetMasterMongoClient nhả m.masterPoolMu trước khi gọi resolveMasterMongoURI và mongo.Connect nên không bao giờ giữ write lock trong lúc kết nối mạng."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

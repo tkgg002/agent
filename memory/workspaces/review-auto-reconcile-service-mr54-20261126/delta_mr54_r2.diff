@@ -1,0 +1,768 @@
+diff --git a/config/config-sample.yml b/config/config-sample.yml
+index 92175e9..e99a99b 100644
+--- a/config/config-sample.yml
++++ b/config/config-sample.yml
+@@ -30,10 +30,6 @@ moleculer:
+   namespace: GOOPAY-CORE
+   nodeName: auto-recon-service
+   logLevel: warn
+-  # Tran cho MOI loi goi action ra service khac. Mac dinh cua gp-moleculer la
+-  # 3s -- qua ngan cho approval-service.createApproval, va timeout o do de lai
+-  # approval 06RS mo coi. Rong thi BuildConfig dung 30s.
+-  requestTimeout: 30s
+   waitForDependenciesTimeout: 60s
+ 
+ configService:
+diff --git a/go.mod b/go.mod
+index bf2cb3a..d016fde 100644
+--- a/go.mod
++++ b/go.mod
+@@ -17,6 +17,7 @@ require (
+ 	github.com/shopspring/decimal v1.4.0
+ 	github.com/spf13/viper v1.19.0
+ 	github.com/square/go-jose/v3 v3.0.0-20200630053402-0a67ce9b0693
++	github.com/xuri/excelize/v2 v2.10.0
+ 	gitlab.goopay.vn/core/go-log v0.0.0-20240912034520-9889201e6e73
+ 	gitlab.goopay.vn/goopay-services/gp-moleculer v0.0.0-20260702070503-c3649d10748e
+ 	golang.org/x/crypto v0.54.0
+@@ -71,6 +72,8 @@ require (
+ 	github.com/prometheus/client_model v0.6.1 // indirect
+ 	github.com/prometheus/common v0.53.0 // indirect
+ 	github.com/prometheus/procfs v0.13.0 // indirect
++	github.com/richardlehane/mscfb v1.0.4 // indirect
++	github.com/richardlehane/msoleps v1.0.4 // indirect
+ 	github.com/sagikazarmark/locafero v0.4.0 // indirect
+ 	github.com/sagikazarmark/slog-shim v0.1.0 // indirect
+ 	github.com/segmentio/asm v1.2.0 // indirect
+@@ -86,10 +89,13 @@ require (
+ 	github.com/tidwall/match v1.1.1 // indirect
+ 	github.com/tidwall/pretty v1.2.0 // indirect
+ 	github.com/tidwall/sjson v1.0.4 // indirect
++	github.com/tiendc/go-deepcopy v1.7.1 // indirect
+ 	github.com/tklauser/go-sysconf v0.3.13 // indirect
+ 	github.com/tklauser/numcpus v0.7.0 // indirect
+ 	github.com/valyala/bytebufferpool v1.0.0 // indirect
+ 	github.com/valyala/fasttemplate v1.2.2 // indirect
++	github.com/xuri/efp v0.0.1 // indirect
++	github.com/xuri/nfp v0.0.2-0.20250530014748-2ddeb826f9a9 // indirect
+ 	github.com/yusufpapurcu/wmi v1.2.4 // indirect
+ 	go.etcd.io/bbolt v1.5.0 // indirect
+ 	go.mongodb.org/mongo-driver v1.14.0 // indirect
+diff --git a/internal/infrastructure/approval/client.go b/internal/infrastructure/approval/client.go
+index 4207c52..e07f045 100644
+--- a/internal/infrastructure/approval/client.go
++++ b/internal/infrastructure/approval/client.go
+@@ -19,7 +19,9 @@ import (
+ 	"auto-recon-service/internal/domain/entities"
+ 
+ 	"github.com/google/wire"
++	moleculerlib "gitlab.goopay.vn/goopay-services/gp-moleculer"
+ 	"gitlab.goopay.vn/goopay-services/gp-moleculer/broker"
++	"gitlab.goopay.vn/goopay-services/gp-moleculer/payload"
+ )
+ 
+ var Set = wire.NewSet(NewReader, NewSubmitter)
+@@ -126,7 +128,31 @@ func callApproval(ctx context.Context, brk *broker.ServiceBroker, cfg *config.Ap
+ 	default:
+ 	}
+ 
+-	res := <-brk.Call(full, params)
++	// brk.Call tự chặn đồng bộ bên trong (registry.LoadBalanceCall nhận trước
++	// khi trả channel), không nhận ctx của caller -- select thẳng trên kênh nó
++	// trả về sẽ không bao giờ thấy ctx.Done() trước khi cuộc gọi đã xong. Chạy
++	// trong goroutine riêng để hàm này trả quyền điều khiển ngay khi ctx bị
++	// huỷ (vd lease hết hạn giữa chừng), dù request NATS phía dưới vẫn tự chạy
++	// tới hết (bị chặn trên bởi timeout 30s riêng của broker, defaultRequestTimeout).
++	resultCh := make(chan moleculerlib.Payload, 1)
++	go func() {
++		// brk.Call panic nếu broker chưa start (boot/shutdown) -- panic trong
++		// goroutine tách rời này không middleware nào bắt được, sẽ sập cả
++		// process thay vì trả lỗi 500 bình thường.
++		defer func() {
++			if r := recover(); r != nil {
++				resultCh <- payload.Error(fmt.Sprintf("call %s panicked: %v", full, r))
++			}
++		}()
++		resultCh <- (<-brk.Call(full, params))
++	}()
++
++	var res moleculerlib.Payload
++	select {
++	case res = <-resultCh:
++	case <-ctx.Done():
++		return ctx.Err()
++	}
+ 	if res.IsError() {
+ 		return fmt.Errorf("call %s: %w", full, res.Error())
+ 	}
+diff --git a/internal/infrastructure/approval/submitter.go b/internal/infrastructure/approval/submitter.go
+index ea77b14..7bdb467 100644
+--- a/internal/infrastructure/approval/submitter.go
++++ b/internal/infrastructure/approval/submitter.go
+@@ -36,6 +36,15 @@ type submitApprovalResult struct {
+ }
+ 
+ func (s *submitter) SubmitPeriodApproval(ctx context.Context, req entities.SubmitPeriodApprovalRequest) (string, error) {
++	// createApproval/submitApproval là GHI, không phải đọc: huỷ ctx giữa chừng
++	// (Echo RequestTimeout, hay lease mất) không huỷ được request NATS đã bay
++	// đi -- approval-service vẫn tạo/nộp 06RS thật, chỉ là người gọi không
++	// nhận được approvalId/approvalNo để lưu lại, nên lần gọi lại sau tạo
++	// THÊM một yêu cầu 06RS thứ hai (đúng lỗi Quy tắc 1 mà huỷ bù ở service.go
++	// phải chặn). Bỏ huỷ của caller, giữ trần 30s riêng của broker
++	// (defaultRequestTimeout) làm giới hạn duy nhất cho hai lời gọi này.
++	ctx = context.WithoutCancel(ctx)
++
+ 	// The Moleculer serializer treats json.RawMessage as a byte slice.
+ 	initialState := map[string]any{
+ 		"partnerCode": req.PartnerCode,
+@@ -75,6 +84,11 @@ func (s *submitter) SubmitPeriodApproval(ctx context.Context, req entities.Submi
+ // nên huỷ được ở mọi bước chưa kết thúc; một approval đã kết thúc thì
+ // approval-service từ chối và lỗi đó trả về nguyên văn cho người gọi.
+ func (s *submitter) CancelPeriodApproval(ctx context.Context, approvalNo string) error {
++	// Cùng lý do với SubmitPeriodApproval: CancelPeriodApproval thường được
++	// gọi làm bù khi ctx của caller ĐÃ huỷ (Save lỗi do mất lease/timeout) --
++	// nếu vẫn dùng ctx đó, request huỷ không bao giờ bay đi được, và approval
++	// mồ côi mà huỷ bù lẽ ra phải dọn thì vẫn còn treo.
++	ctx = context.WithoutCancel(ctx)
+ 	approvalNo = strings.TrimSpace(approvalNo)
+ 	if approvalNo == "" {
+ 		return fmt.Errorf("cancelApproval: approvalNo is required")
+diff --git a/internal/infrastructure/merchant/client.go b/internal/infrastructure/merchant/client.go
+index a55e664..c87e04c 100644
+--- a/internal/infrastructure/merchant/client.go
++++ b/internal/infrastructure/merchant/client.go
+@@ -11,7 +11,9 @@ import (
+ 	"auto-recon-service/internal/domain/entities"
+ 
+ 	"github.com/google/wire"
++	moleculerlib "gitlab.goopay.vn/goopay-services/gp-moleculer"
+ 	"gitlab.goopay.vn/goopay-services/gp-moleculer/broker"
++	"gitlab.goopay.vn/goopay-services/gp-moleculer/payload"
+ )
+ 
+ var Set = wire.NewSet(NewReader)
+@@ -61,7 +63,27 @@ func (r *reader) TaxCode(ctx context.Context, merchantCode string) (string, erro
+ 	}
+ 
+ 	action := r.serviceName() + ".getDetailMerchantByCode"
+-	res := <-r.broker.Call(action, map[string]any{"merchantCode": merchantCode})
++	// Xem callApproval (internal/infrastructure/approval/client.go) -- chạy
++	// trong goroutine riêng để ctx.Done() cắt được việc chờ, dù r.broker.Call
++	// tự chặn bên trong và không nhận ctx của caller.
++	resultCh := make(chan moleculerlib.Payload, 1)
++	go func() {
++		// broker.Call panic nếu broker chưa start -- không để panic đó sập
++		// process từ trong goroutine tách rời.
++		defer func() {
++			if rec := recover(); rec != nil {
++				resultCh <- payload.Error(fmt.Sprintf("call %s panicked: %v", action, rec))
++			}
++		}()
++		resultCh <- (<-r.broker.Call(action, map[string]any{"merchantCode": merchantCode}))
++	}()
++
++	var res moleculerlib.Payload
++	select {
++	case res = <-resultCh:
++	case <-ctx.Done():
++		return "", ctx.Err()
++	}
+ 	if res.IsError() {
+ 		return "", fmt.Errorf("call %s: %w", action, res.Error())
+ 	}
+diff --git a/internal/infrastructure/moleculer/broker.go b/internal/infrastructure/moleculer/broker.go
+index 7382e54..cd4e880 100644
+--- a/internal/infrastructure/moleculer/broker.go
++++ b/internal/infrastructure/moleculer/broker.go
+@@ -114,6 +114,7 @@ func NewLocalServiceSchema(serviceName string, app *importapp.Application) molec
+ 			action("getReconcilePeriodDetail", getReconcilePeriodDetailAction()),
+ 			action("recreateReconcilePeriod", recreateReconcilePeriodAction()),
+ 			action("cancelReconcilePeriod", cancelReconcilePeriodAction()),
++			action("submitReconcilePeriodApproval", submitReconcilePeriodApprovalAction()),
+ 			action("onReconcilePeriodApproved", onReconcilePeriodApprovedAction()),
+ 			action("onReconcilePeriodRejected", onReconcilePeriodRejectedAction()),
+ 		},
+@@ -325,14 +326,19 @@ func getReconcilePeriodDetailAction() moleculerlib.ActionHandler {
+ 	}
+ }
+ 
++// recreateReconcilePeriodAction, cancelReconcilePeriodAction: createdBy/
++// cancelledBy đọc qua actorFromContext (ctx.Meta().user.userName), không
++// phải từ params -- hai action này do người CMS bấm, nên tên người thực
++// hiện phải là actor đã xác thực của chính request, không phải chuỗi client
++// tự gửi lên (giả mạo được "ai huỷ/ai lập lại" trên một kỳ quyết toán).
+ func recreateReconcilePeriodAction() moleculerlib.ActionHandler {
+-	return func(_ moleculerlib.Context, params moleculerlib.Payload) interface{} {
++	return func(ctx moleculerlib.Context, params moleculerlib.Payload) interface{} {
+ 		if reconcilePeriodApp == nil {
+ 			return rs.Failed("reconcile period not ready")
+ 		}
+ 		result, err := reconcilePeriodApp.Commands.RecreatePeriodHandler.Handle(context.Background(), reconcileperioddto.RecreatePeriodCommand{
+ 			PeriodCode: payloadString(params, "periodCode"),
+-			CreatedBy:  payloadString(params, "createdBy"),
++			CreatedBy:  actorFromContext(ctx),
+ 		})
+ 		if err != nil {
+ 			return rs.Failed(err.Error())
+@@ -342,14 +348,14 @@ func recreateReconcilePeriodAction() moleculerlib.ActionHandler {
+ }
+ 
+ func cancelReconcilePeriodAction() moleculerlib.ActionHandler {
+-	return func(_ moleculerlib.Context, params moleculerlib.Payload) interface{} {
++	return func(ctx moleculerlib.Context, params moleculerlib.Payload) interface{} {
+ 		if reconcilePeriodApp == nil {
+ 			return rs.Failed("reconcile period not ready")
+ 		}
+ 		result, err := reconcilePeriodApp.Commands.CancelPeriodHandler.Handle(context.Background(), reconcileperioddto.CancelPeriodCommand{
+ 			PeriodCode:  payloadString(params, "periodCode"),
+ 			Reason:      payloadString(params, "reason"),
+-			CancelledBy: payloadString(params, "cancelledBy"),
++			CancelledBy: actorFromContext(ctx),
+ 		})
+ 		if err != nil {
+ 			return rs.Failed(err.Error())
+@@ -358,6 +364,27 @@ func cancelReconcilePeriodAction() moleculerlib.ActionHandler {
+ 	}
+ }
+ 
++// submitReconcilePeriodApprovalAction là lối CMS gọi thủ công SubmitPeriodApproval
++// (GP2-5648) -- trước MR này chỉ có route HTTP cho n8n (xem
++// reconcileperiod/handler.go), nên một kỳ CREATED mà bước gửi duyệt tự động
++// lỗi giữa chừng (RecreatePeriod, hoặc n8n downtime sau CreatePeriod) sẽ kẹt
++// vĩnh viễn, không có cách nào gọi lại từ CMS. Idempotent sẵn trong
++// submitApprovalLocked (period đã có approval_no thì trả lại kỳ hiện tại,
++// không gửi yêu cầu thứ hai).
++func submitReconcilePeriodApprovalAction() moleculerlib.ActionHandler {
++	return func(_ moleculerlib.Context, params moleculerlib.Payload) interface{} {
++		if reconcilePeriodApp == nil {
++			return rs.Failed("reconcile period not ready")
++		}
++		result, err := reconcilePeriodApp.Commands.SubmitPeriodApprovalHandler.Handle(context.Background(),
++			payloadString(params, "periodCode"))
++		if err != nil {
++			return rs.Failed(err.Error())
++		}
++		return rs.Success(result)
++	}
++}
++
+ // onReconcilePeriodApprovedAction/onReconcilePeriodRejectedAction: callback
+ // của action_template 06RS_period_approved/06RS_period_rejected
+ // (approval-service/migrations/adjust_005_register_06rs_callback.sql) --
+diff --git a/internal/infrastructure/repository/fee_row_repository.go b/internal/infrastructure/repository/fee_row_repository.go
+index b6389a6..9f75c70 100644
+--- a/internal/infrastructure/repository/fee_row_repository.go
++++ b/internal/infrastructure/repository/fee_row_repository.go
+@@ -334,18 +334,20 @@ func foldFeeRows(rows []feeRowView, capacity int) map[string]entities.FeeSummary
+ }
+ 
+ // SumFeeForPeriod cộng fee_amount của các dòng phí thuộc mode đã cho, trên
+-// những giao dịch MATCHED của merchant trong [from, to).
++// những giao dịch của merchant trong [from, to).
+ //
+ // Đọc qua v_fee_rows (FINAL, is_deleted = 0): fee_rows là ReplacingMergeTree
+ // nên đọc thẳng sẽ nhân một khoản phí lên theo số lần nó được tính lại.
+ // Chỉ cộng status mang tiền phí thật (feeRowPricedStatuses): NO_RULE là dòng
+ // đánh dấu không có rule, SETTLED/RECALCULATED thuộc vòng đời sau.
+-func (r *feeRowRepository) SumFeeForPeriod(ctx context.Context, merchantCodes []string, from, to time.Time, mode, feeDirection string) (decimal.Decimal, error) {
++//
++// includeSettled: xem settlementSourceTransactions.
++func (r *feeRowRepository) SumFeeForPeriod(ctx context.Context, merchantCodes []string, from, to time.Time, mode, feeDirection string, includeSettled bool) (decimal.Decimal, error) {
+ 	var out struct{ Total string }
+ 	if len(merchantCodes) == 0 {
+ 		return decimal.Zero, nil
+ 	}
+-	tx := monthlyFeeTransactions(r.ch.DB().WithContext(ctx), from, to, merchantCodes).
++	tx := settlementSourceTransactions(r.ch.DB().WithContext(ctx), from, to, merchantCodes, includeSettled).
+ 		Joins("INNER JOIN "+feeRowsView+" AS f ON f.goopay_code = m.goopay_code").
+ 		Where("f.mode = ?", mode).
+ 		Where("f.status IN ?", feeRowPricedStatuses)
+diff --git a/internal/infrastructure/repository/merchant_reconcile_repository.go b/internal/infrastructure/repository/merchant_reconcile_repository.go
+index f6e3fc9..b2ca2de 100644
+--- a/internal/infrastructure/repository/merchant_reconcile_repository.go
++++ b/internal/infrastructure/repository/merchant_reconcile_repository.go
+@@ -230,15 +230,17 @@ func nullIfEmpty(s string) any {
+ // Thiếu REFUND_CASHIN là tiền hoàn bị cộng thành doanh thu.
+ var refundTransTypes = []string{"REFUND", "REFUND_CASHIN"}
+ 
+-// SumMatchedPayAmount cộng giá trị các giao dịch MATCHED của merchant trong
+-// [from, to), bỏ giao dịch hoàn. Dùng chung helper khử trùng dòng pipeline với
+-// phần tính phí, nên một giao dịch được nhiều run ghi lại chỉ tính một lần.
+-func (r *merchantReconcileRepository) SumMatchedPayAmount(ctx context.Context, merchantCodes []string, from, to time.Time) (decimal.Decimal, error) {
++// SumMatchedPayAmount cộng giá trị các giao dịch của merchant trong [from,
++// to), bỏ giao dịch hoàn. Dùng chung helper khử trùng dòng pipeline với phần
++// tính phí, nên một giao dịch được nhiều run ghi lại chỉ tính một lần.
++//
++// includeSettled: xem settlementSourceTransactions.
++func (r *merchantReconcileRepository) SumMatchedPayAmount(ctx context.Context, merchantCodes []string, from, to time.Time, includeSettled bool) (decimal.Decimal, error) {
+ 	var out struct{ Total string }
+ 	if len(merchantCodes) == 0 {
+ 		return decimal.Zero, nil
+ 	}
+-	err := monthlyFeeTransactions(r.ch.DB().WithContext(ctx), from, to, merchantCodes).
++	err := settlementSourceTransactions(r.ch.DB().WithContext(ctx), from, to, merchantCodes, includeSettled).
+ 		Where("m.trans_type NOT IN ?", refundTransTypes).
+ 		Select("toString(sum(m.amount)) AS total").
+ 		Scan(&out).Error
+@@ -248,21 +250,22 @@ func (r *merchantReconcileRepository) SumMatchedPayAmount(ctx context.Context, m
+ 	return parseDecimalTotal(out.Total)
+ }
+ 
+-// SumMatchedRefundAmount cộng giá trị giao dịch hoàn MATCHED của merchant
+-// trong [from, to) -- vế trừ của MATCHED_REFUND_AMOUNT trong công thức chốt số.
++// SumMatchedRefundAmount cộng giá trị giao dịch hoàn của merchant trong
++// [from, to) -- vế trừ của MATCHED_REFUND_AMOUNT trong công thức chốt số.
+ //
+ // Đối xứng với SumMatchedPayAmount: cùng helper khử trùng dòng pipeline, cùng
+ // danh sách refundTransTypes, chỉ đảo chiều bộ lọc. Hai hàm cộng lại đúng bằng
+-// tổng giao dịch MATCHED của kỳ, không sót và không đếm hai lần.
++// tổng giao dịch của kỳ, không sót và không đếm hai lần.
+ //
+ // Ghép vào kỳ theo reconcile_date giống vế thu: PRD lấy giao dịch theo ngày
+-// đối soát mà nó thành MATCHED, không theo ngày tạo.
+-func (r *merchantReconcileRepository) SumMatchedRefundAmount(ctx context.Context, merchantCodes []string, from, to time.Time) (decimal.Decimal, error) {
++// đối soát mà nó thành MATCHED, không theo ngày tạo. includeSettled: xem
++// settlementSourceTransactions.
++func (r *merchantReconcileRepository) SumMatchedRefundAmount(ctx context.Context, merchantCodes []string, from, to time.Time, includeSettled bool) (decimal.Decimal, error) {
+ 	var out struct{ Total string }
+ 	if len(merchantCodes) == 0 {
+ 		return decimal.Zero, nil
+ 	}
+-	err := monthlyFeeTransactions(r.ch.DB().WithContext(ctx), from, to, merchantCodes).
++	err := settlementSourceTransactions(r.ch.DB().WithContext(ctx), from, to, merchantCodes, includeSettled).
+ 		Where("m.trans_type IN ?", refundTransTypes).
+ 		Select("toString(sum(m.amount)) AS total").
+ 		Scan(&out).Error
+diff --git a/internal/infrastructure/repository/reconcile_period_repository.go b/internal/infrastructure/repository/reconcile_period_repository.go
+index 7eefac1..93acf6c 100644
+--- a/internal/infrastructure/repository/reconcile_period_repository.go
++++ b/internal/infrastructure/repository/reconcile_period_repository.go
+@@ -357,6 +357,23 @@ func periodTransactions(db *gorm.DB, from, to time.Time, merchantCodes []string)
+ 		Where("m.reconcile_status IN ?", periodTransactionStatuses)
+ }
+ 
++// settlementSourceTransactions là nguồn của SumMatchedPayAmount,
++// SumMatchedRefundAmount và SumFeeForPeriod khi ba hàm đó phục vụ
++// SettlementAmount của Kỳ đối soát (settlementconfig.resolveMetrics).
++//
++// includeSettled=true dùng đúng periodTransactionStatuses (MATCHED+SETTLED)
++// -- cùng tập mà periodTransactions chụp vào Bảng kê ([A]/[B]) -- để quyết
++// toán không cộng hẹp hơn báo cáo khi kỳ lập lại chụp giao dịch đã SETTLED
++// (GP2-5648 RecreatePeriod). includeSettled=false giữ nguyên
++// monthlyFeeTransactions (chỉ MATCHED) cho endpoint preview GP2-5258 và kỳ
++// tính phí tháng -- hai thứ không liên quan tới ticket lập kỳ.
++func settlementSourceTransactions(db *gorm.DB, from, to time.Time, merchantCodes []string, includeSettled bool) *gorm.DB {
++	if includeSettled {
++		return periodTransactions(db, from, to, merchantCodes)
++	}
++	return monthlyFeeTransactions(db, from, to, merchantCodes)
++}
++
+ // ListTransactionDetails trả dòng đầy đủ của các goopay_code đã chụp vào một
+ // kỳ -- sheet Data của file Bảng kê (GP2-5648). merchantCodes rỗng vì các mã
+ // đã biết chính xác qua goopayCodes (bản chụp của kỳ), không cần tái tra cứu
+diff --git a/internal/infrastructure/storage/client.go b/internal/infrastructure/storage/client.go
+index 94f3d1f..b6d6989 100644
+--- a/internal/infrastructure/storage/client.go
++++ b/internal/infrastructure/storage/client.go
+@@ -22,15 +22,19 @@ import (
+ 	"bytes"
+ 	"context"
+ 	"encoding/json"
++	"errors"
+ 	"fmt"
+ 	"net/http"
++	"net/url"
+ 	"time"
+ 
+ 	"auto-recon-service/config"
+ 	"auto-recon-service/internal/domain/entities"
+ 
+ 	"github.com/google/wire"
++	moleculerlib "gitlab.goopay.vn/goopay-services/gp-moleculer"
+ 	"gitlab.goopay.vn/goopay-services/gp-moleculer/broker"
++	"gitlab.goopay.vn/goopay-services/gp-moleculer/payload"
+ )
+ 
+ var Set = wire.NewSet(NewUploader)
+@@ -131,11 +135,31 @@ func (u *uploader) presign(ctx context.Context, filename string) (*presignedUplo
+ 	}
+ 
+ 	action := u.serviceName() + ".getPresignedUploadUrlS3"
+-	res := <-u.broker.Call(action, map[string]any{
+-		"filename":  filename,
+-		"mimetype":  xlsxContentType,
+-		"keyPrefix": u.keyPrefix(),
+-	})
++	// Xem callApproval (internal/infrastructure/approval/client.go) -- chạy
++	// trong goroutine riêng để ctx.Done() cắt được việc chờ, dù u.broker.Call
++	// tự chặn bên trong và không nhận ctx của caller.
++	resultCh := make(chan moleculerlib.Payload, 1)
++	go func() {
++		// broker.Call panic nếu broker chưa start -- không để panic đó sập
++		// process từ trong goroutine tách rời.
++		defer func() {
++			if rec := recover(); rec != nil {
++				resultCh <- payload.Error(fmt.Sprintf("call %s panicked: %v", action, rec))
++			}
++		}()
++		resultCh <- (<-u.broker.Call(action, map[string]any{
++			"filename":  filename,
++			"mimetype":  xlsxContentType,
++			"keyPrefix": u.keyPrefix(),
++		}))
++	}()
++
++	var res moleculerlib.Payload
++	select {
++	case res = <-resultCh:
++	case <-ctx.Done():
++		return nil, ctx.Err()
++	}
+ 	if res.IsError() {
+ 		return nil, fmt.Errorf("call %s: %w", action, res.Error())
+ 	}
+@@ -173,7 +197,9 @@ func parsePresignResponse(action, filename string, raw []byte) (*presignedUpload
+ func (u *uploader) put(ctx context.Context, target *presignedUpload, content []byte) (retryable bool, err error) {
+ 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, target.URL, bytes.NewReader(content))
+ 	if err != nil {
+-		return false, fmt.Errorf("storage-gateway: build PUT request: %w", err)
++		// http.NewRequestWithContext cũng trả *url.Error khi URL không parse
++		// được -- cùng rủi ro lộ URL đã ký như nhánh client.Do bên dưới.
++		return false, fmt.Errorf("storage-gateway: build PUT request: %w", unwrapURLError(err))
+ 	}
+ 	req.ContentLength = int64(len(content))
+ 	contentType := target.ContentType
+@@ -187,7 +213,12 @@ func (u *uploader) put(ctx context.Context, target *presignedUpload, content []b
+ 
+ 	resp, err := u.client.Do(req)
+ 	if err != nil {
+-		return true, fmt.Errorf("storage-gateway: PUT failed: %w", err)
++		// KHÔNG wrap err thô: lỗi mạng của http.Client.Do là *url.Error, mà
++		// Error() in nguyên văn URL đã ký -- target.URL còn hạn và còn
++		// X-Amz-Signature. Log tập trung (gplog.Errorf ở handler.go) đọc được
++		// %w này thì ai đọc log cũng ghi đè được file .xlsx trên S3. Chỉ giữ
++		// nguyên nhân gốc (timeout/connection refused/...), bỏ URL.
++		return true, fmt.Errorf("storage-gateway: PUT %s failed: %w", target.Key, unwrapURLError(err))
+ 	}
+ 	defer resp.Body.Close()
+ 
+@@ -201,3 +232,14 @@ func (u *uploader) put(ctx context.Context, target *presignedUpload, content []b
+ 		resp.StatusCode >= http.StatusInternalServerError
+ 	return retryable, fmt.Errorf("storage-gateway: PUT %s status %d", target.Key, resp.StatusCode)
+ }
++
++// unwrapURLError bóc nguyên nhân gốc khỏi *url.Error của http.Client.Do,
++// bỏ URL mà *url.Error.Error() in kèm (đã ký, còn hạn). Không phải *url.Error
++// thì trả nguyên err -- chỉ http.Client.Do mới đảm bảo bọc kiểu này.
++func unwrapURLError(err error) error {
++	var uerr *url.Error
++	if errors.As(err, &uerr) {
++		return uerr.Err
++	}
++	return err
++}
+diff --git a/internal/service/reconcileperiod/export/xlsx.go b/internal/service/reconcileperiod/export/xlsx.go
+index 77e449a..22750dc 100644
+--- a/internal/service/reconcileperiod/export/xlsx.go
++++ b/internal/service/reconcileperiod/export/xlsx.go
+@@ -22,6 +22,11 @@ const (
+ 	sheetData   = "Data"
+ )
+ 
++// vnZone: sheet Data in giờ cho người đọc ở VN, không phải mốc UTC nội bộ --
++// cùng quy ước vnZone của reconcileperiod/service.go và các handler khác
++// trong service (mỗi package giữ bản riêng, không export qua package khác).
++var vnZone = time.FixedZone("Asia/Ho_Chi_Minh", 7*60*60)
++
+ var bangKeHeaders = []string{
+ 	"Mã dòng", "Diễn giải", "Mã merchant", "Dịch vụ", "Chiều",
+ 	"Số giao dịch", "Số tiền", "Mức phí", "Tiền phí", "Thực nhận", "Ghi chú",
+@@ -160,7 +165,7 @@ func formatTime(t *time.Time) string {
+ 	if t == nil {
+ 		return ""
+ 	}
+-	return t.Format("2006-01-02 15:04:05")
++	return t.In(vnZone).Format("2006-01-02 15:04:05")
+ }
+ 
+ // maskName giữ từ đầu tiên (thường là họ), che phần còn lại -- TODO: PO/BA
+diff --git a/internal/service/reconcileperiod/service.go b/internal/service/reconcileperiod/service.go
+index 5bfd14b..11ab77a 100644
+--- a/internal/service/reconcileperiod/service.go
++++ b/internal/service/reconcileperiod/service.go
+@@ -64,6 +64,12 @@ const (
+ 	// (createApproval, submitApproval), không chỉ một câu ghi ClickHouse.
+ 	submitApprovalLockTTL = periodLockTTL
+ 
++	// submitApprovalCompensationTimeout chặn bước đọc lại + huỷ bù khi Save
++	// lỗi (xem submitApprovalLocked): chạy trên ctx đã bỏ huỷ của caller nên
++	// cần trần riêng, không được treo vô hạn nếu approval-service/ClickHouse
++	// cũng đang hỏng.
++	submitApprovalCompensationTimeout = 30 * time.Second
++
+ 	defaultListPageSize = 20
+ 	maxListPageSize     = 100
+ )
+@@ -361,6 +367,16 @@ func (s *service) submitApprovalLocked(ctx context.Context, lease lock.Lease, pe
+ 		return nil, fmt.Errorf("%w: %s đang ở trạng thái %s", ErrNotCreated, periodCode, period.Status)
+ 	}
+ 
++	// Phần dưới dựng .xlsx, upload rồi gọi 2 RPC sang approval-service --
++	// chậm hơn nhiều so với mọi việc đã làm ở trên. Kiểm lease TRƯỚC khi bắt
++	// đầu: lease mất mà vẫn chạy tiếp là nguy cơ một process khác đã cầm
++	// cùng khoá, rồi cả hai cùng gọi createApproval cho cùng một kỳ.
++	select {
++	case <-lease.Done():
++		return nil, fmt.Errorf("%w: %s mất khoá trước khi gửi duyệt", ErrPeriodBusy, periodCode)
++	default:
++	}
++
+ 	rows, err := s.periods.ListRows(ctx, periodCode)
+ 	if err != nil {
+ 		return nil, err
+@@ -415,6 +431,16 @@ func (s *service) submitApprovalLocked(ctx context.Context, lease lock.Lease, pe
+ 		return nil, fmt.Errorf("upload Bảng kê: %w", err)
+ 	}
+ 
++	// Kiểm lại NGAY TRƯỚC lời gọi ghi đầu tiên không thu hồi được: build +
++	// upload có thể đã mất tới ~90s (3 lần retry upload, xem uploadTimeout),
++	// đủ để lease hết hạn SAU lần kiểm sớm ở trên. Đây mới là chỗ một process
++	// khác cầm cùng khoá sẽ tạo approval trùng nếu không chặn.
++	select {
++	case <-lease.Done():
++		return nil, fmt.Errorf("%w: %s mất khoá trước khi gửi duyệt", ErrPeriodBusy, periodCode)
++	default:
++	}
++
+ 	approvalNo, err := s.approvals.SubmitPeriodApproval(ctx, entities.SubmitPeriodApprovalRequest{
+ 		PartnerCode: period.PartnerCode, PeriodCode: periodCode, Documents: []string{storedFilename},
+ 	})
+@@ -426,8 +452,37 @@ func (s *service) submitApprovalLocked(ctx context.Context, lease lock.Lease, pe
+ 	period.ApprovalNo = &approvalNo
+ 	period.Ver = lease.Fence()
+ 	if err := s.periods.Save(ctx, *period); err != nil {
+-		gplog.Errorf("[reconcile-period] %s: approval %s tạo thành công nhưng ghi lại kỳ thất bại: %v",
+-			periodCode, approvalNo, err)
++		// Bù lại: approval đã tạo thật trên approval-service nhưng period vẫn
++		// còn ApprovalNo == nil ở đây, nên lần gọi lại kế tiếp (retry của n8n,
++		// hoặc action submitReconcilePeriodApproval) sẽ không thấy approval
++		// này và tạo thêm một yêu cầu 06RS thứ hai -- vỡ Quy tắc 1. Huỷ
++		// approval vừa tạo trước khi trả lỗi, best-effort: Save đã lỗi thì hệ
++		// thống đang có vấn đề, CancelPeriodApproval lỗi tiếp cũng không nên
++		// giấu lỗi gốc của Save.
++		//
++		// ctx ở đây thường ĐÃ huỷ (lease mất, hoặc timeout của Echo) -- chính lý
++		// do Save vừa lỗi -- nên đọc lại và huỷ bù phải dùng ctx không huỷ,
++		// không thì CancelPeriodApproval tự bị callApproval chặn ở cửa ctx.Done()
++		// và không bao giờ bay đi. Đọc lại TRƯỚC khi huỷ: lỗi Save có thể là
++		// ClickHouse timeout trong khi câu INSERT đã landed -- nếu kỳ hoá ra đã
++		// mang đúng approval_no này, huỷ nó là xoá một approval hợp lệ của một
++		// kỳ đang PENDING_APPROVAL, không còn đường quay lại (RecreatePeriod chỉ
++		// chạy từ REJECTED).
++		compCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), submitApprovalCompensationTimeout)
++		defer cancel()
++		if fresh, getErr := s.periods.GetByCode(compCtx, periodCode); getErr == nil &&
++			fresh != nil && fresh.ApprovalNo != nil && *fresh.ApprovalNo == approvalNo {
++			gplog.Errorf("[reconcile-period] %s: Save báo lỗi (%v) nhưng kỳ đã mang approval %s -- Save thật ra đã thành công, không huỷ bù",
++				periodCode, err, approvalNo)
++			return nil, fmt.Errorf("save period after raising approval %s: %w", approvalNo, err)
++		}
++		if cancelErr := s.approvals.CancelPeriodApproval(compCtx, approvalNo); cancelErr != nil {
++			gplog.Errorf("[reconcile-period] %s: approval %s tạo thành công nhưng ghi lại kỳ thất bại (%v), huỷ bù cũng thất bại: %v -- approval %s đang treo, cần huỷ tay",
++				periodCode, approvalNo, err, cancelErr, approvalNo)
++		} else {
++			gplog.Errorf("[reconcile-period] %s: approval %s tạo thành công nhưng ghi lại kỳ thất bại, đã huỷ bù approval: %v",
++				periodCode, approvalNo, err)
++		}
+ 		return nil, fmt.Errorf("save period after raising approval %s: %w", approvalNo, err)
+ 	}
+ 	view := periodView(*period, false)
+@@ -467,7 +522,35 @@ func (s *service) RecreatePeriod(ctx context.Context, cmd reconcileperioddto.Rec
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	return out, nil
++
++	// Quy tắc 6 đòi "Lập lại" tự gửi một yêu cầu duyệt 06RS mới cho v{n+1},
++	// không dừng ở CREATED chờ n8n như CreatePeriod -- CMS không có pipeline
++	// n8n nào theo sau RecreatePeriod để tự chain bước này. Chạy NGOÀI khoá
++	// periodLockTTL vừa rồi: submitApprovalLocked tự lấy khoá riêng với
++	// submitApprovalLockTTL (dài hơn, đủ cho dựng .xlsx + upload + 2 RPC),
++	// giữ nguyên khoá của createLocked ngắn như CreatePeriod một mình.
++	//
++	// createLocked có thể trả về một kỳ Nháp (DRAFT) thay vì CREATED -- còn
++	// giao dịch chưa có biểu phí (unpriced > 0, xem createLocked). DRAFT không
++	// có gì để gửi duyệt, và đó không phải lỗi của RecreatePeriod: v{n+1} vẫn
++	// lập thành công, chỉ là chưa tới lúc gửi 06RS. submitApprovalLocked từ
++	// chối DRAFT bằng ErrNotCreated -- gọi nó ở đây sẽ biến một lần "Lập lại"
++	// thành công thành lỗi 422 trong mắt CMS, dù v{n} đã SUPERSEDED và v{n+1}
++	// đã ghi xong.
++	if out.Status != entities.PeriodStatusCreated {
++		return out, nil
++	}
++
++	// Lỗi ở bước này KHÔNG xoá v{n+1} đã tạo: period đã lưu, chỉ còn ở
++	// CREATED, đợi gọi lại qua action submitReconcilePeriodApproval (CMS) hoặc
++	// route HTTP có sẵn -- cùng tình huống CreatePeriod thành công nhưng n8n
++	// gọi SubmitPeriodApproval thất bại.
++	submitted, err := s.SubmitPeriodApproval(ctx, out.PeriodCode)
++	if err != nil {
++		return nil, fmt.Errorf("lập %s thành công nhưng gửi duyệt 06RS thất bại, gọi lại submitReconcilePeriodApproval(%s): %w",
++			out.PeriodCode, out.PeriodCode, err)
++	}
++	return submitted, nil
+ }
+ 
+ func (s *service) recreateLocked(ctx context.Context, lease lock.Lease, cmd reconcileperioddto.RecreatePeriodCommand, periodCode string) (*reconcileperioddto.PeriodView, error) {
+@@ -918,7 +1001,13 @@ func (s *service) createLocked(
+ 	// một ngày hai lần.
+ 	// Truyền chiều của kỳ: settlement_amount phải cộng cùng tập dòng phí với
+ 	// total_fee_amount, nếu không hai cột tiền trên CÙNG một row nói hai chuyện.
+-	preview, err := s.settlement.Preview(ctx, partnerCode, date, date, key.FeeDirection)
++	//
++	// includeSettled=true: totals (Bảng kê [A]/[B]) phía trên vừa chụp qua
++	// periodTransactions (MATCHED+SETTLED, xem ListPeriodRowAggregates).
++	// SettlementAmount phải cộng đúng tập đó -- truyền false ở đây sẽ làm kỳ
++	// lập lại (RecreatePeriod, giao dịch đã SETTLED từ lần lập trước) ra
++	// SettlementAmount thiếu hoặc bằng 0 dù Bảng kê vẫn còn số.
++	preview, err := s.settlement.Preview(ctx, partnerCode, date, date, key.FeeDirection, true)
+ 	if err != nil {
+ 		return nil, fmt.Errorf("tính số tiền quyết toán của %s %s: %w", partnerCode, dateText, err)
+ 	}
+@@ -945,6 +1034,7 @@ func (s *service) createLocked(
+ 	var (
+ 		dupHolders    map[string]string
+ 		reopenedCount uint64
++		amountChanged bool
+ 	)
+ 	if err := s.withCommitLock(ctx, dateText, func(ctx context.Context) error {
+ 		// Đọc lại trong khoá: cửa sổ giữa lần kiểm đầu và lúc ghi dài bằng cả
+@@ -961,6 +1051,27 @@ func (s *service) createLocked(
+ 				ErrDayNotClosed, partnerCode, dateText, notClosedNow)
+ 		}
+ 
++		// notClosedNow chỉ canh reconcile_status, mà Reload (reload.go
++		// refreshGoopayState) đổi amount/goopay_status KHÔNG đụng
++		// reconcile_status -- một giao dịch MATCHED/SETTLED bị Reload sửa số
++		// giữa lúc chụp (totals ở ngoài khoá) và lúc commit này sẽ không bị
++		// bắt ở trên. Chụp lại rồi so 4 số tổng (periodTotals, so bằng `!=`) với
++		// bản đã chụp: lệch thì từ chối lập thay vì ghi một kỳ mang số đã rã so
++		// với bản chụp ban đầu. Đây là so TỔNG, không phải so từng dòng -- một
++		// giao dịch xê dịch giữa các dòng merchant/dịch vụ mà tổng vẫn khớp thì
++		// lọt qua, và dữ liệu ghi xuống vẫn là các dòng của lần chụp ĐẦU. Không
++		// đóng hết cửa sổ TOCTOU (Reload vẫn có thể chen đúng vào giữa lần
++		// chụp lại này và dòng Save bên dưới), chỉ thu hẹp nó xuống còn một
++		// câu SQL thay vì toàn bộ thời gian build .xlsx/snapshot ở ngoài khoá.
++		recheckedAggregates, err := s.source.ListPeriodRowAggregates(ctx, codes, date, settlementCfg.Mode, key.FeeDirection)
++		if err != nil {
++			return fmt.Errorf("re-aggregate period rows: %w", err)
++		}
++		if _, recheckedTotals := buildRows(periodCode, recheckedAggregates); recheckedTotals != totals {
++			amountChanged = true
++			return fmt.Errorf("%w: %s %s", ErrAmountChanged, partnerCode, dateText)
++		}
++
+ 		// Theo CHIỀU: một giao dịch được thuộc một kỳ mỗi chiều. Hỏi không theo
+ 		// chiều thì kỳ RECEIVABLE giữ hết và kỳ PAYABLE không bao giờ lập được.
+ 		holders, err := s.duplicateHolders(ctx, txns, periodCode, key.FeeDirection)
+@@ -987,6 +1098,9 @@ func (s *service) createLocked(
+ 		if len(dupHolders) > 0 {
+ 			s.alertDuplicate(ctx, periodCode, partnerCode, dateText, dupHolders)
+ 		}
++		if amountChanged {
++			s.alertAmountChanged(ctx, partnerCode, dateText)
++		}
+ 		return nil, err
+ 	}
+ 	gplog.Infof("[reconcile-period] đã lập %s mode=%s giao dịch=%d [A]=%s [B]=%s quyết toán=%s",
+diff --git a/internal/service/settlementconfig/resolve.go b/internal/service/settlementconfig/resolve.go
+index 2707c0a..c676644 100644
+--- a/internal/service/settlementconfig/resolve.go
++++ b/internal/service/settlementconfig/resolve.go
+@@ -2,6 +2,7 @@ package settlementconfig
+ 
+ import (
+ 	"context"
++	"errors"
+ 	"fmt"
+ 	"time"
+ 
+@@ -44,7 +45,15 @@ type Service interface {
+ 	// feeDirection rỗng = không lọc chiều phí khi cộng DAILY_FEE_EX_VAT. Kỳ đối
+ 	// soát truyền chiều của kỳ; endpoint preview của GP2-5258 truyền rỗng vì
+ 	// yêu cầu của nó không mang chiều.
+-	Preview(ctx context.Context, partnerCode string, from, to time.Time, feeDirection string) (*Preview, error)
++	//
++	// includeSettled=true chỉ dùng cho Kỳ đối soát (GP2-5648 CreatePeriod,
++	// RecreatePeriod): nguồn 4 biến phải khớp periodTransactions (MATCHED +
++	// SETTLED), không phải tập hẹp hơn của kỳ tính phí tháng -- nếu không
++	// SettlementAmount cộng thiếu đúng những giao dịch Bảng kê ([A]/[B]) đã
++	// chụp, có thể ra 0đ khi lập lại kỳ trên giao dịch đã SETTLED. Mọi caller
++	// khác (endpoint preview GP2-5258, job tính phí tháng) truyền false để giữ
++	// nguyên hành vi cũ.
++	Preview(ctx context.Context, partnerCode string, from, to time.Time, feeDirection string, includeSettled bool) (*Preview, error)
+ }
+ 
+ type service struct {
+@@ -70,12 +79,12 @@ func (s *service) Evaluate(ctx context.Context, partnerCode string, vars map[str
+ 	return runFormulas(cfg, settlementconfigdto.MetricValues{}, vars)
+ }
+ 
+-func (s *service) Preview(ctx context.Context, partnerCode string, from, to time.Time, feeDirection string) (*Preview, error) {
++func (s *service) Preview(ctx context.Context, partnerCode string, from, to time.Time, feeDirection string, includeSettled bool) (*Preview, error) {
+ 	cfg, err := s.loader.Load(ctx, partnerCode)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+-	metrics, err := s.resolveMetrics(ctx, cfg, from, to, feeDirection)
++	metrics, err := s.resolveMetrics(ctx, cfg, from, to, feeDirection, includeSettled)
+ 	if err != nil {
+ 		return nil, err
+ 	}
+@@ -90,7 +99,7 @@ func (s *service) Preview(ctx context.Context, partnerCode string, from, to time
+ 
+ // resolveMetrics reads the four SYSTEM metrics for [from, to]. Repository calls
+ // take a half-open range, so the end date is pushed one day out.
+-func (s *service) resolveMetrics(ctx context.Context, cfg *settlementconfigdto.SettlementConfig, from, to time.Time, feeDirection string) (settlementconfigdto.MetricValues, error) {
++func (s *service) resolveMetrics(ctx context.Context, cfg *settlementconfigdto.SettlementConfig, from, to time.Time, feeDirection string, includeSettled bool) (settlementconfigdto.MetricValues, error) {
+ 	var out settlementconfigdto.MetricValues
+ 	end := to.AddDate(0, 0, 1)
+ 
+@@ -101,21 +110,29 @@ func (s *service) resolveMetrics(ctx context.Context, cfg *settlementconfigdto.S
+ 	// tiền lệch nhau mà cả hai đều "chạy đúng".
+ 	codes, err := s.partners.ResolveMerchantCodes(ctx, cfg.PartnerCode, cfg.PartnerType)
+ 	if err != nil {
+-		// Bọc lại thành ConfigError để mã lỗi mà endpoint của GP2-5258 trả ra
+-		// không đổi sau khi gộp hai đường resolve.
+-		return out, invalidConfig(cfg.ConfigSettlementID,
+-			"không gom được mã merchant của đối tác %s: %v", cfg.PartnerCode, err)
++		// Chỉ bọc thành ConfigError (422-style) khi THẬT SỰ là lỗi cấu hình --
++		// partner không có flow nào / dữ liệu partner_configs sai. Lỗi hạ tầng
++		// (DB mất kết nối, timeout) không phải "sửa cấu hình đi" nên phải đi
++		// nguyên văn ra ngoài, không bọc thành invalidConfig: nuốt một lỗi DB
++		// thành lỗi 422 làm người gọi tưởng partner thiếu cấu hình trong khi
++		// hệ thống đang hỏng. Cùng cách phân loại với recreateLocked/createLocked
++		// ở reconcileperiod/service.go.
++		if errors.Is(err, partnerconfig.ErrNotFound) || errors.Is(err, partnerconfig.ErrValidation) {
++			return out, invalidConfig(cfg.ConfigSettlementID,
++				"không gom được mã merchant của đối tác %s: %v", cfg.PartnerCode, err)
++		}
++		return out, fmt.Errorf("resolve merchant codes of %s: %w", cfg.PartnerCode, err)
+ 	}
+ 
+-	pay, err := s.reconcile.SumMatchedPayAmount(ctx, codes, from, end)
++	pay, err := s.reconcile.SumMatchedPayAmount(ctx, codes, from, end, includeSettled)
+ 	if err != nil {
+ 		return out, fmt.Errorf("sum matched pay amount: %w", err)
+ 	}
+-	refund, err := s.reconcile.SumMatchedRefundAmount(ctx, codes, from, end)
++	refund, err := s.reconcile.SumMatchedRefundAmount(ctx, codes, from, end, includeSettled)
+ 	if err != nil {
+ 		return out, fmt.Errorf("sum matched refund amount: %w", err)
+ 	}
+-	fee, err := s.feeRows.SumFeeForPeriod(ctx, codes, from, end, cfg.Mode, feeDirection)
++	fee, err := s.feeRows.SumFeeForPeriod(ctx, codes, from, end, cfg.Mode, feeDirection, includeSettled)
+ 	if err != nil {
+ 		return out, fmt.Errorf("sum daily fee: %w", err)
+ 	}

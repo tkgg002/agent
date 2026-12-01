@@ -1,0 +1,15 @@
+# Decision Log (ADRs & Gate Resolutions) — `master_jsonb_drift`
+
+## DG0 Resolutions (2026-11-25)
+- **Summary artifact:** `06_laya_summary_dg0_20261125T150431.json` (`engine=http://127.0.0.1:8222/v1/predict`, `trusted_rounds=["r2"]`, `gate=PASS`).
+- **`C-REALITY-04` (FLAG → RESOLVED):** `MasterDDLGenerator.ReconcileColumn` phát câu `ALTER TABLE %s ALTER COLUMN %s TYPE %s USING %s::text::%s` không có `NULLIF(btrim(...), '')` nên sẽ lỗi `SQLSTATE 22P02` khi đổi `TEXT -> JSONB` có chuỗi rỗng `""`.
+  - `REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/master_ddl_generator.go:593-605`
+- **`C-CONTRA-02` (FLAG → RESOLVED):** `coerceForColumn` trả trực tiếp chuỗi JSON hợp lệ bắt đầu bằng `{` hoặc `[` và gọi `json.Marshal(v)` cho map/slice; đã xác minh thực nghiệm trên PostgreSQL 15 (`goopay_dest`) với `pgx/v5` ở cả 3 exec mode trả về `jsonb_typeof = 'object'`.
+  - `REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter_utils.go:367-381`
+
+## Architectural Decisions (S3)
+- **ADR-MJD-01 (Preserve `status = 'approved'` khi đánh dấu `pending_type_change = TRUE`):** Không hạ `mapping_rule_master.status` xuống `'pending'` khi Shadow đổi `data_type`, vì `TransmuterModule.loadRules` (`transmuter.go:1044`) lọc `m.status = 'approved'`; hạ `status` sẽ cắt đứt sync cột trên bảng Master đang chạy. Chỉ đặt `pending_type_change = TRUE` (khớp với `UpdateColumnMetadataHandler` tại `update_column_metadata.go:63-66` và UI `MasterMappingFieldsPage.tsx:926-933`).
+- **ADR-MJD-02 (Detect-Only trong `Apply`, Explicit `ALTER TYPE` trong `ReconcileColumn`):** `MasterDDLGenerator.Apply` chỉ phát hiện physical type drift qua `information_schema.columns` và bật `pending_type_change = TRUE`, tuyệt đối không tự chạy `ALTER COLUMN TYPE` (tránh `AccessExclusiveLock` bất ngờ hoặc lỗi cast trong luồng auto-apply). Việc `ALTER TYPE` chỉ chạy khi operator bấm `Approve` / `Approve All DDL` qua `ReconcileColumn`.
+- [2026-11-25T15:07:43+07:00] [Agent:laya_gate] DG1 S-RC-01 FLAG resolved (DG1+DG2): Verified directly in SQL WHERE clause: m.master_binding_id = ? AND m.is_active = true AND m.status = 'approved'. REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1042-1046
+- [2026-11-25T15:07:43+07:00] [Agent:laya_gate] DG1 D-API-01 FLAG resolved (DG1+DG2): Verified directly at line 64: e.publisher.PublishMasterReconcile(ctx, masterTable, renameFrom, rule.TargetColumn, dataType) passes only masterTable and omits rule.MasterBindingID. REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/commands/master/approve_ddl_executor.go:60-70
+- [2026-11-25T15:07:43+07:00] [Agent:laya_gate] DG2 D-API-01 FLAG resolved: Verified directly at line 64: e.publisher.PublishMasterReconcile(ctx, masterTable, renameFrom, rule.TargetColumn, dataType) passes only masterTable and omits rule.MasterBindingID. REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/commands/master/approve_ddl_executor.go:60-70

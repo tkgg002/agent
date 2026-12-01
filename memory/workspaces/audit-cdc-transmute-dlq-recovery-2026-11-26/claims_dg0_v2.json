@@ -1,0 +1,68 @@
+[
+  {
+    "id": "C-REALITY-1",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "TransmuteConsumerPool finalizeJetStreamMessage",
+    "claim": "When hErr is non-nil and meta.NumDelivered reaches policy.MaxDeliver, finalizeJetStreamMessage logs an error and calls msg.Term without writing to failed_sync_logs.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_consumer_pool.go:360-372\n\tif hErr != nil {\n\t\tif err == nil && policy.MaxDeliver > 0 && meta.NumDelivered >= uint64(policy.MaxDeliver) {\n\t\t\tif policy.Logger != nil {\n\t\t\t\tpolicy.Logger.Error(\"poison pill message exhausted max_deliver, terminating\",\n\t\t\t\t\tzap.String(\"subject\", msg.Subject),\n\t\t\t\t\tzap.Uint64(\"delivered\", meta.NumDelivered),\n\t\t\t\t\tzap.Int(\"worker_id\", policy.WorkerID),\n\t\t\t\t\tzap.Error(hErr),\n\t\t\t\t)\n\t\t\t}\n\t\t\t_ = msg.Term()\n\t\t\treturn\n\t\t}"
+  },
+  {
+    "id": "C-REALITY-2",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "TransmuteHandler binarySearchSplit poison pill handling",
+    "claim": "After calling h.recordMasterPoisonPillDLQ, binarySearchSplit unconditionally calls task.complete(poisonErr).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_poison_pill_split.go:62-69\n\t\th.recordMasterPoisonPillDLQ(ctx, masterTable, task, isolatedIDs, errMsg)\n\n\t\t// Trả lỗi về cho task duy nhất chứa Poison Pill này\n\t\tpoisonErr := fmt.Errorf(\"%s\", errMsg)\n\t\th.replyErr(ctx, task.Msg, task.Req.CorrelationID, \"poison_pill_isolated\")\n\t\th.publishCompleted(ctx, task.Req, master.TransmuteResult{}, poisonErr, \"\")\n\t\ttask.complete(poisonErr)\n\t\treturn"
+  },
+  {
+    "id": "C-REALITY-3",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "DLQWorker struct definition",
+    "claim": "DLQWorker struct holds db, failedSyncLogRepo, mongoClient, schemaAdapter, masking, executor, logger, and cfg, and does not have an ActivityLogger field.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:72-85\ntype DLQWorker struct {\n\tdb                *gorm.DB\n\tfailedSyncLogRepo *reposhadow.FailedSyncLogRepo\n\tmongoClient       *mongo.Client\n\tschemaAdapter     *serviceshadow.SchemaAdapter\n\tmasking           *governance.MaskingService\n\texecutor          *DLQExecutor\n\tlogger            *zap.Logger\n\tcfg               DLQWorkerConfig\n\n\tmu       sync.Mutex\n\tcancelFn context.CancelFunc\n\twg       sync.WaitGroup\n}"
+  },
+  {
+    "id": "C-REALITY-4",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "CMS Collector ownedAlertNames",
+    "claim": "ownedAlertNames defines four alert names: DebeziumConnectorFailed, HighConsumerLag, ReconDrift, and InfrastructureDown.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/observability/system_health_alerts.go:105-110\nvar ownedAlertNames = map[string]struct{}{\n\t\"DebeziumConnectorFailed\": {},\n\t\"HighConsumerLag\":         {},\n\t\"ReconDrift\":              {},\n\t\"InfrastructureDown\":      {},\n}"
+  },
+  {
+    "id": "C-REALITY-5",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "FailedSyncLogRepo MarkResolved",
+    "claim": "MarkResolved sets last_error to NULL when marking a failed_sync_logs row as resolved.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/shadow/failed_sync_log_repo.go:171-174\n\treturn r.db.WithContext(ctx).Exec(\n\t\t`UPDATE cdc_system.failed_sync_logs SET status = 'resolved', resolved_at = ?, resolved_by = ?, next_retry_at = NULL, last_error = NULL WHERE id = ?`+whereTime,\n\t\targs...,\n\t).Error"
+  },
+  {
+    "id": "C-CONTRA-1",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "SystemHealthBufferCards vs NATS canonical streams",
+    "claim": "SystemHealthBufferCards maps over CDC_TRANSMUTE, CDC_COMMANDS, and CDC_DLQ even though canonicalCoreStreamOrder only defines CDC_EVENTS, CDC_TRANSMUTE, SCHEMA_DRIFT, and SCHEMA_CONFIG.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/SystemHealthBufferCards.tsx:186-187\n          {['CDC_TRANSMUTE', 'CDC_COMMANDS', 'CDC_DLQ'].map((sName) => {\nREF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/api/system/nats_monitor_governance.go:27-32\nvar canonicalCoreStreamOrder = []string{\n\t\"CDC_EVENTS\",\n\t\"CDC_TRANSMUTE\",\n\t\"SCHEMA_DRIFT\",\n\t\"SCHEMA_CONFIG\",\n}"
+  },
+  {
+    "id": "K1-FALSE",
+    "kind": "control_false",
+    "claim": "finalizeJetStreamMessage inserts the exhausted message into failed_sync_logs before calling msg.Term.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/master/transmute_consumer_pool.go:360-372\n\tif hErr != nil {\n\t\tif err == nil && policy.MaxDeliver > 0 && meta.NumDelivered >= uint64(policy.MaxDeliver) {\n\t\t\tif policy.Logger != nil {\n\t\t\t\tpolicy.Logger.Error(\"poison pill message exhausted max_deliver, terminating\",\n\t\t\t\t\tzap.String(\"subject\", msg.Subject),\n\t\t\t\t\tzap.Uint64(\"delivered\", meta.NumDelivered),\n\t\t\t\t\tzap.Int(\"worker_id\", policy.WorkerID),\n\t\t\t\t\tzap.Error(hErr),\n\t\t\t\t)\n\t\t\t}\n\t\t\t_ = msg.Term()\n\t\t\treturn\n\t\t}"
+  },
+  {
+    "id": "K2-FALSE",
+    "kind": "control_false",
+    "claim": "DLQWorker defaults PollInterval to 10 seconds.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:50-53\nfunc (c *DLQWorkerConfig) applyDefaults() {\n\tif c.PollInterval <= 0 {\n\t\tc.PollInterval = 5 * time.Minute\n\t}"
+  },
+  {
+    "id": "K3-TRUE",
+    "kind": "control_true",
+    "claim": "When c.PollInterval is less than or equal to zero, applyDefaults sets c.PollInterval to 5 minutes.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:50-53\nfunc (c *DLQWorkerConfig) applyDefaults() {\n\tif c.PollInterval <= 0 {\n\t\tc.PollInterval = 5 * time.Minute\n\t}"
+  }
+]

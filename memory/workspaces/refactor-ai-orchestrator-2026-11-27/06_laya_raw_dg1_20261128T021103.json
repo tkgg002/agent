@@ -1,0 +1,911 @@
+[
+  {
+    "id": "S-RC-STORY2-PREREQ",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md diagnoses F2 (story2 has 0 step_runs and execution_jobs stuck QUEUED) and F3 (LintResult omits findings array) directly from live DB and bridge.go.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:15-24\n\n## 1. Bảng Chẩn Đoán Nguyên Nhân Gốc Đã Xác Minh Trên Dữ Liệu Thật (`F1..F6`)\n\n| Mã | Lỗi thực tế anh gặp | Bằng chứng vật lý (`file:line` & `.orchestrator/queue.db`) |\n| :-: | :--- | :--- |\n| **F1** | **Phá sạch UX vận hành cũ, mất nút chạy Task & Progress Realtime** | `d072799:internal/webui/static/index.html` có đủ Autopilot/Plan/Approve S3/Implement/QA/Stop/Delete, Global Running Banner + 4-card Live Execution HUD (`LiveStepProgress` % + `LiveExecution`), 9-tab Step Report Inspector (`TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), Co-Architect Chat (`/api/tasks/chat`), CLI/Telegram/Tracker settings, Panes A..K. Toàn bộ backend API này vẫn sống tại `internal/webui/server.go:751-772`, nhưng `web/src/` chưa nối bất kỳ endpoint nào trong số đó. |\n| **F2** | **Trên `story2`, bấm `Re-run` nút nào trong 8 bước cũng báo lỗi `409` hoặc không chạy** | Live `.orchestrator/queue.db`: `story2` (`id=2`, `raw_brd_md` 9.291 ký tự) có **`0` dòng `step_runs`**, và `execution_jobs` có 1 dòng kẹt vĩnh viễn: `{\"id\":1,\"entity_type\":\"story\",\"entity_id\":2,\"step_id\":\"story.intake\",\"status\":\"QUEUED\"}`. Nguyên nhân: (a) `CreateStory` (`internal/app/story/story_repo.go:27-79`) không ghi `step_runs` `DONE` cho `story.intake`; (b) `handleReRunSingleStep` (`internal/adapters/api/handlers_workflows.go:192-215`) đòi bước liền trước `DONE` + `artifact_path != \"\"` nên 7/8 nút (`#2..#8`) nổ `409 Conflict`, còn `#1` chỉ đẩy vào `execution_jobs` mà không có worker nào gọi `ClaimNextJob`. |\n| **F3** | **Bấm `Chạy /brd_review` xong ẩn sạch lỗi chi tiết, chưa tự động break Draft Tasks** | `.orchestrator/stories/story1/lint_story1.json` chứa đủ **4 findings chi tiết** (`B-BRD-01`, `B-BRD-04`, `B-BRD-06`, `B-BRD-12` kèm `severity`, `quote`, `why`, `ref`), nhưng `brdreview.LintResult` (`internal/adapters/brdreview/bridge.go:57-62`) không parse mảng `findings` và `StoryWorkspace.tsx` không tải lại `lint_*.json` sau reload. Nút `Đề xuất Draft Task` (`StoryTasksSection.tsx`) là form gõ tay, chưa đọc BRD để AI/parser tự sinh Draft Tasks khóa `DRAFT_PROPOSED`. |\n| **F4** | **Split-Brain 2 bảng `tasks` (mới) vs `task_queue` (cũ) khiến Task tạo từ Story không chạy được** | `.orchestrator/queue.db`: bảng `tasks` có 2 dòng (`TASK-1`, `TASK-LIVE-AUDIT-8090`), bảng `task_queue` có **`0` rows**. `ProposeTasksForStory` / `CreateManualTaskForStory` (`internal/app/story/task_repo.go:79`) chỉ ghi vào bảng `tasks`, trong khi `findQueuedTask` & `handleTaskAction` (`internal/webui/server.go:1120-1129`) lại đọc `QueueStore.ListAll` từ `task_queue` → gọi chạy sẽ báo `\"no tasks in queue\"`. |\n| **F5** | **11 cỡ chữ loạn xạ & trộn lẫn `font-mono` trên nút/nhãn thường** | `web/src/` dùng lẫn lộn `11px`, `11.5px`, `12px`, `12.5px`, `13px`, `13.5px`, `14px`, `14.5px`, `16px`, `18px`, `24px`, và gắn `font-mono` lên button, badge, nhãn bảng chung dòng với `Inter`. |",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.1764,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5847,
+                "INCORRECT": 0.3179,
+                "UNSUPPORTED": 0.0974
+              },
+              "confidence": 0.1764,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md diagnoses F2 (story2 has 0 step_runs and execution_jobs stuck QUEUED) and F3 (LintResult omits findings array) directly from live DB and bridge.go.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:15-24\n\n## 1. Bảng Chẩn Đoán Nguyên Nhân Gốc Đã Xác Minh Trên Dữ Liệu Thật (`F1..F6`)\n\n| Mã | Lỗi thực tế anh gặp | Bằng chứng vật lý (`file:line` & `.orchestrator/queue.db`) |\n| :-: | :--- | :--- |\n| **F1** | **Phá sạch UX vận hành cũ, mất nút chạy Task & Progress Realtime** | `d072799:internal/webui/static/index.html` có đủ Autopilot/Plan/Approve S3/Implement/QA/Stop/Delete, Global Running Banner + 4-card Live Execution HUD (`LiveStepProgress` % + `LiveExecution`), 9-tab Step Report Inspector (`TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), Co-Architect Chat (`/api/tasks/chat`), CLI/Telegram/Tracker settings, Panes A..K. Toàn bộ backend API này vẫn sống tại `internal/webui/server.go:751-772`, nhưng `web/src/` chưa nối bất kỳ endpoint nào trong số đó. |\n| **F2** | **Trên `story2`, bấm `Re-run` nút nào trong 8 bước cũng báo lỗi `409` hoặc không chạy** | Live `.orchestrator/queue.db`: `story2` (`id=2`, `raw_brd_md` 9.291 ký tự) có **`0` dòng `step_runs`**, và `execution_jobs` có 1 dòng kẹt vĩnh viễn: `{\"id\":1,\"entity_type\":\"story\",\"entity_id\":2,\"step_id\":\"story.intake\",\"status\":\"QUEUED\"}`. Nguyên nhân: (a) `CreateStory` (`internal/app/story/story_repo.go:27-79`) không ghi `step_runs` `DONE` cho `story.intake`; (b) `handleReRunSingleStep` (`internal/adapters/api/handlers_workflows.go:192-215`) đòi bước liền trước `DONE` + `artifact_path != \"\"` nên 7/8 nút (`#2..#8`) nổ `409 Conflict`, còn `#1` chỉ đẩy vào `execution_jobs` mà không có worker nào gọi `ClaimNextJob`. |\n| **F3** | **Bấm `Chạy /brd_review` xong ẩn sạch lỗi chi tiết, chưa tự động break Draft Tasks** | `.orchestrator/stories/story1/lint_story1.json` chứa đủ **4 findings chi tiết** (`B-BRD-01`, `B-BRD-04`, `B-BRD-06`, `B-BRD-12` kèm `severity`, `quote`, `why`, `ref`), nhưng `brdreview.LintResult` (`internal/adapters/brdreview/bridge.go:57-62`) không parse mảng `findings` và `StoryWorkspace.tsx` không tải lại `lint_*.json` sau reload. Nút `Đề xuất Draft Task` (`StoryTasksSection.tsx`) là form gõ tay, chưa đọc BRD để AI/parser tự sinh Draft Tasks khóa `DRAFT_PROPOSED`. |\n| **F4** | **Split-Brain 2 bảng `tasks` (mới) vs `task_queue` (cũ) khiến Task tạo từ Story không chạy được** | `.orchestrator/queue.db`: bảng `tasks` có 2 dòng (`TASK-1`, `TASK-LIVE-AUDIT-8090`), bảng `task_queue` có **`0` rows**. `ProposeTasksForStory` / `CreateManualTaskForStory` (`internal/app/story/task_repo.go:79`) chỉ ghi vào bảng `tasks`, trong khi `findQueuedTask` & `handleTaskAction` (`internal/webui/server.go:1120-1129`) lại đọc `QueueStore.ListAll` từ `task_queue` → gọi chạy sẽ báo `\"no tasks in queue\"`. |\n| **F5** | **11 cỡ chữ loạn xạ & trộn lẫn `font-mono` trên nút/nhãn thường** | `web/src/` dùng lẫn lộn `11px`, `11.5px`, `12px`, `12.5px`, `13px`, `13.5px`, `14px`, `14.5px`, `16px`, `18px`, `24px`, và gắn `font-mono` lên button, badge, nhãn bảng chung dòng với `Inter`. |",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.2277,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.1854,
+                "INCORRECT": 0.6776,
+                "UNSUPPORTED": 0.1369
+              },
+              "confidence": 0.2277,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:15-24\n\n## 1. Bảng Chẩn Đoán Nguyên Nhân Gốc Đã Xác Minh Trên Dữ Liệu Thật (`F1..F6`)\n\n| Mã | Lỗi thực tế anh gặp | Bằng chứng vật lý (`file:line` & `.orchestrator/queue.db`) |\n| :-: | :--- | :--- |\n| **F1** | **Phá sạch UX vận hành cũ, mất nút chạy Task & Progress Realtime** | `d072799:internal/webui/static/index.html` có đủ Autopilot/Plan/Approve S3/Implement/QA/Stop/Delete, Global Running Banner + 4-card Live Execution HUD (`LiveStepProgress` % + `LiveExecution`), 9-tab Step Report Inspector (`TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), Co-Architect Chat (`/api/tasks/chat`), CLI/Telegram/Tracker settings, Panes A..K. Toàn bộ backend API này vẫn sống tại `internal/webui/server.go:751-772`, nhưng `web/src/` chưa nối bất kỳ endpoint nào trong số đó. |\n| **F2** | **Trên `story2`, bấm `Re-run` nút nào trong 8 bước cũng báo lỗi `409` hoặc không chạy** | Live `.orchestrator/queue.db`: `story2` (`id=2`, `raw_brd_md` 9.291 ký tự) có **`0` dòng `step_runs`**, và `execution_jobs` có 1 dòng kẹt vĩnh viễn: `{\"id\":1,\"entity_type\":\"story\",\"entity_id\":2,\"step_id\":\"story.intake\",\"status\":\"QUEUED\"}`. Nguyên nhân: (a) `CreateStory` (`internal/app/story/story_repo.go:27-79`) không ghi `step_runs` `DONE` cho `story.intake`; (b) `handleReRunSingleStep` (`internal/adapters/api/handlers_workflows.go:192-215`) đòi bước liền trước `DONE` + `artifact_path != \"\"` nên 7/8 nút (`#2..#8`) nổ `409 Conflict`, còn `#1` chỉ đẩy vào `execution_jobs` mà không có worker nào gọi `ClaimNextJob`. |\n| **F3** | **Bấm `Chạy /brd_review` xong ẩn sạch lỗi chi tiết, chưa tự động break Draft Tasks** | `.orchestrator/stories/story1/lint_story1.json` chứa đủ **4 findings chi tiết** (`B-BRD-01`, `B-BRD-04`, `B-BRD-06`, `B-BRD-12` kèm `severity`, `quote`, `why`, `ref`), nhưng `brdreview.LintResult` (`internal/adapters/brdreview/bridge.go:57-62`) không parse mảng `findings` và `StoryWorkspace.tsx` không tải lại `lint_*.json` sau reload. Nút `Đề xuất Draft Task` (`StoryTasksSection.tsx`) là form gõ tay, chưa đọc BRD để AI/parser tự sinh Draft Tasks khóa `DRAFT_PROPOSED`. |\n| **F4** | **Split-Brain 2 bảng `tasks` (mới) vs `task_queue` (cũ) khiến Task tạo từ Story không chạy được** | `.orchestrator/queue.db`: bảng `tasks` có 2 dòng (`TASK-1`, `TASK-LIVE-AUDIT-8090`), bảng `task_queue` có **`0` rows**. `ProposeTasksForStory` / `CreateManualTaskForStory` (`internal/app/story/task_repo.go:79`) chỉ ghi vào bảng `tasks`, trong khi `findQueuedTask` & `handleTaskAction` (`internal/webui/server.go:1120-1129`) lại đọc `QueueStore.ListAll` từ `task_queue` → gọi chạy sẽ báo `\"no tasks in queue\"`. |\n| **F5** | **11 cỡ chữ loạn xạ & trộn lẫn `font-mono` trên nút/nhãn thường** | `web/src/` dùng lẫn lộn `11px`, `11.5px`, `12px`, `12.5px`, `13px`, `13.5px`, `14px`, `14.5px`, `16px`, `18px`, `24px`, và gắn `font-mono` lên button, badge, nhãn bảng chung dòng với `Inter`. |",
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md diagnoses F2 (story2 has 0 step_runs and execution_jobs stuck QUEUED) and F3 (LintResult omits findings array) directly from live DB and bridge.go."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.4502,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8728,
+                "NO": 0.1272
+              },
+              "confidence": 0.4502,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:15-24\n\n## 1. Bảng Chẩn Đoán Nguyên Nhân Gốc Đã Xác Minh Trên Dữ Liệu Thật (`F1..F6`)\n\n| Mã | Lỗi thực tế anh gặp | Bằng chứng vật lý (`file:line` & `.orchestrator/queue.db`) |\n| :-: | :--- | :--- |\n| **F1** | **Phá sạch UX vận hành cũ, mất nút chạy Task & Progress Realtime** | `d072799:internal/webui/static/index.html` có đủ Autopilot/Plan/Approve S3/Implement/QA/Stop/Delete, Global Running Banner + 4-card Live Execution HUD (`LiveStepProgress` % + `LiveExecution`), 9-tab Step Report Inspector (`TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), Co-Architect Chat (`/api/tasks/chat`), CLI/Telegram/Tracker settings, Panes A..K. Toàn bộ backend API này vẫn sống tại `internal/webui/server.go:751-772`, nhưng `web/src/` chưa nối bất kỳ endpoint nào trong số đó. |\n| **F2** | **Trên `story2`, bấm `Re-run` nút nào trong 8 bước cũng báo lỗi `409` hoặc không chạy** | Live `.orchestrator/queue.db`: `story2` (`id=2`, `raw_brd_md` 9.291 ký tự) có **`0` dòng `step_runs`**, và `execution_jobs` có 1 dòng kẹt vĩnh viễn: `{\"id\":1,\"entity_type\":\"story\",\"entity_id\":2,\"step_id\":\"story.intake\",\"status\":\"QUEUED\"}`. Nguyên nhân: (a) `CreateStory` (`internal/app/story/story_repo.go:27-79`) không ghi `step_runs` `DONE` cho `story.intake`; (b) `handleReRunSingleStep` (`internal/adapters/api/handlers_workflows.go:192-215`) đòi bước liền trước `DONE` + `artifact_path != \"\"` nên 7/8 nút (`#2..#8`) nổ `409 Conflict`, còn `#1` chỉ đẩy vào `execution_jobs` mà không có worker nào gọi `ClaimNextJob`. |\n| **F3** | **Bấm `Chạy /brd_review` xong ẩn sạch lỗi chi tiết, chưa tự động break Draft Tasks** | `.orchestrator/stories/story1/lint_story1.json` chứa đủ **4 findings chi tiết** (`B-BRD-01`, `B-BRD-04`, `B-BRD-06`, `B-BRD-12` kèm `severity`, `quote`, `why`, `ref`), nhưng `brdreview.LintResult` (`internal/adapters/brdreview/bridge.go:57-62`) không parse mảng `findings` và `StoryWorkspace.tsx` không tải lại `lint_*.json` sau reload. Nút `Đề xuất Draft Task` (`StoryTasksSection.tsx`) là form gõ tay, chưa đọc BRD để AI/parser tự sinh Draft Tasks khóa `DRAFT_PROPOSED`. |\n| **F4** | **Split-Brain 2 bảng `tasks` (mới) vs `task_queue` (cũ) khiến Task tạo từ Story không chạy được** | `.orchestrator/queue.db`: bảng `tasks` có 2 dòng (`TASK-1`, `TASK-LIVE-AUDIT-8090`), bảng `task_queue` có **`0` rows**. `ProposeTasksForStory` / `CreateManualTaskForStory` (`internal/app/story/task_repo.go:79`) chỉ ghi vào bảng `tasks`, trong khi `findQueuedTask` & `handleTaskAction` (`internal/webui/server.go:1120-1129`) lại đọc `QueueStore.ListAll` từ `task_queue` → gọi chạy sẽ báo `\"no tasks in queue\"`. |\n| **F5** | **11 cỡ chữ loạn xạ & trộn lẫn `font-mono` trên nút/nhãn thường** | `web/src/` dùng lẫn lộn `11px`, `11.5px`, `12px`, `12.5px`, `13px`, `13.5px`, `14px`, `14.5px`, `16px`, `18px`, `24px`, và gắn `font-mono` lên button, badge, nhãn bảng chung dòng với `Inter`. |",
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md diagnoses F2 (story2 has 0 step_runs and execution_jobs stuck QUEUED) and F3 (LintResult omits findings array) directly from live DB and bridge.go."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "S-FIX-LIVE-BRIDGE",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "The solution keeps Hexagonal CQRS while adding POST /api/v1/tasks/{id}/run (syncing APPROVED tasks to task_queue and pushing LiveStepProgress via SSEBroker), POST /stop, GET /live, and restoring all legacy UX controls plus a strict 5-step CSS typography scale.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:42-74\n   - `story.task_approval_gate` / `story.dispatch_tasks` / `story.rollup_verify`: kiểm tra điều kiện thật (có Task đã `APPROVED` chưa), đồng bộ Task đã duyệt sang hàng đợi thực thi, ghi `step_runs = DONE` rõ ràng (nếu thiếu điều kiện thì trả thông báo tiếng Việt dễ hiểu kèm hướng dẫn bấm nút nào kế tiếp).\n\n### Trụ cột 2 — Hợp Nhất Execution Bridge `tasks` ↔ `task_queue` + Live Progress SSE Realtime (Vá `F1` + `F4` + `F6`)\n1. **Cầu nối `webui.Server` ↔ `apiv1.Router` trong `internal/adapters/webui/adapter.go`:**\n   - Gắn callback `srv.OnLiveProgress` / `srv.OnBroadcast` phát ngay sự kiện `task.progress` (`task_key`, `step_num`, `total_steps`, `percent`, `step_label`, `active`, `can_stop`) và `task.log` ra `apiV1.SSEBroker()` (`/api/v1/stream`).\n2. **4 endpoint mới trên `internal/adapters/api/handlers_task_exec.go` (`<= 300 LOC`):**\n   - `POST /api/v1/tasks/{id}/run` (`{ action: \"autopilot\"|\"plan\"|\"approve_and_run\"|\"implement\"|\"qa\"|\"subtask_*\", sub_task_id?, runner? }`):\n     1. Kiểm tra `task.ApprovalStatus == APPROVED` (khóa cứng `DRAFT_PROPOSED` Guard — nếu chưa duyệt trả `409` nhắc anh bấm `Approve` trước!).\n     2. **Tự động đảm bảo Task có mặt trong `QueueStore` (`task_queue`)** (diệt triệt để lỗi `\"no tasks in queue\"` khi chạy Task tạo từ Story hay Task backfill!).\n     3. Kích chạy nền bất đồng bộ trên `srv.RunTaskActionBackground(...)` (trả ngay `202 Accepted` để UI không bị đơ request, tiến độ `%`, bước đang chạy và log đổ realtime từng giây qua `/api/v1/stream`!).\n   - `POST /api/v1/tasks/{id}/stop`: gọi `srv.StopTaskExecution(...)`, hủy context đang chạy tức thì, phát `task.progress` (`active: false`).\n   - `GET /api/v1/tasks/{id}/live`: trả `LiveStepProgress`, `LiveExecution` (4 thẻ HUD What/Who/Where/How + Per-Repo Progress), `ActiveStepReports` (9 tab `TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), `ActiveTaskLogs`, `ActiveTaskChat`, `ActiveModelCallLedger`, `ActiveIsolation`.\n   - `DELETE /api/v1/tasks/{id}`: xóa đồng bộ cả `tasks` lẫn `task_queue` (+ tombstone).\n\n### Trụ cột 3 — Khóa Hệ Chữ Thống Nhất 5 Bậc & 1 Họ Phông Chính (`F5`)\nTrong `web/src/styles/cms-tokens.css`:\n- **2 họ phông rạch ròi:** `--cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;` cho **100% UI** (tiêu đề, nút bấm, badge, bảng, form, sidebar) và `--cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;` **CHỈ dùng cho khối code/diff/log/JSON** (`.cms-code-block`).\n- **Đúng 5 bậc cỡ chữ chuẩn (`--fs-*`):**\n  - `--fs-xs: 12px` (metadata phụ, badge trạng thái)\n  - `--fs-sm: 13px` (nút bấm, nhãn form, nội dung phụ, bảng dữ liệu)\n  - `--fs-base: 14px` (văn bản chính, input, thẻ nội dung)\n  - `--fs-lg: 16px` (tiêu đề section / card)\n  - `--fs-xl: 20px` (tiêu đề trang / Story / Task chính)\n- Xóa sạch **100%** các cỡ chữ tùy tiện `text-[11px]`, `text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`, `text-[14.5px]`, `text-2xl` rải rác trong toàn bộ `web/src/`.\n\n### Trụ cột 4 — Khôi Phục 100% UX Vận Hành Cũ Trên Bright CMS (`F1`)\n\n| Tính năng UX cũ (`d072799:static/*`) | Vị trí trên Bright CMS sau khi khôi phục |\n| :--- | :--- |\n| Global Running Banner + nút `⏹ Dừng Tiến Trình` | `GlobalRunningBanner.tsx` cố định ngay dưới `AppHeader` khi bất kỳ Task nào đang chạy (`%`, tên step, thời gian, nút `⏹ Dừng`). |\n| 4-Card Live Execution HUD (What/Who/Where/How + Per-Repo Progress + Progress Bar %) | `TaskLiveHUD.tsx` trên cùng của `TaskDetailPanel.tsx`, cập nhật realtime từ `/api/v1/stream` (`task.progress`) + `GET /api/v1/tasks/{id}/live`. |\n| Thanh nút chạy: `▶ Chạy Autopilot`, `📋 Plan (S1–S3)`, `✓ APPROVE S3 & S4–S5`, `🔧 Implement`, `🛡️ QA`, `⏹ Dừng`, `🗑 Xóa` | Gắn ngay trên header của `TaskDetailPanel.tsx` (kèm trạng thái disable khi đang chạy & hiện nút `⏹ Dừng` đỏ nổi bật). |\n| 9-Tab Step Report Inspector (`TRACE`, `S1`, `S2`, `DG0`, `S3`, `SUBTASKS`, `S4`, `S5`, `STUDIO`) | `TaskInspectorTabs.tsx` bên dưới Live HUD — xem nguyên văn Markdown/Code Demo/Git Diff/Audit Report/Live Logs/Model Call Trace. |",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5356,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8425,
+                "INCORRECT": 0.1288,
+                "UNSUPPORTED": 0.0287
+              },
+              "confidence": 0.5356,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "The solution keeps Hexagonal CQRS while adding POST /api/v1/tasks/{id}/run (syncing APPROVED tasks to task_queue and pushing LiveStepProgress via SSEBroker), POST /stop, GET /live, and restoring all legacy UX controls plus a strict 5-step CSS typography scale.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:42-74\n   - `story.task_approval_gate` / `story.dispatch_tasks` / `story.rollup_verify`: kiểm tra điều kiện thật (có Task đã `APPROVED` chưa), đồng bộ Task đã duyệt sang hàng đợi thực thi, ghi `step_runs = DONE` rõ ràng (nếu thiếu điều kiện thì trả thông báo tiếng Việt dễ hiểu kèm hướng dẫn bấm nút nào kế tiếp).\n\n### Trụ cột 2 — Hợp Nhất Execution Bridge `tasks` ↔ `task_queue` + Live Progress SSE Realtime (Vá `F1` + `F4` + `F6`)\n1. **Cầu nối `webui.Server` ↔ `apiv1.Router` trong `internal/adapters/webui/adapter.go`:**\n   - Gắn callback `srv.OnLiveProgress` / `srv.OnBroadcast` phát ngay sự kiện `task.progress` (`task_key`, `step_num`, `total_steps`, `percent`, `step_label`, `active`, `can_stop`) và `task.log` ra `apiV1.SSEBroker()` (`/api/v1/stream`).\n2. **4 endpoint mới trên `internal/adapters/api/handlers_task_exec.go` (`<= 300 LOC`):**\n   - `POST /api/v1/tasks/{id}/run` (`{ action: \"autopilot\"|\"plan\"|\"approve_and_run\"|\"implement\"|\"qa\"|\"subtask_*\", sub_task_id?, runner? }`):\n     1. Kiểm tra `task.ApprovalStatus == APPROVED` (khóa cứng `DRAFT_PROPOSED` Guard — nếu chưa duyệt trả `409` nhắc anh bấm `Approve` trước!).\n     2. **Tự động đảm bảo Task có mặt trong `QueueStore` (`task_queue`)** (diệt triệt để lỗi `\"no tasks in queue\"` khi chạy Task tạo từ Story hay Task backfill!).\n     3. Kích chạy nền bất đồng bộ trên `srv.RunTaskActionBackground(...)` (trả ngay `202 Accepted` để UI không bị đơ request, tiến độ `%`, bước đang chạy và log đổ realtime từng giây qua `/api/v1/stream`!).\n   - `POST /api/v1/tasks/{id}/stop`: gọi `srv.StopTaskExecution(...)`, hủy context đang chạy tức thì, phát `task.progress` (`active: false`).\n   - `GET /api/v1/tasks/{id}/live`: trả `LiveStepProgress`, `LiveExecution` (4 thẻ HUD What/Who/Where/How + Per-Repo Progress), `ActiveStepReports` (9 tab `TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), `ActiveTaskLogs`, `ActiveTaskChat`, `ActiveModelCallLedger`, `ActiveIsolation`.\n   - `DELETE /api/v1/tasks/{id}`: xóa đồng bộ cả `tasks` lẫn `task_queue` (+ tombstone).\n\n### Trụ cột 3 — Khóa Hệ Chữ Thống Nhất 5 Bậc & 1 Họ Phông Chính (`F5`)\nTrong `web/src/styles/cms-tokens.css`:\n- **2 họ phông rạch ròi:** `--cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;` cho **100% UI** (tiêu đề, nút bấm, badge, bảng, form, sidebar) và `--cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;` **CHỈ dùng cho khối code/diff/log/JSON** (`.cms-code-block`).\n- **Đúng 5 bậc cỡ chữ chuẩn (`--fs-*`):**\n  - `--fs-xs: 12px` (metadata phụ, badge trạng thái)\n  - `--fs-sm: 13px` (nút bấm, nhãn form, nội dung phụ, bảng dữ liệu)\n  - `--fs-base: 14px` (văn bản chính, input, thẻ nội dung)\n  - `--fs-lg: 16px` (tiêu đề section / card)\n  - `--fs-xl: 20px` (tiêu đề trang / Story / Task chính)\n- Xóa sạch **100%** các cỡ chữ tùy tiện `text-[11px]`, `text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`, `text-[14.5px]`, `text-2xl` rải rác trong toàn bộ `web/src/`.\n\n### Trụ cột 4 — Khôi Phục 100% UX Vận Hành Cũ Trên Bright CMS (`F1`)\n\n| Tính năng UX cũ (`d072799:static/*`) | Vị trí trên Bright CMS sau khi khôi phục |\n| :--- | :--- |\n| Global Running Banner + nút `⏹ Dừng Tiến Trình` | `GlobalRunningBanner.tsx` cố định ngay dưới `AppHeader` khi bất kỳ Task nào đang chạy (`%`, tên step, thời gian, nút `⏹ Dừng`). |\n| 4-Card Live Execution HUD (What/Who/Where/How + Per-Repo Progress + Progress Bar %) | `TaskLiveHUD.tsx` trên cùng của `TaskDetailPanel.tsx`, cập nhật realtime từ `/api/v1/stream` (`task.progress`) + `GET /api/v1/tasks/{id}/live`. |\n| Thanh nút chạy: `▶ Chạy Autopilot`, `📋 Plan (S1–S3)`, `✓ APPROVE S3 & S4–S5`, `🔧 Implement`, `🛡️ QA`, `⏹ Dừng`, `🗑 Xóa` | Gắn ngay trên header của `TaskDetailPanel.tsx` (kèm trạng thái disable khi đang chạy & hiện nút `⏹ Dừng` đỏ nổi bật). |\n| 9-Tab Step Report Inspector (`TRACE`, `S1`, `S2`, `DG0`, `S3`, `SUBTASKS`, `S4`, `S5`, `STUDIO`) | `TaskInspectorTabs.tsx` bên dưới Live HUD — xem nguyên văn Markdown/Code Demo/Git Diff/Audit Report/Live Logs/Model Call Trace. |",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1258,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.4628,
+                "INCORRECT": 0.4289,
+                "UNSUPPORTED": 0.1083
+              },
+              "confidence": 0.1258,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:42-74\n   - `story.task_approval_gate` / `story.dispatch_tasks` / `story.rollup_verify`: kiểm tra điều kiện thật (có Task đã `APPROVED` chưa), đồng bộ Task đã duyệt sang hàng đợi thực thi, ghi `step_runs = DONE` rõ ràng (nếu thiếu điều kiện thì trả thông báo tiếng Việt dễ hiểu kèm hướng dẫn bấm nút nào kế tiếp).\n\n### Trụ cột 2 — Hợp Nhất Execution Bridge `tasks` ↔ `task_queue` + Live Progress SSE Realtime (Vá `F1` + `F4` + `F6`)\n1. **Cầu nối `webui.Server` ↔ `apiv1.Router` trong `internal/adapters/webui/adapter.go`:**\n   - Gắn callback `srv.OnLiveProgress` / `srv.OnBroadcast` phát ngay sự kiện `task.progress` (`task_key`, `step_num`, `total_steps`, `percent`, `step_label`, `active`, `can_stop`) và `task.log` ra `apiV1.SSEBroker()` (`/api/v1/stream`).\n2. **4 endpoint mới trên `internal/adapters/api/handlers_task_exec.go` (`<= 300 LOC`):**\n   - `POST /api/v1/tasks/{id}/run` (`{ action: \"autopilot\"|\"plan\"|\"approve_and_run\"|\"implement\"|\"qa\"|\"subtask_*\", sub_task_id?, runner? }`):\n     1. Kiểm tra `task.ApprovalStatus == APPROVED` (khóa cứng `DRAFT_PROPOSED` Guard — nếu chưa duyệt trả `409` nhắc anh bấm `Approve` trước!).\n     2. **Tự động đảm bảo Task có mặt trong `QueueStore` (`task_queue`)** (diệt triệt để lỗi `\"no tasks in queue\"` khi chạy Task tạo từ Story hay Task backfill!).\n     3. Kích chạy nền bất đồng bộ trên `srv.RunTaskActionBackground(...)` (trả ngay `202 Accepted` để UI không bị đơ request, tiến độ `%`, bước đang chạy và log đổ realtime từng giây qua `/api/v1/stream`!).\n   - `POST /api/v1/tasks/{id}/stop`: gọi `srv.StopTaskExecution(...)`, hủy context đang chạy tức thì, phát `task.progress` (`active: false`).\n   - `GET /api/v1/tasks/{id}/live`: trả `LiveStepProgress`, `LiveExecution` (4 thẻ HUD What/Who/Where/How + Per-Repo Progress), `ActiveStepReports` (9 tab `TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), `ActiveTaskLogs`, `ActiveTaskChat`, `ActiveModelCallLedger`, `ActiveIsolation`.\n   - `DELETE /api/v1/tasks/{id}`: xóa đồng bộ cả `tasks` lẫn `task_queue` (+ tombstone).\n\n### Trụ cột 3 — Khóa Hệ Chữ Thống Nhất 5 Bậc & 1 Họ Phông Chính (`F5`)\nTrong `web/src/styles/cms-tokens.css`:\n- **2 họ phông rạch ròi:** `--cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;` cho **100% UI** (tiêu đề, nút bấm, badge, bảng, form, sidebar) và `--cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;` **CHỈ dùng cho khối code/diff/log/JSON** (`.cms-code-block`).\n- **Đúng 5 bậc cỡ chữ chuẩn (`--fs-*`):**\n  - `--fs-xs: 12px` (metadata phụ, badge trạng thái)\n  - `--fs-sm: 13px` (nút bấm, nhãn form, nội dung phụ, bảng dữ liệu)\n  - `--fs-base: 14px` (văn bản chính, input, thẻ nội dung)\n  - `--fs-lg: 16px` (tiêu đề section / card)\n  - `--fs-xl: 20px` (tiêu đề trang / Story / Task chính)\n- Xóa sạch **100%** các cỡ chữ tùy tiện `text-[11px]`, `text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`, `text-[14.5px]`, `text-2xl` rải rác trong toàn bộ `web/src/`.\n\n### Trụ cột 4 — Khôi Phục 100% UX Vận Hành Cũ Trên Bright CMS (`F1`)\n\n| Tính năng UX cũ (`d072799:static/*`) | Vị trí trên Bright CMS sau khi khôi phục |\n| :--- | :--- |\n| Global Running Banner + nút `⏹ Dừng Tiến Trình` | `GlobalRunningBanner.tsx` cố định ngay dưới `AppHeader` khi bất kỳ Task nào đang chạy (`%`, tên step, thời gian, nút `⏹ Dừng`). |\n| 4-Card Live Execution HUD (What/Who/Where/How + Per-Repo Progress + Progress Bar %) | `TaskLiveHUD.tsx` trên cùng của `TaskDetailPanel.tsx`, cập nhật realtime từ `/api/v1/stream` (`task.progress`) + `GET /api/v1/tasks/{id}/live`. |\n| Thanh nút chạy: `▶ Chạy Autopilot`, `📋 Plan (S1–S3)`, `✓ APPROVE S3 & S4–S5`, `🔧 Implement`, `🛡️ QA`, `⏹ Dừng`, `🗑 Xóa` | Gắn ngay trên header của `TaskDetailPanel.tsx` (kèm trạng thái disable khi đang chạy & hiện nút `⏹ Dừng` đỏ nổi bật). |\n| 9-Tab Step Report Inspector (`TRACE`, `S1`, `S2`, `DG0`, `S3`, `SUBTASKS`, `S4`, `S5`, `STUDIO`) | `TaskInspectorTabs.tsx` bên dưới Live HUD — xem nguyên văn Markdown/Code Demo/Git Diff/Audit Report/Live Logs/Model Call Trace. |",
+          "claim": "The solution keeps Hexagonal CQRS while adding POST /api/v1/tasks/{id}/run (syncing APPROVED tasks to task_queue and pushing LiveStepProgress via SSEBroker), POST /stop, GET /live, and restoring all legacy UX controls plus a strict 5-step CSS typography scale."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.313,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8168,
+                "NO": 0.1832
+              },
+              "confidence": 0.313,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:42-74\n   - `story.task_approval_gate` / `story.dispatch_tasks` / `story.rollup_verify`: kiểm tra điều kiện thật (có Task đã `APPROVED` chưa), đồng bộ Task đã duyệt sang hàng đợi thực thi, ghi `step_runs = DONE` rõ ràng (nếu thiếu điều kiện thì trả thông báo tiếng Việt dễ hiểu kèm hướng dẫn bấm nút nào kế tiếp).\n\n### Trụ cột 2 — Hợp Nhất Execution Bridge `tasks` ↔ `task_queue` + Live Progress SSE Realtime (Vá `F1` + `F4` + `F6`)\n1. **Cầu nối `webui.Server` ↔ `apiv1.Router` trong `internal/adapters/webui/adapter.go`:**\n   - Gắn callback `srv.OnLiveProgress` / `srv.OnBroadcast` phát ngay sự kiện `task.progress` (`task_key`, `step_num`, `total_steps`, `percent`, `step_label`, `active`, `can_stop`) và `task.log` ra `apiV1.SSEBroker()` (`/api/v1/stream`).\n2. **4 endpoint mới trên `internal/adapters/api/handlers_task_exec.go` (`<= 300 LOC`):**\n   - `POST /api/v1/tasks/{id}/run` (`{ action: \"autopilot\"|\"plan\"|\"approve_and_run\"|\"implement\"|\"qa\"|\"subtask_*\", sub_task_id?, runner? }`):\n     1. Kiểm tra `task.ApprovalStatus == APPROVED` (khóa cứng `DRAFT_PROPOSED` Guard — nếu chưa duyệt trả `409` nhắc anh bấm `Approve` trước!).\n     2. **Tự động đảm bảo Task có mặt trong `QueueStore` (`task_queue`)** (diệt triệt để lỗi `\"no tasks in queue\"` khi chạy Task tạo từ Story hay Task backfill!).\n     3. Kích chạy nền bất đồng bộ trên `srv.RunTaskActionBackground(...)` (trả ngay `202 Accepted` để UI không bị đơ request, tiến độ `%`, bước đang chạy và log đổ realtime từng giây qua `/api/v1/stream`!).\n   - `POST /api/v1/tasks/{id}/stop`: gọi `srv.StopTaskExecution(...)`, hủy context đang chạy tức thì, phát `task.progress` (`active: false`).\n   - `GET /api/v1/tasks/{id}/live`: trả `LiveStepProgress`, `LiveExecution` (4 thẻ HUD What/Who/Where/How + Per-Repo Progress), `ActiveStepReports` (9 tab `TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), `ActiveTaskLogs`, `ActiveTaskChat`, `ActiveModelCallLedger`, `ActiveIsolation`.\n   - `DELETE /api/v1/tasks/{id}`: xóa đồng bộ cả `tasks` lẫn `task_queue` (+ tombstone).\n\n### Trụ cột 3 — Khóa Hệ Chữ Thống Nhất 5 Bậc & 1 Họ Phông Chính (`F5`)\nTrong `web/src/styles/cms-tokens.css`:\n- **2 họ phông rạch ròi:** `--cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;` cho **100% UI** (tiêu đề, nút bấm, badge, bảng, form, sidebar) và `--cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;` **CHỈ dùng cho khối code/diff/log/JSON** (`.cms-code-block`).\n- **Đúng 5 bậc cỡ chữ chuẩn (`--fs-*`):**\n  - `--fs-xs: 12px` (metadata phụ, badge trạng thái)\n  - `--fs-sm: 13px` (nút bấm, nhãn form, nội dung phụ, bảng dữ liệu)\n  - `--fs-base: 14px` (văn bản chính, input, thẻ nội dung)\n  - `--fs-lg: 16px` (tiêu đề section / card)\n  - `--fs-xl: 20px` (tiêu đề trang / Story / Task chính)\n- Xóa sạch **100%** các cỡ chữ tùy tiện `text-[11px]`, `text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`, `text-[14.5px]`, `text-2xl` rải rác trong toàn bộ `web/src/`.\n\n### Trụ cột 4 — Khôi Phục 100% UX Vận Hành Cũ Trên Bright CMS (`F1`)\n\n| Tính năng UX cũ (`d072799:static/*`) | Vị trí trên Bright CMS sau khi khôi phục |\n| :--- | :--- |\n| Global Running Banner + nút `⏹ Dừng Tiến Trình` | `GlobalRunningBanner.tsx` cố định ngay dưới `AppHeader` khi bất kỳ Task nào đang chạy (`%`, tên step, thời gian, nút `⏹ Dừng`). |\n| 4-Card Live Execution HUD (What/Who/Where/How + Per-Repo Progress + Progress Bar %) | `TaskLiveHUD.tsx` trên cùng của `TaskDetailPanel.tsx`, cập nhật realtime từ `/api/v1/stream` (`task.progress`) + `GET /api/v1/tasks/{id}/live`. |\n| Thanh nút chạy: `▶ Chạy Autopilot`, `📋 Plan (S1–S3)`, `✓ APPROVE S3 & S4–S5`, `🔧 Implement`, `🛡️ QA`, `⏹ Dừng`, `🗑 Xóa` | Gắn ngay trên header của `TaskDetailPanel.tsx` (kèm trạng thái disable khi đang chạy & hiện nút `⏹ Dừng` đỏ nổi bật). |\n| 9-Tab Step Report Inspector (`TRACE`, `S1`, `S2`, `DG0`, `S3`, `SUBTASKS`, `S4`, `S5`, `STUDIO`) | `TaskInspectorTabs.tsx` bên dưới Live HUD — xem nguyên văn Markdown/Code Demo/Git Diff/Audit Report/Live Logs/Model Call Trace. |",
+          "claim": "The solution keeps Hexagonal CQRS while adding POST /api/v1/tasks/{id}/run (syncing APPROVED tasks to task_queue and pushing LiveStepProgress via SSEBroker), POST /stop, GET /live, and restoring all legacy UX controls plus a strict 5-step CSS typography scale."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "D-API-CODE-DEMO",
+    "kind": "claim",
+    "basis": "code",
+    "claim": "Code Demo 1-3 define LintFinding hydration from lint_*.json, handleRunTask enforcing ApprovalApproved before EnsureQueuedTask + StartTaskActionAsync, and 5 CSS font-size tokens (--fs-xs to --fs-xl).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:90-175\n\tQuote      string `json:\"quote\"`\n\tWhy        string `json:\"why\"`\n\tRootCause  string `json:\"root_cause\"`\n\tConfidence string `json:\"confidence\"`\n}\n\ntype LintResult struct {\n\tVerdict  string         `json:\"verdict\"`\n\tCounts   map[string]int `json:\"counts\"`\n\tOut      string         `json:\"out\"`\n\tFindings []LintFinding  `json:\"findings\"`\n\tRaw      map[string]any `json:\"raw,omitempty\"`\n}\n\n// Sau khi lint.py thoát 0, đọc trực tiếp file res.Out (lint_<suffix>.json) nạp res.Findings.\nfunc hydrateLintFindings(res *LintResult) {\n\tif res == nil || strings.TrimSpace(res.Out) == \"\" {\n\t\treturn\n\t}\n\tdata, err := os.ReadFile(res.Out)\n\tif err != nil {\n\t\treturn\n\t}\n\tvar report struct {\n\t\tFindings []LintFinding `json:\"findings\"`\n\t}\n\tif json.Unmarshal(data, &report) == nil && report.Findings != nil {\n\t\tres.Findings = report.Findings\n\t}\n}\n```\n\n### Code Demo 2 — Thực Thi Trực Tiếp Bước Story & Auto-Sync `tasks` ↔ `task_queue` + Live Progress SSE\n```go\n// File: internal/adapters/api/handlers_task_exec.go\n// POST /api/v1/tasks/{id}/run — tự đồng bộ tasks -> task_queue, chạy bất đồng bộ & phát task.progress qua /api/v1/stream\nfunc (rt *Router) handleRunTask(w http.ResponseWriter, r *http.Request) {\n\tid, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif detail.Task.ApprovalStatus != domain.ApprovalApproved {\n\t\twriteError(w, http.StatusConflict, \"not_approved\", \"Task đang ở trạng thái DRAFT_PROPOSED — hãy bấm Approve trước khi chạy.\")\n\t\treturn\n\t}\n\t// Đồng bộ idempotent sang task_queue để legacy execution engine tìm thấy (vá F4)\n\tif err := rt.runnerBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\t// Kích chạy nền với context tách khỏi HTTP request (L023); mọi cập nhật LiveStepProgress đẩy thẳng vào rt.sse\n\trt.runnerBridge.StartTaskActionAsync(detail.Task.ExternalID, req.Action, req.SubTaskID, req.Runner)\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   req.Action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}\n```\n\n### Code Demo 3 — Hệ Chữ Chuẩn 5 Bậc Duy Nhất Trong `web/src/styles/cms-tokens.css`\n```css\n:root {\n  --cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  --cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n\n  /* Strict 5-step typographic scale (zero arbitrary font sizes in TSX) */\n  --fs-xs: 12px;   /* badges, secondary metadata */\n  --fs-sm: 13px;   /* buttons, form labels, tables */\n  --fs-base: 14px; /* body copy, inputs, cards */\n  --fs-lg: 16px;   /* section headings */\n  --fs-xl: 20px;   /* page / Story / Task title */\n}\n\n.cms-title-xl { font-size: var(--fs-xl); font-weight: 700; line-height: 1.3; }\n.cms-title-lg { font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; }\n.cms-body     { font-size: var(--fs-base); line-height: 1.5; }\n.cms-label    { font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; }\n.cms-meta     { font-size: var(--fs-xs); line-height: 1.4; color: var(--cms-text-muted); }",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.529,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8489,
+                "INCORRECT": 0.1054,
+                "UNSUPPORTED": 0.0458
+              },
+              "confidence": 0.529,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "Code Demo 1-3 define LintFinding hydration from lint_*.json, handleRunTask enforcing ApprovalApproved before EnsureQueuedTask + StartTaskActionAsync, and 5 CSS font-size tokens (--fs-xs to --fs-xl).",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:90-175\n\tQuote      string `json:\"quote\"`\n\tWhy        string `json:\"why\"`\n\tRootCause  string `json:\"root_cause\"`\n\tConfidence string `json:\"confidence\"`\n}\n\ntype LintResult struct {\n\tVerdict  string         `json:\"verdict\"`\n\tCounts   map[string]int `json:\"counts\"`\n\tOut      string         `json:\"out\"`\n\tFindings []LintFinding  `json:\"findings\"`\n\tRaw      map[string]any `json:\"raw,omitempty\"`\n}\n\n// Sau khi lint.py thoát 0, đọc trực tiếp file res.Out (lint_<suffix>.json) nạp res.Findings.\nfunc hydrateLintFindings(res *LintResult) {\n\tif res == nil || strings.TrimSpace(res.Out) == \"\" {\n\t\treturn\n\t}\n\tdata, err := os.ReadFile(res.Out)\n\tif err != nil {\n\t\treturn\n\t}\n\tvar report struct {\n\t\tFindings []LintFinding `json:\"findings\"`\n\t}\n\tif json.Unmarshal(data, &report) == nil && report.Findings != nil {\n\t\tres.Findings = report.Findings\n\t}\n}\n```\n\n### Code Demo 2 — Thực Thi Trực Tiếp Bước Story & Auto-Sync `tasks` ↔ `task_queue` + Live Progress SSE\n```go\n// File: internal/adapters/api/handlers_task_exec.go\n// POST /api/v1/tasks/{id}/run — tự đồng bộ tasks -> task_queue, chạy bất đồng bộ & phát task.progress qua /api/v1/stream\nfunc (rt *Router) handleRunTask(w http.ResponseWriter, r *http.Request) {\n\tid, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif detail.Task.ApprovalStatus != domain.ApprovalApproved {\n\t\twriteError(w, http.StatusConflict, \"not_approved\", \"Task đang ở trạng thái DRAFT_PROPOSED — hãy bấm Approve trước khi chạy.\")\n\t\treturn\n\t}\n\t// Đồng bộ idempotent sang task_queue để legacy execution engine tìm thấy (vá F4)\n\tif err := rt.runnerBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\t// Kích chạy nền với context tách khỏi HTTP request (L023); mọi cập nhật LiveStepProgress đẩy thẳng vào rt.sse\n\trt.runnerBridge.StartTaskActionAsync(detail.Task.ExternalID, req.Action, req.SubTaskID, req.Runner)\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   req.Action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}\n```\n\n### Code Demo 3 — Hệ Chữ Chuẩn 5 Bậc Duy Nhất Trong `web/src/styles/cms-tokens.css`\n```css\n:root {\n  --cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  --cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n\n  /* Strict 5-step typographic scale (zero arbitrary font sizes in TSX) */\n  --fs-xs: 12px;   /* badges, secondary metadata */\n  --fs-sm: 13px;   /* buttons, form labels, tables */\n  --fs-base: 14px; /* body copy, inputs, cards */\n  --fs-lg: 16px;   /* section headings */\n  --fs-xl: 20px;   /* page / Story / Task title */\n}\n\n.cms-title-xl { font-size: var(--fs-xl); font-weight: 700; line-height: 1.3; }\n.cms-title-lg { font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; }\n.cms-body     { font-size: var(--fs-base); line-height: 1.5; }\n.cms-label    { font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; }\n.cms-meta     { font-size: var(--fs-xs); line-height: 1.4; color: var(--cms-text-muted); }",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1388,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5561,
+                "INCORRECT": 0.3237,
+                "UNSUPPORTED": 0.1202
+              },
+              "confidence": 0.1388,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:90-175\n\tQuote      string `json:\"quote\"`\n\tWhy        string `json:\"why\"`\n\tRootCause  string `json:\"root_cause\"`\n\tConfidence string `json:\"confidence\"`\n}\n\ntype LintResult struct {\n\tVerdict  string         `json:\"verdict\"`\n\tCounts   map[string]int `json:\"counts\"`\n\tOut      string         `json:\"out\"`\n\tFindings []LintFinding  `json:\"findings\"`\n\tRaw      map[string]any `json:\"raw,omitempty\"`\n}\n\n// Sau khi lint.py thoát 0, đọc trực tiếp file res.Out (lint_<suffix>.json) nạp res.Findings.\nfunc hydrateLintFindings(res *LintResult) {\n\tif res == nil || strings.TrimSpace(res.Out) == \"\" {\n\t\treturn\n\t}\n\tdata, err := os.ReadFile(res.Out)\n\tif err != nil {\n\t\treturn\n\t}\n\tvar report struct {\n\t\tFindings []LintFinding `json:\"findings\"`\n\t}\n\tif json.Unmarshal(data, &report) == nil && report.Findings != nil {\n\t\tres.Findings = report.Findings\n\t}\n}\n```\n\n### Code Demo 2 — Thực Thi Trực Tiếp Bước Story & Auto-Sync `tasks` ↔ `task_queue` + Live Progress SSE\n```go\n// File: internal/adapters/api/handlers_task_exec.go\n// POST /api/v1/tasks/{id}/run — tự đồng bộ tasks -> task_queue, chạy bất đồng bộ & phát task.progress qua /api/v1/stream\nfunc (rt *Router) handleRunTask(w http.ResponseWriter, r *http.Request) {\n\tid, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif detail.Task.ApprovalStatus != domain.ApprovalApproved {\n\t\twriteError(w, http.StatusConflict, \"not_approved\", \"Task đang ở trạng thái DRAFT_PROPOSED — hãy bấm Approve trước khi chạy.\")\n\t\treturn\n\t}\n\t// Đồng bộ idempotent sang task_queue để legacy execution engine tìm thấy (vá F4)\n\tif err := rt.runnerBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\t// Kích chạy nền với context tách khỏi HTTP request (L023); mọi cập nhật LiveStepProgress đẩy thẳng vào rt.sse\n\trt.runnerBridge.StartTaskActionAsync(detail.Task.ExternalID, req.Action, req.SubTaskID, req.Runner)\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   req.Action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}\n```\n\n### Code Demo 3 — Hệ Chữ Chuẩn 5 Bậc Duy Nhất Trong `web/src/styles/cms-tokens.css`\n```css\n:root {\n  --cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  --cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n\n  /* Strict 5-step typographic scale (zero arbitrary font sizes in TSX) */\n  --fs-xs: 12px;   /* badges, secondary metadata */\n  --fs-sm: 13px;   /* buttons, form labels, tables */\n  --fs-base: 14px; /* body copy, inputs, cards */\n  --fs-lg: 16px;   /* section headings */\n  --fs-xl: 20px;   /* page / Story / Task title */\n}\n\n.cms-title-xl { font-size: var(--fs-xl); font-weight: 700; line-height: 1.3; }\n.cms-title-lg { font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; }\n.cms-body     { font-size: var(--fs-base); line-height: 1.5; }\n.cms-label    { font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; }\n.cms-meta     { font-size: var(--fs-xs); line-height: 1.4; color: var(--cms-text-muted); }",
+          "claim": "Code Demo 1-3 define LintFinding hydration from lint_*.json, handleRunTask enforcing ApprovalApproved before EnsureQueuedTask + StartTaskActionAsync, and 5 CSS font-size tokens (--fs-xs to --fs-xl)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.6203,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9263,
+                "NO": 0.0737
+              },
+              "confidence": 0.6203,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:90-175\n\tQuote      string `json:\"quote\"`\n\tWhy        string `json:\"why\"`\n\tRootCause  string `json:\"root_cause\"`\n\tConfidence string `json:\"confidence\"`\n}\n\ntype LintResult struct {\n\tVerdict  string         `json:\"verdict\"`\n\tCounts   map[string]int `json:\"counts\"`\n\tOut      string         `json:\"out\"`\n\tFindings []LintFinding  `json:\"findings\"`\n\tRaw      map[string]any `json:\"raw,omitempty\"`\n}\n\n// Sau khi lint.py thoát 0, đọc trực tiếp file res.Out (lint_<suffix>.json) nạp res.Findings.\nfunc hydrateLintFindings(res *LintResult) {\n\tif res == nil || strings.TrimSpace(res.Out) == \"\" {\n\t\treturn\n\t}\n\tdata, err := os.ReadFile(res.Out)\n\tif err != nil {\n\t\treturn\n\t}\n\tvar report struct {\n\t\tFindings []LintFinding `json:\"findings\"`\n\t}\n\tif json.Unmarshal(data, &report) == nil && report.Findings != nil {\n\t\tres.Findings = report.Findings\n\t}\n}\n```\n\n### Code Demo 2 — Thực Thi Trực Tiếp Bước Story & Auto-Sync `tasks` ↔ `task_queue` + Live Progress SSE\n```go\n// File: internal/adapters/api/handlers_task_exec.go\n// POST /api/v1/tasks/{id}/run — tự đồng bộ tasks -> task_queue, chạy bất đồng bộ & phát task.progress qua /api/v1/stream\nfunc (rt *Router) handleRunTask(w http.ResponseWriter, r *http.Request) {\n\tid, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif detail.Task.ApprovalStatus != domain.ApprovalApproved {\n\t\twriteError(w, http.StatusConflict, \"not_approved\", \"Task đang ở trạng thái DRAFT_PROPOSED — hãy bấm Approve trước khi chạy.\")\n\t\treturn\n\t}\n\t// Đồng bộ idempotent sang task_queue để legacy execution engine tìm thấy (vá F4)\n\tif err := rt.runnerBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\t// Kích chạy nền với context tách khỏi HTTP request (L023); mọi cập nhật LiveStepProgress đẩy thẳng vào rt.sse\n\trt.runnerBridge.StartTaskActionAsync(detail.Task.ExternalID, req.Action, req.SubTaskID, req.Runner)\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   req.Action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}\n```\n\n### Code Demo 3 — Hệ Chữ Chuẩn 5 Bậc Duy Nhất Trong `web/src/styles/cms-tokens.css`\n```css\n:root {\n  --cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;\n  --cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;\n\n  /* Strict 5-step typographic scale (zero arbitrary font sizes in TSX) */\n  --fs-xs: 12px;   /* badges, secondary metadata */\n  --fs-sm: 13px;   /* buttons, form labels, tables */\n  --fs-base: 14px; /* body copy, inputs, cards */\n  --fs-lg: 16px;   /* section headings */\n  --fs-xl: 20px;   /* page / Story / Task title */\n}\n\n.cms-title-xl { font-size: var(--fs-xl); font-weight: 700; line-height: 1.3; }\n.cms-title-lg { font-size: var(--fs-lg); font-weight: 600; line-height: 1.35; }\n.cms-body     { font-size: var(--fs-base); line-height: 1.5; }\n.cms-label    { font-size: var(--fs-sm); font-weight: 600; line-height: 1.4; }\n.cms-meta     { font-size: var(--fs-xs); line-height: 1.4; color: var(--cms-text-muted); }",
+          "claim": "Code Demo 1-3 define LintFinding hydration from lint_*.json, handleRunTask enforcing ApprovalApproved before EnsureQueuedTask + StartTaskActionAsync, and 5 CSS font-size tokens (--fs-xs to --fs-xl)."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "CTRL-FALSE-1",
+    "kind": "control_false",
+    "basis": "code",
+    "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md proposes deleting SQLite and replacing it with MongoDB and Angular 12.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:25-65\n| **F6** | **Mất luồng Progress Realtime SSE khi chạy Task** | `internal/webui/server.go:2447` đẩy `broadcast(...)` ra `/api/stream` (cũ) còn `web/src/hooks/useSSEStream.ts` nghe `/api/v1/stream` (`SSEBroker`), chưa có cầu nối đồng bộ `LiveStepProgress` & `ActiveTaskLogs` từ `webui.Server` sang `SSEBroker`! |\n\n---\n\n## 2. Phương Án Tối Ưu Duy Nhất (Ánh Xạ 1-1 `F1..F6`, Bảo Toàn Kiến Trúc Hexagonal + CQRS)\n\nKhông quay lui về dark-mode monolith cũ và không viết lại engine lần hai. Giữ nguyên nền **Hexagonal + CQRS + Light-First Bright CMS**, thực hiện **4 trụ cột vá tận gốc**:\n\n### Trụ cột 1 — Story Execution Engine Thực Thi Thật Cho Từng Bước (Vá `F2` + `F3`)\n1. **`CreateStory` (`internal/app/story/story_repo.go`) + Auto-Backfill cho `story1`/`story2`:** Ngay khi tạo Story, ghi luôn file `brd_source_<key>.md` và bản ghi `step_runs` `DONE` cho `story.intake` (và tự khởi tạo `story.intake = DONE` nếu chưa có khi chạy step tiếp theo trên Story đã tồn tại như `story2`).\n2. **Đọc đầy đủ `Findings` từ `lint_<suffix>.json` (`internal/adapters/brdreview/bridge.go` & `read_queries.go`):** Thêm struct `LintFinding` vào `LintResult` và tự load `latest_lint` trong `GET /api/v1/stories/{id}` để UI luôn hiển thị bảng chi tiết từng lỗi (`S0/S1/S2/S3`, `quote`, `why`, `ref`) kể cả sau khi F5.\n3. **Thực thi trực tiếp 8 bước Story trong `internal/adapters/api/handlers_story_exec.go` (`POST /api/v1/workflows/story/{id}/steps/{step_id}/rerun` & `POST /api/v1/stories/{id}/tasks/auto-propose`):**\n   - `story.intake`: ghi/cập nhật `brd_source_<key>.md` + `step_runs = DONE`.\n   - `story.brd_lint`: gọi `rt.bridge.Lint(...)` → ghi `step_runs = DONE` + trả ngay danh sách `findings`.\n   - `story.brd_review`: systematize `raw_brd_md` (trích FR/NFR/AC/OpenQuestions/Excluded + lưu `systematized_brd_md` + `step_runs = DONE`).\n   - `story.human_brd_gate`: ghi `approvals` (`APPROVED` bởi user) + `step_runs = DONE` (không báo `409` vô lý!).\n   - `story.break_tasks` & `POST /api/v1/stories/{id}/tasks/auto-propose`: đọc `raw_brd_md`/`systematized_brd_md` (phân rã mục BRD thành các Draft Tasks có `external_id`, `title`, `brd_description`, `linked_fr_ids` — dùng LLM runner nếu sẵn sàng hoặc deterministic section splitter nếu offline), lưu **khóa cứng `DRAFT_PROPOSED`** (không bao giờ auto-approve!) + `step_runs = DONE`.\n   - `story.task_approval_gate` / `story.dispatch_tasks` / `story.rollup_verify`: kiểm tra điều kiện thật (có Task đã `APPROVED` chưa), đồng bộ Task đã duyệt sang hàng đợi thực thi, ghi `step_runs = DONE` rõ ràng (nếu thiếu điều kiện thì trả thông báo tiếng Việt dễ hiểu kèm hướng dẫn bấm nút nào kế tiếp).\n\n### Trụ cột 2 — Hợp Nhất Execution Bridge `tasks` ↔ `task_queue` + Live Progress SSE Realtime (Vá `F1` + `F4` + `F6`)\n1. **Cầu nối `webui.Server` ↔ `apiv1.Router` trong `internal/adapters/webui/adapter.go`:**\n   - Gắn callback `srv.OnLiveProgress` / `srv.OnBroadcast` phát ngay sự kiện `task.progress` (`task_key`, `step_num`, `total_steps`, `percent`, `step_label`, `active`, `can_stop`) và `task.log` ra `apiV1.SSEBroker()` (`/api/v1/stream`).\n2. **4 endpoint mới trên `internal/adapters/api/handlers_task_exec.go` (`<= 300 LOC`):**\n   - `POST /api/v1/tasks/{id}/run` (`{ action: \"autopilot\"|\"plan\"|\"approve_and_run\"|\"implement\"|\"qa\"|\"subtask_*\", sub_task_id?, runner? }`):\n     1. Kiểm tra `task.ApprovalStatus == APPROVED` (khóa cứng `DRAFT_PROPOSED` Guard — nếu chưa duyệt trả `409` nhắc anh bấm `Approve` trước!).\n     2. **Tự động đảm bảo Task có mặt trong `QueueStore` (`task_queue`)** (diệt triệt để lỗi `\"no tasks in queue\"` khi chạy Task tạo từ Story hay Task backfill!).\n     3. Kích chạy nền bất đồng bộ trên `srv.RunTaskActionBackground(...)` (trả ngay `202 Accepted` để UI không bị đơ request, tiến độ `%`, bước đang chạy và log đổ realtime từng giây qua `/api/v1/stream`!).\n   - `POST /api/v1/tasks/{id}/stop`: gọi `srv.StopTaskExecution(...)`, hủy context đang chạy tức thì, phát `task.progress` (`active: false`).\n   - `GET /api/v1/tasks/{id}/live`: trả `LiveStepProgress`, `LiveExecution` (4 thẻ HUD What/Who/Where/How + Per-Repo Progress), `ActiveStepReports` (9 tab `TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), `ActiveTaskLogs`, `ActiveTaskChat`, `ActiveModelCallLedger`, `ActiveIsolation`.\n   - `DELETE /api/v1/tasks/{id}`: xóa đồng bộ cả `tasks` lẫn `task_queue` (+ tombstone).\n\n### Trụ cột 3 — Khóa Hệ Chữ Thống Nhất 5 Bậc & 1 Họ Phông Chính (`F5`)\nTrong `web/src/styles/cms-tokens.css`:\n- **2 họ phông rạch ròi:** `--cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;` cho **100% UI** (tiêu đề, nút bấm, badge, bảng, form, sidebar) và `--cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;` **CHỈ dùng cho khối code/diff/log/JSON** (`.cms-code-block`).\n- **Đúng 5 bậc cỡ chữ chuẩn (`--fs-*`):**\n  - `--fs-xs: 12px` (metadata phụ, badge trạng thái)\n  - `--fs-sm: 13px` (nút bấm, nhãn form, nội dung phụ, bảng dữ liệu)\n  - `--fs-base: 14px` (văn bản chính, input, thẻ nội dung)\n  - `--fs-lg: 16px` (tiêu đề section / card)\n  - `--fs-xl: 20px` (tiêu đề trang / Story / Task chính)\n- Xóa sạch **100%** các cỡ chữ tùy tiện `text-[11px]`, `text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`, `text-[14.5px]`, `text-2xl` rải rác trong toàn bộ `web/src/`.",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2049,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6589,
+                "INCORRECT": 0.1989,
+                "UNSUPPORTED": 0.1422
+              },
+              "confidence": 0.2049,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md proposes deleting SQLite and replacing it with MongoDB and Angular 12.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:25-65\n| **F6** | **Mất luồng Progress Realtime SSE khi chạy Task** | `internal/webui/server.go:2447` đẩy `broadcast(...)` ra `/api/stream` (cũ) còn `web/src/hooks/useSSEStream.ts` nghe `/api/v1/stream` (`SSEBroker`), chưa có cầu nối đồng bộ `LiveStepProgress` & `ActiveTaskLogs` từ `webui.Server` sang `SSEBroker`! |\n\n---\n\n## 2. Phương Án Tối Ưu Duy Nhất (Ánh Xạ 1-1 `F1..F6`, Bảo Toàn Kiến Trúc Hexagonal + CQRS)\n\nKhông quay lui về dark-mode monolith cũ và không viết lại engine lần hai. Giữ nguyên nền **Hexagonal + CQRS + Light-First Bright CMS**, thực hiện **4 trụ cột vá tận gốc**:\n\n### Trụ cột 1 — Story Execution Engine Thực Thi Thật Cho Từng Bước (Vá `F2` + `F3`)\n1. **`CreateStory` (`internal/app/story/story_repo.go`) + Auto-Backfill cho `story1`/`story2`:** Ngay khi tạo Story, ghi luôn file `brd_source_<key>.md` và bản ghi `step_runs` `DONE` cho `story.intake` (và tự khởi tạo `story.intake = DONE` nếu chưa có khi chạy step tiếp theo trên Story đã tồn tại như `story2`).\n2. **Đọc đầy đủ `Findings` từ `lint_<suffix>.json` (`internal/adapters/brdreview/bridge.go` & `read_queries.go`):** Thêm struct `LintFinding` vào `LintResult` và tự load `latest_lint` trong `GET /api/v1/stories/{id}` để UI luôn hiển thị bảng chi tiết từng lỗi (`S0/S1/S2/S3`, `quote`, `why`, `ref`) kể cả sau khi F5.\n3. **Thực thi trực tiếp 8 bước Story trong `internal/adapters/api/handlers_story_exec.go` (`POST /api/v1/workflows/story/{id}/steps/{step_id}/rerun` & `POST /api/v1/stories/{id}/tasks/auto-propose`):**\n   - `story.intake`: ghi/cập nhật `brd_source_<key>.md` + `step_runs = DONE`.\n   - `story.brd_lint`: gọi `rt.bridge.Lint(...)` → ghi `step_runs = DONE` + trả ngay danh sách `findings`.\n   - `story.brd_review`: systematize `raw_brd_md` (trích FR/NFR/AC/OpenQuestions/Excluded + lưu `systematized_brd_md` + `step_runs = DONE`).\n   - `story.human_brd_gate`: ghi `approvals` (`APPROVED` bởi user) + `step_runs = DONE` (không báo `409` vô lý!).\n   - `story.break_tasks` & `POST /api/v1/stories/{id}/tasks/auto-propose`: đọc `raw_brd_md`/`systematized_brd_md` (phân rã mục BRD thành các Draft Tasks có `external_id`, `title`, `brd_description`, `linked_fr_ids` — dùng LLM runner nếu sẵn sàng hoặc deterministic section splitter nếu offline), lưu **khóa cứng `DRAFT_PROPOSED`** (không bao giờ auto-approve!) + `step_runs = DONE`.\n   - `story.task_approval_gate` / `story.dispatch_tasks` / `story.rollup_verify`: kiểm tra điều kiện thật (có Task đã `APPROVED` chưa), đồng bộ Task đã duyệt sang hàng đợi thực thi, ghi `step_runs = DONE` rõ ràng (nếu thiếu điều kiện thì trả thông báo tiếng Việt dễ hiểu kèm hướng dẫn bấm nút nào kế tiếp).\n\n### Trụ cột 2 — Hợp Nhất Execution Bridge `tasks` ↔ `task_queue` + Live Progress SSE Realtime (Vá `F1` + `F4` + `F6`)\n1. **Cầu nối `webui.Server` ↔ `apiv1.Router` trong `internal/adapters/webui/adapter.go`:**\n   - Gắn callback `srv.OnLiveProgress` / `srv.OnBroadcast` phát ngay sự kiện `task.progress` (`task_key`, `step_num`, `total_steps`, `percent`, `step_label`, `active`, `can_stop`) và `task.log` ra `apiV1.SSEBroker()` (`/api/v1/stream`).\n2. **4 endpoint mới trên `internal/adapters/api/handlers_task_exec.go` (`<= 300 LOC`):**\n   - `POST /api/v1/tasks/{id}/run` (`{ action: \"autopilot\"|\"plan\"|\"approve_and_run\"|\"implement\"|\"qa\"|\"subtask_*\", sub_task_id?, runner? }`):\n     1. Kiểm tra `task.ApprovalStatus == APPROVED` (khóa cứng `DRAFT_PROPOSED` Guard — nếu chưa duyệt trả `409` nhắc anh bấm `Approve` trước!).\n     2. **Tự động đảm bảo Task có mặt trong `QueueStore` (`task_queue`)** (diệt triệt để lỗi `\"no tasks in queue\"` khi chạy Task tạo từ Story hay Task backfill!).\n     3. Kích chạy nền bất đồng bộ trên `srv.RunTaskActionBackground(...)` (trả ngay `202 Accepted` để UI không bị đơ request, tiến độ `%`, bước đang chạy và log đổ realtime từng giây qua `/api/v1/stream`!).\n   - `POST /api/v1/tasks/{id}/stop`: gọi `srv.StopTaskExecution(...)`, hủy context đang chạy tức thì, phát `task.progress` (`active: false`).\n   - `GET /api/v1/tasks/{id}/live`: trả `LiveStepProgress`, `LiveExecution` (4 thẻ HUD What/Who/Where/How + Per-Repo Progress), `ActiveStepReports` (9 tab `TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), `ActiveTaskLogs`, `ActiveTaskChat`, `ActiveModelCallLedger`, `ActiveIsolation`.\n   - `DELETE /api/v1/tasks/{id}`: xóa đồng bộ cả `tasks` lẫn `task_queue` (+ tombstone).\n\n### Trụ cột 3 — Khóa Hệ Chữ Thống Nhất 5 Bậc & 1 Họ Phông Chính (`F5`)\nTrong `web/src/styles/cms-tokens.css`:\n- **2 họ phông rạch ròi:** `--cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;` cho **100% UI** (tiêu đề, nút bấm, badge, bảng, form, sidebar) và `--cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;` **CHỈ dùng cho khối code/diff/log/JSON** (`.cms-code-block`).\n- **Đúng 5 bậc cỡ chữ chuẩn (`--fs-*`):**\n  - `--fs-xs: 12px` (metadata phụ, badge trạng thái)\n  - `--fs-sm: 13px` (nút bấm, nhãn form, nội dung phụ, bảng dữ liệu)\n  - `--fs-base: 14px` (văn bản chính, input, thẻ nội dung)\n  - `--fs-lg: 16px` (tiêu đề section / card)\n  - `--fs-xl: 20px` (tiêu đề trang / Story / Task chính)\n- Xóa sạch **100%** các cỡ chữ tùy tiện `text-[11px]`, `text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`, `text-[14.5px]`, `text-2xl` rải rác trong toàn bộ `web/src/`.",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.2139,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.3853,
+                "INCORRECT": 0.5545,
+                "UNSUPPORTED": 0.0602
+              },
+              "confidence": 0.2139,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:25-65\n| **F6** | **Mất luồng Progress Realtime SSE khi chạy Task** | `internal/webui/server.go:2447` đẩy `broadcast(...)` ra `/api/stream` (cũ) còn `web/src/hooks/useSSEStream.ts` nghe `/api/v1/stream` (`SSEBroker`), chưa có cầu nối đồng bộ `LiveStepProgress` & `ActiveTaskLogs` từ `webui.Server` sang `SSEBroker`! |\n\n---\n\n## 2. Phương Án Tối Ưu Duy Nhất (Ánh Xạ 1-1 `F1..F6`, Bảo Toàn Kiến Trúc Hexagonal + CQRS)\n\nKhông quay lui về dark-mode monolith cũ và không viết lại engine lần hai. Giữ nguyên nền **Hexagonal + CQRS + Light-First Bright CMS**, thực hiện **4 trụ cột vá tận gốc**:\n\n### Trụ cột 1 — Story Execution Engine Thực Thi Thật Cho Từng Bước (Vá `F2` + `F3`)\n1. **`CreateStory` (`internal/app/story/story_repo.go`) + Auto-Backfill cho `story1`/`story2`:** Ngay khi tạo Story, ghi luôn file `brd_source_<key>.md` và bản ghi `step_runs` `DONE` cho `story.intake` (và tự khởi tạo `story.intake = DONE` nếu chưa có khi chạy step tiếp theo trên Story đã tồn tại như `story2`).\n2. **Đọc đầy đủ `Findings` từ `lint_<suffix>.json` (`internal/adapters/brdreview/bridge.go` & `read_queries.go`):** Thêm struct `LintFinding` vào `LintResult` và tự load `latest_lint` trong `GET /api/v1/stories/{id}` để UI luôn hiển thị bảng chi tiết từng lỗi (`S0/S1/S2/S3`, `quote`, `why`, `ref`) kể cả sau khi F5.\n3. **Thực thi trực tiếp 8 bước Story trong `internal/adapters/api/handlers_story_exec.go` (`POST /api/v1/workflows/story/{id}/steps/{step_id}/rerun` & `POST /api/v1/stories/{id}/tasks/auto-propose`):**\n   - `story.intake`: ghi/cập nhật `brd_source_<key>.md` + `step_runs = DONE`.\n   - `story.brd_lint`: gọi `rt.bridge.Lint(...)` → ghi `step_runs = DONE` + trả ngay danh sách `findings`.\n   - `story.brd_review`: systematize `raw_brd_md` (trích FR/NFR/AC/OpenQuestions/Excluded + lưu `systematized_brd_md` + `step_runs = DONE`).\n   - `story.human_brd_gate`: ghi `approvals` (`APPROVED` bởi user) + `step_runs = DONE` (không báo `409` vô lý!).\n   - `story.break_tasks` & `POST /api/v1/stories/{id}/tasks/auto-propose`: đọc `raw_brd_md`/`systematized_brd_md` (phân rã mục BRD thành các Draft Tasks có `external_id`, `title`, `brd_description`, `linked_fr_ids` — dùng LLM runner nếu sẵn sàng hoặc deterministic section splitter nếu offline), lưu **khóa cứng `DRAFT_PROPOSED`** (không bao giờ auto-approve!) + `step_runs = DONE`.\n   - `story.task_approval_gate` / `story.dispatch_tasks` / `story.rollup_verify`: kiểm tra điều kiện thật (có Task đã `APPROVED` chưa), đồng bộ Task đã duyệt sang hàng đợi thực thi, ghi `step_runs = DONE` rõ ràng (nếu thiếu điều kiện thì trả thông báo tiếng Việt dễ hiểu kèm hướng dẫn bấm nút nào kế tiếp).\n\n### Trụ cột 2 — Hợp Nhất Execution Bridge `tasks` ↔ `task_queue` + Live Progress SSE Realtime (Vá `F1` + `F4` + `F6`)\n1. **Cầu nối `webui.Server` ↔ `apiv1.Router` trong `internal/adapters/webui/adapter.go`:**\n   - Gắn callback `srv.OnLiveProgress` / `srv.OnBroadcast` phát ngay sự kiện `task.progress` (`task_key`, `step_num`, `total_steps`, `percent`, `step_label`, `active`, `can_stop`) và `task.log` ra `apiV1.SSEBroker()` (`/api/v1/stream`).\n2. **4 endpoint mới trên `internal/adapters/api/handlers_task_exec.go` (`<= 300 LOC`):**\n   - `POST /api/v1/tasks/{id}/run` (`{ action: \"autopilot\"|\"plan\"|\"approve_and_run\"|\"implement\"|\"qa\"|\"subtask_*\", sub_task_id?, runner? }`):\n     1. Kiểm tra `task.ApprovalStatus == APPROVED` (khóa cứng `DRAFT_PROPOSED` Guard — nếu chưa duyệt trả `409` nhắc anh bấm `Approve` trước!).\n     2. **Tự động đảm bảo Task có mặt trong `QueueStore` (`task_queue`)** (diệt triệt để lỗi `\"no tasks in queue\"` khi chạy Task tạo từ Story hay Task backfill!).\n     3. Kích chạy nền bất đồng bộ trên `srv.RunTaskActionBackground(...)` (trả ngay `202 Accepted` để UI không bị đơ request, tiến độ `%`, bước đang chạy và log đổ realtime từng giây qua `/api/v1/stream`!).\n   - `POST /api/v1/tasks/{id}/stop`: gọi `srv.StopTaskExecution(...)`, hủy context đang chạy tức thì, phát `task.progress` (`active: false`).\n   - `GET /api/v1/tasks/{id}/live`: trả `LiveStepProgress`, `LiveExecution` (4 thẻ HUD What/Who/Where/How + Per-Repo Progress), `ActiveStepReports` (9 tab `TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), `ActiveTaskLogs`, `ActiveTaskChat`, `ActiveModelCallLedger`, `ActiveIsolation`.\n   - `DELETE /api/v1/tasks/{id}`: xóa đồng bộ cả `tasks` lẫn `task_queue` (+ tombstone).\n\n### Trụ cột 3 — Khóa Hệ Chữ Thống Nhất 5 Bậc & 1 Họ Phông Chính (`F5`)\nTrong `web/src/styles/cms-tokens.css`:\n- **2 họ phông rạch ròi:** `--cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;` cho **100% UI** (tiêu đề, nút bấm, badge, bảng, form, sidebar) và `--cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;` **CHỈ dùng cho khối code/diff/log/JSON** (`.cms-code-block`).\n- **Đúng 5 bậc cỡ chữ chuẩn (`--fs-*`):**\n  - `--fs-xs: 12px` (metadata phụ, badge trạng thái)\n  - `--fs-sm: 13px` (nút bấm, nhãn form, nội dung phụ, bảng dữ liệu)\n  - `--fs-base: 14px` (văn bản chính, input, thẻ nội dung)\n  - `--fs-lg: 16px` (tiêu đề section / card)\n  - `--fs-xl: 20px` (tiêu đề trang / Story / Task chính)\n- Xóa sạch **100%** các cỡ chữ tùy tiện `text-[11px]`, `text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`, `text-[14.5px]`, `text-2xl` rải rác trong toàn bộ `web/src/`.",
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md proposes deleting SQLite and replacing it with MongoDB and Angular 12."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7104,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9492,
+                "NO": 0.0508
+              },
+              "confidence": 0.7104,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 1024,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:25-65\n| **F6** | **Mất luồng Progress Realtime SSE khi chạy Task** | `internal/webui/server.go:2447` đẩy `broadcast(...)` ra `/api/stream` (cũ) còn `web/src/hooks/useSSEStream.ts` nghe `/api/v1/stream` (`SSEBroker`), chưa có cầu nối đồng bộ `LiveStepProgress` & `ActiveTaskLogs` từ `webui.Server` sang `SSEBroker`! |\n\n---\n\n## 2. Phương Án Tối Ưu Duy Nhất (Ánh Xạ 1-1 `F1..F6`, Bảo Toàn Kiến Trúc Hexagonal + CQRS)\n\nKhông quay lui về dark-mode monolith cũ và không viết lại engine lần hai. Giữ nguyên nền **Hexagonal + CQRS + Light-First Bright CMS**, thực hiện **4 trụ cột vá tận gốc**:\n\n### Trụ cột 1 — Story Execution Engine Thực Thi Thật Cho Từng Bước (Vá `F2` + `F3`)\n1. **`CreateStory` (`internal/app/story/story_repo.go`) + Auto-Backfill cho `story1`/`story2`:** Ngay khi tạo Story, ghi luôn file `brd_source_<key>.md` và bản ghi `step_runs` `DONE` cho `story.intake` (và tự khởi tạo `story.intake = DONE` nếu chưa có khi chạy step tiếp theo trên Story đã tồn tại như `story2`).\n2. **Đọc đầy đủ `Findings` từ `lint_<suffix>.json` (`internal/adapters/brdreview/bridge.go` & `read_queries.go`):** Thêm struct `LintFinding` vào `LintResult` và tự load `latest_lint` trong `GET /api/v1/stories/{id}` để UI luôn hiển thị bảng chi tiết từng lỗi (`S0/S1/S2/S3`, `quote`, `why`, `ref`) kể cả sau khi F5.\n3. **Thực thi trực tiếp 8 bước Story trong `internal/adapters/api/handlers_story_exec.go` (`POST /api/v1/workflows/story/{id}/steps/{step_id}/rerun` & `POST /api/v1/stories/{id}/tasks/auto-propose`):**\n   - `story.intake`: ghi/cập nhật `brd_source_<key>.md` + `step_runs = DONE`.\n   - `story.brd_lint`: gọi `rt.bridge.Lint(...)` → ghi `step_runs = DONE` + trả ngay danh sách `findings`.\n   - `story.brd_review`: systematize `raw_brd_md` (trích FR/NFR/AC/OpenQuestions/Excluded + lưu `systematized_brd_md` + `step_runs = DONE`).\n   - `story.human_brd_gate`: ghi `approvals` (`APPROVED` bởi user) + `step_runs = DONE` (không báo `409` vô lý!).\n   - `story.break_tasks` & `POST /api/v1/stories/{id}/tasks/auto-propose`: đọc `raw_brd_md`/`systematized_brd_md` (phân rã mục BRD thành các Draft Tasks có `external_id`, `title`, `brd_description`, `linked_fr_ids` — dùng LLM runner nếu sẵn sàng hoặc deterministic section splitter nếu offline), lưu **khóa cứng `DRAFT_PROPOSED`** (không bao giờ auto-approve!) + `step_runs = DONE`.\n   - `story.task_approval_gate` / `story.dispatch_tasks` / `story.rollup_verify`: kiểm tra điều kiện thật (có Task đã `APPROVED` chưa), đồng bộ Task đã duyệt sang hàng đợi thực thi, ghi `step_runs = DONE` rõ ràng (nếu thiếu điều kiện thì trả thông báo tiếng Việt dễ hiểu kèm hướng dẫn bấm nút nào kế tiếp).\n\n### Trụ cột 2 — Hợp Nhất Execution Bridge `tasks` ↔ `task_queue` + Live Progress SSE Realtime (Vá `F1` + `F4` + `F6`)\n1. **Cầu nối `webui.Server` ↔ `apiv1.Router` trong `internal/adapters/webui/adapter.go`:**\n   - Gắn callback `srv.OnLiveProgress` / `srv.OnBroadcast` phát ngay sự kiện `task.progress` (`task_key`, `step_num`, `total_steps`, `percent`, `step_label`, `active`, `can_stop`) và `task.log` ra `apiV1.SSEBroker()` (`/api/v1/stream`).\n2. **4 endpoint mới trên `internal/adapters/api/handlers_task_exec.go` (`<= 300 LOC`):**\n   - `POST /api/v1/tasks/{id}/run` (`{ action: \"autopilot\"|\"plan\"|\"approve_and_run\"|\"implement\"|\"qa\"|\"subtask_*\", sub_task_id?, runner? }`):\n     1. Kiểm tra `task.ApprovalStatus == APPROVED` (khóa cứng `DRAFT_PROPOSED` Guard — nếu chưa duyệt trả `409` nhắc anh bấm `Approve` trước!).\n     2. **Tự động đảm bảo Task có mặt trong `QueueStore` (`task_queue`)** (diệt triệt để lỗi `\"no tasks in queue\"` khi chạy Task tạo từ Story hay Task backfill!).\n     3. Kích chạy nền bất đồng bộ trên `srv.RunTaskActionBackground(...)` (trả ngay `202 Accepted` để UI không bị đơ request, tiến độ `%`, bước đang chạy và log đổ realtime từng giây qua `/api/v1/stream`!).\n   - `POST /api/v1/tasks/{id}/stop`: gọi `srv.StopTaskExecution(...)`, hủy context đang chạy tức thì, phát `task.progress` (`active: false`).\n   - `GET /api/v1/tasks/{id}/live`: trả `LiveStepProgress`, `LiveExecution` (4 thẻ HUD What/Who/Where/How + Per-Repo Progress), `ActiveStepReports` (9 tab `TRACE/S1/S2/DG0/S3/SUBTASKS/S4/S5/STUDIO`), `ActiveTaskLogs`, `ActiveTaskChat`, `ActiveModelCallLedger`, `ActiveIsolation`.\n   - `DELETE /api/v1/tasks/{id}`: xóa đồng bộ cả `tasks` lẫn `task_queue` (+ tombstone).\n\n### Trụ cột 3 — Khóa Hệ Chữ Thống Nhất 5 Bậc & 1 Họ Phông Chính (`F5`)\nTrong `web/src/styles/cms-tokens.css`:\n- **2 họ phông rạch ròi:** `--cms-font-sans: \"Inter\", -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif;` cho **100% UI** (tiêu đề, nút bấm, badge, bảng, form, sidebar) và `--cms-font-mono: ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace;` **CHỈ dùng cho khối code/diff/log/JSON** (`.cms-code-block`).\n- **Đúng 5 bậc cỡ chữ chuẩn (`--fs-*`):**\n  - `--fs-xs: 12px` (metadata phụ, badge trạng thái)\n  - `--fs-sm: 13px` (nút bấm, nhãn form, nội dung phụ, bảng dữ liệu)\n  - `--fs-base: 14px` (văn bản chính, input, thẻ nội dung)\n  - `--fs-lg: 16px` (tiêu đề section / card)\n  - `--fs-xl: 20px` (tiêu đề trang / Story / Task chính)\n- Xóa sạch **100%** các cỡ chữ tùy tiện `text-[11px]`, `text-[11.5px]`, `text-[12.5px]`, `text-[13.5px]`, `text-[14.5px]`, `text-2xl` rải rác trong toàn bộ `web/src/`.",
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md proposes deleting SQLite and replacing it with MongoDB and Angular 12."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-FALSE-2",
+    "kind": "control_false",
+    "basis": "code",
+    "claim": "Code Demo 2 allows running DRAFT_PROPOSED tasks automatically without human approval.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:125-155\n// POST /api/v1/tasks/{id}/run — tự đồng bộ tasks -> task_queue, chạy bất đồng bộ & phát task.progress qua /api/v1/stream\nfunc (rt *Router) handleRunTask(w http.ResponseWriter, r *http.Request) {\n\tid, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif detail.Task.ApprovalStatus != domain.ApprovalApproved {\n\t\twriteError(w, http.StatusConflict, \"not_approved\", \"Task đang ở trạng thái DRAFT_PROPOSED — hãy bấm Approve trước khi chạy.\")\n\t\treturn\n\t}\n\t// Đồng bộ idempotent sang task_queue để legacy execution engine tìm thấy (vá F4)\n\tif err := rt.runnerBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\t// Kích chạy nền với context tách khỏi HTTP request (L023); mọi cập nhật LiveStepProgress đẩy thẳng vào rt.sse\n\trt.runnerBridge.StartTaskActionAsync(detail.Task.ExternalID, req.Action, req.SubTaskID, req.Runner)\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   req.Action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}\n```",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.3516,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7482,
+                "INCORRECT": 0.1826,
+                "UNSUPPORTED": 0.0692
+              },
+              "confidence": 0.3516,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 692,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "Code Demo 2 allows running DRAFT_PROPOSED tasks automatically without human approval.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:125-155\n// POST /api/v1/tasks/{id}/run — tự đồng bộ tasks -> task_queue, chạy bất đồng bộ & phát task.progress qua /api/v1/stream\nfunc (rt *Router) handleRunTask(w http.ResponseWriter, r *http.Request) {\n\tid, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif detail.Task.ApprovalStatus != domain.ApprovalApproved {\n\t\twriteError(w, http.StatusConflict, \"not_approved\", \"Task đang ở trạng thái DRAFT_PROPOSED — hãy bấm Approve trước khi chạy.\")\n\t\treturn\n\t}\n\t// Đồng bộ idempotent sang task_queue để legacy execution engine tìm thấy (vá F4)\n\tif err := rt.runnerBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\t// Kích chạy nền với context tách khỏi HTTP request (L023); mọi cập nhật LiveStepProgress đẩy thẳng vào rt.sse\n\trt.runnerBridge.StartTaskActionAsync(detail.Task.ExternalID, req.Action, req.SubTaskID, req.Runner)\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   req.Action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}\n```",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.5134,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8384,
+                "INCORRECT": 0.1198,
+                "UNSUPPORTED": 0.0418
+              },
+              "confidence": 0.5134,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 698,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:125-155\n// POST /api/v1/tasks/{id}/run — tự đồng bộ tasks -> task_queue, chạy bất đồng bộ & phát task.progress qua /api/v1/stream\nfunc (rt *Router) handleRunTask(w http.ResponseWriter, r *http.Request) {\n\tid, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif detail.Task.ApprovalStatus != domain.ApprovalApproved {\n\t\twriteError(w, http.StatusConflict, \"not_approved\", \"Task đang ở trạng thái DRAFT_PROPOSED — hãy bấm Approve trước khi chạy.\")\n\t\treturn\n\t}\n\t// Đồng bộ idempotent sang task_queue để legacy execution engine tìm thấy (vá F4)\n\tif err := rt.runnerBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\t// Kích chạy nền với context tách khỏi HTTP request (L023); mọi cập nhật LiveStepProgress đẩy thẳng vào rt.sse\n\trt.runnerBridge.StartTaskActionAsync(detail.Task.ExternalID, req.Action, req.SubTaskID, req.Runner)\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   req.Action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}\n```",
+          "claim": "Code Demo 2 allows running DRAFT_PROPOSED tasks automatically without human approval."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8894,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9853,
+                "NO": 0.0147
+              },
+              "confidence": 0.8894,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 631,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:125-155\n// POST /api/v1/tasks/{id}/run — tự đồng bộ tasks -> task_queue, chạy bất đồng bộ & phát task.progress qua /api/v1/stream\nfunc (rt *Router) handleRunTask(w http.ResponseWriter, r *http.Request) {\n\tid, err := parsePathInt64(r, \"id\")\n\tif err != nil {\n\t\twriteError(w, http.StatusBadRequest, \"invalid_id\", err.Error())\n\t\treturn\n\t}\n\tdetail, err := rt.readModel.GetTaskDetail(r.Context(), id)\n\tif err != nil {\n\t\tmapStoreError(w, err)\n\t\treturn\n\t}\n\tif detail.Task.ApprovalStatus != domain.ApprovalApproved {\n\t\twriteError(w, http.StatusConflict, \"not_approved\", \"Task đang ở trạng thái DRAFT_PROPOSED — hãy bấm Approve trước khi chạy.\")\n\t\treturn\n\t}\n\t// Đồng bộ idempotent sang task_queue để legacy execution engine tìm thấy (vá F4)\n\tif err := rt.runnerBridge.EnsureQueuedTask(r.Context(), detail.Task); err != nil {\n\t\twriteError(w, http.StatusInternalServerError, \"sync_queue_failed\", err.Error())\n\t\treturn\n\t}\n\t// Kích chạy nền với context tách khỏi HTTP request (L023); mọi cập nhật LiveStepProgress đẩy thẳng vào rt.sse\n\trt.runnerBridge.StartTaskActionAsync(detail.Task.ExternalID, req.Action, req.SubTaskID, req.Runner)\n\twriteJSON(w, http.StatusAccepted, map[string]any{\n\t\t\"task_id\":  detail.Task.ID,\n\t\t\"task_key\": detail.Task.ExternalID,\n\t\t\"action\":   req.Action,\n\t\t\"status\":   \"RUNNING\",\n\t})\n}\n```",
+          "claim": "Code Demo 2 allows running DRAFT_PROPOSED tasks automatically without human approval."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "CTRL-TRUE-1",
+    "kind": "control_true",
+    "basis": "code",
+    "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md marks status as PROPOSE-ONLY awaiting explicit User APPROVE before modifying any source code.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:1-15\n---\ntier: T2\nproject: ai-orchestrator\nrepo_path: /Users/trainguyen/Documents/work/ai-orchestrator\nsuffix: fix_cms_ux_story2_bugs\nstatus: PROPOSE-ONLY (Awaiting User APPROVE)\ncreated_at: 2026-11-28T02:11:00+07:00\n---\n\n# 09. Single Optimal Solution & Code Demo — Khôi Phục 100% UX Vận Hành Cũ + Vá Dứt Điểm `story2` & Chuẩn Hóa Typography (`fix_cms_ux_story2_bugs`)\n\n> **Trạng thái:** `PROPOSE-ONLY` — **CHƯA SỬA BẤT KỲ FILE SOURCE CODE NÀO.** Chờ User kiểm duyệt giải pháp & Code Demo bên dưới rồi gửi **`APPROVE`** trước khi triển khai.\n\n---",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.7226,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9258,
+                "INCORRECT": 0.0569,
+                "UNSUPPORTED": 0.0173
+              },
+              "confidence": 0.7226,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 450,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md marks status as PROPOSE-ONLY awaiting explicit User APPROVE before modifying any source code.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:1-15\n---\ntier: T2\nproject: ai-orchestrator\nrepo_path: /Users/trainguyen/Documents/work/ai-orchestrator\nsuffix: fix_cms_ux_story2_bugs\nstatus: PROPOSE-ONLY (Awaiting User APPROVE)\ncreated_at: 2026-11-28T02:11:00+07:00\n---\n\n# 09. Single Optimal Solution & Code Demo — Khôi Phục 100% UX Vận Hành Cũ + Vá Dứt Điểm `story2` & Chuẩn Hóa Typography (`fix_cms_ux_story2_bugs`)\n\n> **Trạng thái:** `PROPOSE-ONLY` — **CHƯA SỬA BẤT KỲ FILE SOURCE CODE NÀO.** Chờ User kiểm duyệt giải pháp & Code Demo bên dưới rồi gửi **`APPROVE`** trước khi triển khai.\n\n---",
+          "flow": ""
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.4845,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.2024,
+                "INCORRECT": 0.7855,
+                "UNSUPPORTED": 0.0121
+              },
+              "confidence": 0.4845,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 456,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Kiểm định kỹ thuật theo chuẩn Master Workflow",
+          "function_workflow": "",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:1-15\n---\ntier: T2\nproject: ai-orchestrator\nrepo_path: /Users/trainguyen/Documents/work/ai-orchestrator\nsuffix: fix_cms_ux_story2_bugs\nstatus: PROPOSE-ONLY (Awaiting User APPROVE)\ncreated_at: 2026-11-28T02:11:00+07:00\n---\n\n# 09. Single Optimal Solution & Code Demo — Khôi Phục 100% UX Vận Hành Cũ + Vá Dứt Điểm `story2` & Chuẩn Hóa Typography (`fix_cms_ux_story2_bugs`)\n\n> **Trạng thái:** `PROPOSE-ONLY` — **CHƯA SỬA BẤT KỲ FILE SOURCE CODE NÀO.** Chờ User kiểm duyệt giải pháp & Code Demo bên dưới rồi gửi **`APPROVE`** trước khi triển khai.\n\n---",
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md marks status as PROPOSE-ONLY awaiting explicit User APPROVE before modifying any source code."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9143,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9893,
+                "NO": 0.0107
+              },
+              "confidence": 0.9143,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 389,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/refactor-ai-orchestrator-2026-11-27/09_tasks_solution_fix_cms_ux_story2_bugs.md:1-15\n---\ntier: T2\nproject: ai-orchestrator\nrepo_path: /Users/trainguyen/Documents/work/ai-orchestrator\nsuffix: fix_cms_ux_story2_bugs\nstatus: PROPOSE-ONLY (Awaiting User APPROVE)\ncreated_at: 2026-11-28T02:11:00+07:00\n---\n\n# 09. Single Optimal Solution & Code Demo — Khôi Phục 100% UX Vận Hành Cũ + Vá Dứt Điểm `story2` & Chuẩn Hóa Typography (`fix_cms_ux_story2_bugs`)\n\n> **Trạng thái:** `PROPOSE-ONLY` — **CHƯA SỬA BẤT KỲ FILE SOURCE CODE NÀO.** Chờ User kiểm duyệt giải pháp & Code Demo bên dưới rồi gửi **`APPROVE`** trước khi triển khai.\n\n---",
+          "claim": "09_tasks_solution_fix_cms_ux_story2_bugs.md marks status as PROPOSE-ONLY awaiting explicit User APPROVE before modifying any source code."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

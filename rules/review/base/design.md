@@ -6,7 +6,9 @@
 ## 1. Đúng chỗ, đúng tầng
 - **B-DES-01 (S2)** — Code mới đặt đúng **layer/functional group** theo profile không? (Ví dụ: logic nghiệp vụ trong handler/controller; SQL trong handler; gọi hạ tầng trực tiếp từ domain.)
 - **B-DES-02 (S2)** — Có import ngược chiều phụ thuộc (tầng trong import tầng ngoài, domain import infra, shared pkg import internal) không? `scope.py` xuất `layer_violations` — xác nhận từng cái.
-- **B-DES-03 (S2)** — Có **file mẫu canonical** đang chạy tốt cho luồng tương tự không? Diff có đi theo khuôn đó hay "sáng tác pattern mới"?
+- **B-DES-03 (S1)** — Có **file mẫu canonical** đang chạy tốt cho luồng tương tự không? Diff có đi theo khuôn đó hay "sáng tác pattern mới"? Tìm được khuôn mà diff không theo = **S1**, không phải S2. Bắt buộc làm bước **R3.0 So khuôn** của `SKILL.md` trước mọi mục khác.
+- **B-DES-18 (S1)** — **Stack song song:** diff tạo lớp/file riêng (handler, model, mapper, contract, DTO, result type, reader) cho một việc mà khuôn đã làm bằng điểm mở rộng có sẵn (hook, registry, query/handler dùng chung, whitelist). Dấu hiệu 0-token: số file mới theo từng lớp > khuôn; LOC mới > 2× LOC khuôn; diff tự định nghĩa lại thứ đã có ở lớp dùng chung.
+- **B-DES-19 (S1)** — **Dùng sai vai điểm mở rộng:** nhét logic *lọc / quyết định* vào hook chỉ để *làm giàu dữ liệu*, hoặc ngược lại. Bắt buộc đọc call-site của framework: lỗi trong hook bị ném hay bị nuốt? Bị nuốt mà kết quả vẫn "thành công" = sai vai.
 
 ## 2. Mở rộng không phá cũ (Open-Closed)
 - **B-DES-04 (S0)** — Có đổi chữ ký hàm public, đổi tên/kiểu trường struct/JSON/ORM, đổi hành vi mặc định mà code cũ đang gọi không? Phải mở rộng qua hàm mới / option `With*` / builder / tham số optional.

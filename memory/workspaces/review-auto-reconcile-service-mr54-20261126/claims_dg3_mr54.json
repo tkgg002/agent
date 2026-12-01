@@ -1,0 +1,88 @@
+{
+  "claims": [
+    {
+      "id": "F01-missing-excelize-gomod",
+      "kind": "claim",
+      "claim": "internal/service/reconcileperiod/export/xlsx.go imports github.com/xuri/excelize/v2, but go.mod does not declare github.com/xuri/excelize/v2, causing go test ./... to fail compilation.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/service/reconcileperiod/export/xlsx.go:14-18\n\treconcileperioddto \"auto-recon-service/internal/domain/dto/reconcileperiod\"\n\t\"auto-recon-service/internal/domain/entities\"\n\n\t\"github.com/xuri/excelize/v2\"\n)"
+    },
+    {
+      "id": "F02-float64-money-path",
+      "kind": "claim",
+      "claim": "ReconcilePeriod downcasts preview.SettlementAmount from decimal.Decimal to float64 via InexactFloat64() before saving to ClickHouse Decimal(18, 2).",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/service/reconcileperiod/service.go:938-941\n\tperiod.Status, period.StatusReason = entities.PeriodStatusCreated, nil\n\tperiod.TransactionCount = totals.TransactionCount\n\tperiod.TotalAmount, period.TotalFeeAmount, period.TotalNetAmount = totals.Amount, totals.FeeAmount, totals.NetAmount\n\tperiod.SettlementAmount = entities.Amount(preview.SettlementAmount.InexactFloat64())"
+    },
+    {
+      "id": "F03-external-approval-before-save",
+      "kind": "claim",
+      "claim": "submitApprovalLocked calls s.approvals.SubmitPeriodApproval before s.periods.Save without an idempotency key or compensation cancelApproval on Save failure, allowing duplicate 06RS approvals on retry.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/service/reconcileperiod/service.go:418-432\n\tapprovalNo, err := s.approvals.SubmitPeriodApproval(ctx, entities.SubmitPeriodApprovalRequest{\n\t\tPartnerCode: period.PartnerCode, PeriodCode: periodCode, Documents: []string{storedFilename},\n\t})\n\tif err != nil {\n\t\treturn nil, fmt.Errorf(\"submit 06RS approval: %w\", err)\n\t}\n\n\tperiod.Status = entities.PeriodStatusPending\n\tperiod.ApprovalNo = &approvalNo\n\tperiod.Ver = lease.Fence()\n\tif err := s.periods.Save(ctx, *period); err != nil {\n\t\tgplog.Errorf(\"[reconcile-period] %s: approval %s tạo thành công nhưng ghi lại kỳ thất bại: %v\",\n\t\t\tperiodCode, approvalNo, err)\n\t\treturn nil, fmt.Errorf(\"save period after raising approval %s: %w\", approvalNo, err)\n\t}"
+    },
+    {
+      "id": "F04-s3-presigned-url-leak",
+      "kind": "claim",
+      "claim": "storage.(*uploader).put wraps the raw *url.Error from http.NewRequestWithContext and u.client.Do(req) directly with %w, exposing the S3 presigned URL query signature in error chains and logs.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/infrastructure/storage/client.go:188-191\n\tresp, err := u.client.Do(req)\n\tif err != nil {\n\t\treturn true, fmt.Errorf(\"storage-gateway: PUT failed: %w\", err)\n\t}"
+    },
+    {
+      "id": "F05-unauthenticated-http-routes",
+      "kind": "claim",
+      "claim": "reconcilePeriodRouter.Init mounts POST /settlement/periods, GET /settlement/periods/:periodCode, and POST /settlement/periods/:periodCode/submit-approval directly on /v1 without any auth middleware.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/router/reconcileperiod/router.go:25-29\nfunc (r *reconcilePeriodRouter) Init(group *echo.Group) {\n\tgroup.POST(\"/settlement/periods\", r.handler.CreatePeriod)\n\tgroup.GET(\"/settlement/periods/:periodCode\", r.handler.GetPeriod)\n\tgroup.POST(\"/settlement/periods/:periodCode/submit-approval\", r.handler.SubmitPeriodApproval)\n}"
+    },
+    {
+      "id": "F06-settled-status-mismatch",
+      "kind": "claim",
+      "claim": "periodTransactions includes both MATCHED and SETTLED statuses for period rows, whereas monthlyFeeTransactions used by settlement.Preview only filters m.reconcile_status = 'MATCHED'.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/infrastructure/repository/reconcile_period_repository.go:345-358\nvar periodTransactionStatuses = []string{\n\tdashboarddto.StatusMatched,\n\tdashboarddto.StatusSettled,\n}\n\nfunc periodTransactions(db *gorm.DB, from, to time.Time, merchantCodes []string) *gorm.DB {\n\treturn latestMerchantTransactions(db, from, to, merchantCodes).\n\t\tWhere(\"m.reconcile_status IN ?\", periodTransactionStatuses)\n}"
+    },
+    {
+      "id": "F07-migration-018-019-collision",
+      "kind": "claim",
+      "claim": "Migration 018_reconcile_periods.sql reuses version numbers 018/019 that already exist in staging schema_migrations, requiring manual DELETE before deploy or causing checksum mismatch boot failure.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/infrastructure/chmigrate/sql/018_reconcile_periods.sql:4-14\n-- !! TRƯỚC KHI DEPLOY STAGING: phải xoá hai bản ghi 018/019 trong\n-- schema_migrations của staging.\n--\n-- Staging đã ghi 018 (fee_schedule_snapshots) và 019\n-- (fee_job_repair_and_attempt) ngày 2026-11-19 từ một máy dev.\n--   1. file này bị bỏ qua lặng lẽ -- ba bảng không được tạo;\n--   2. VerifyAgainst báo \"018 checksum mismatch\" -> service chết lúc boot."
+    },
+    {
+      "id": "F08-spoofable-actor-params",
+      "kind": "claim",
+      "claim": "recreateReconcilePeriodAction and cancelReconcilePeriodAction ignore moleculerlib.Context and read createdBy/cancelledBy from untrusted params instead of actorFromContext(ctx).",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/infrastructure/moleculer/broker.go:328-336\nfunc recreateReconcilePeriodAction() moleculerlib.ActionHandler {\n\treturn func(_ moleculerlib.Context, params moleculerlib.Payload) interface{} {\n\t\tif reconcilePeriodApp == nil {\n\t\t\treturn rs.Failed(\"reconcile period not ready\")\n\t\t}\n\t\tresult, err := reconcilePeriodApp.Commands.RecreatePeriodHandler.Handle(context.Background(), reconcileperioddto.RecreatePeriodCommand{\n\t\t\tPeriodCode: payloadString(params, \"periodCode\"),\n\t\t\tCreatedBy:  payloadString(params, \"createdBy\"),\n\t\t})"
+    },
+    {
+      "id": "F09-god-file-service",
+      "kind": "claim",
+      "claim": "internal/service/reconcileperiod/service.go is a 1,316-line file combining 10 dependencies and multiple unrelated responsibilities, exceeding the 600-line god-file threshold.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/service/reconcileperiod/service.go:111-123\ntype service struct {\n\tperiods    entities.ReconcilePeriodRepository\n\tsource     entities.ReconcilePeriodSource\n\tfees       feeengine.Loader\n\tpartners   partnerconfig.Service\n\tsettlement settlementconfig.Service\n\tlocker     lock.Locker\n\tnotifier   telegram.Notifier\n\tapprovals  entities.PeriodApprovalSubmitter\n\tuploader   entities.FileUploader\n\tmerchants  entities.MerchantTaxCodeReader\n}"
+    },
+    {
+      "id": "F10-recreate-missing-submit",
+      "kind": "claim",
+      "claim": "recreateLocked calls createLocked and marks the rejected period SUPERSEDED without calling submitApprovalLocked, even though Service.RecreatePeriod documents that it submits a new 06RS approval.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/service/reconcileperiod/service.go:518-532\n\trecreated, err := s.createLocked(ctx, lease, cmdForCreate, settlementCfg, schedule, codes, key, dateText)\n\tif err != nil {\n\t\treturn nil, err\n\t}\n\trejected.Status = entities.PeriodStatusSuperseded\n\trejected.Ver = lease.Fence()\n\tif err := s.periods.Save(ctx, *rejected); err != nil {\n\t\treturn nil, fmt.Errorf(\"supersede %s: %w\", periodCode, err)\n\t}\n\treturn recreated, nil"
+    },
+    {
+      "id": "CTRL-TRUE-1",
+      "kind": "control_true",
+      "claim": "TerminalPeriodStatuses in entities/reconcile_period.go contains exactly PeriodStatusRejected, PeriodStatusSuperseded, and PeriodStatusCancelled.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/domain/entities/reconcile_period.go:49-49\nvar TerminalPeriodStatuses = []string{PeriodStatusRejected, PeriodStatusSuperseded, PeriodStatusCancelled}"
+    },
+    {
+      "id": "CTRL-TRUE-2",
+      "kind": "control_true",
+      "claim": "periodHTTPError in handler/reconcileperiod/handler.go logs 500 internal errors server-side and returns a generic Vietnamese message to the HTTP client.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/handler/reconcileperiod/handler.go:100-107\nfunc periodHTTPError(err error, what string) error {\n\tstatus := periodErrorStatus(err)\n\tif status == http.StatusInternalServerError {\n\t\tgplog.Errorf(\"[reconcile-period] %s: %v\", what, err)\n\t\treturn echo.NewHTTPError(status, \"không xử lý được kỳ đối soát\")\n\t}\n\treturn echo.NewHTTPError(status, err.Error())\n}"
+    },
+    {
+      "id": "CTRL-FALSE-1",
+      "kind": "control_false",
+      "claim": "reconcilePeriodRouter.Init mounts a DELETE /settlement/periods/:periodCode endpoint protected by HMAC authentication middleware.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/router/reconcileperiod/router.go:25-29\nfunc (r *reconcilePeriodRouter) Init(group *echo.Group) {\n\tgroup.POST(\"/settlement/periods\", r.handler.CreatePeriod)\n\tgroup.GET(\"/settlement/periods/:periodCode\", r.handler.GetPeriod)\n\tgroup.POST(\"/settlement/periods/:periodCode/submit-approval\", r.handler.SubmitPeriodApproval)\n}"
+    },
+    {
+      "id": "CTRL-FALSE-2",
+      "kind": "control_false",
+      "claim": "storage.(*uploader).Upload hardcodes an AWS secret access key and uploads files via FTP instead of S3 presigned HTTP PUT.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/auto-reconcile-service/internal/infrastructure/storage/client.go:173-178\nfunc (u *uploader) put(ctx context.Context, target *presignedUpload, content []byte) (retryable bool, err error) {\n\treq, err := http.NewRequestWithContext(ctx, http.MethodPut, target.URL, bytes.NewReader(content))\n\tif err != nil {\n\t\treturn false, fmt.Errorf(\"storage-gateway: build PUT request: %w\", err)\n\t}\n\treq.ContentLength = int64(len(content))"
+    }
+  ]
+}

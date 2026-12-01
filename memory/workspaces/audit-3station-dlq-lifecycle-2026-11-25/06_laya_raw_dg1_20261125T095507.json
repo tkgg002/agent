@@ -1,0 +1,1526 @@
+[
+  {
+    "id": "S-RC",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "DLQStateMachine.retryOne publishes RawJSON via Core NATS and marks resolved",
+    "claim": "DLQStateMachine.retryOne updates status to 'retrying' only for 'pending' or 'failed' rows and sets status='resolved' immediately after sm.nats.Conn.PublishMsg returns nil.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/dlq/dlq_state_machine.go:216-250\n\tmarkStart := time.Now()\n\tres := sm.db.WithContext(ctx).Exec(`UPDATE cdc_system.failed_sync_logs SET status='retrying', last_retry_at=? WHERE id=? AND status IN ('pending','failed')`, now, row.ID)\n\tif err := res.Error; err != nil {\n\t\tmarkDurMs := time.Since(markStart).Milliseconds()\n\t\terrType := classifyDLQErr(err)\n\t\tsm.logWarn(fmt.Sprintf(\"dlq mark retrying failed component=%s op=update_status_retrying id=%d target_table=%s db_duration_ms=%d err_type=%s err=%s\",\n\t\t\tcomponent, row.ID, row.TargetTable, markDurMs, errType, err.Error()),\n\t\t\tzap.String(\"component\", component), zap.String(\"op\", \"update_status_retrying\"),\n\t\t\tzap.Uint64(\"id\", row.ID), zap.String(\"target_table\", row.TargetTable),\n\t\t\tzap.Int64(\"db_duration_ms\", markDurMs), zap.String(\"err_type\", errType), zap.Error(err),\n\t\t)\n\t\treturn replayStatusSkipped\n\t}\n\tif res.RowsAffected == 0 {\n\t\treturn replayStatusSkipped\n\t}\n\n\tretryCount := row.RetryCount + 1\n\tsubject := row.KafkaTopic\n\tsubjectSource := \"kafka_topic\"\n\tif subject == \"\" {\n\t\tsubject = DLQSubject\n\t\tsubjectSource = \"dlq_fallback\"\n\t}\n\n\tpubStart := time.Now()\n\tmsg := &nats.Msg{Subject: subject, Data: row.RawJSON, Header: make(nats.Header)}\n\tobservability.InjectNATSHeader(ctx, msg.Header)\n\tpublishErr := sm.nats.Conn.PublishMsg(msg)\n\tpubDurMs := time.Since(pubStart).Milliseconds()\n\n\tif publishErr == nil {\n\t\tresolveStart := time.Now()\n\t\tif err := sm.db.WithContext(ctx).Exec(`UPDATE cdc_system.failed_sync_logs SET status='resolved', retry_count=?, resolved_at=?, next_retry_at=NULL, last_error=NULL WHERE id=?`, retryCount, now, row.ID).Error; err != nil {\n\t\t\tresolveDurMs := time.Since(resolveStart).Milliseconds()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4223,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7812,
+                "INCORRECT": 0.1752,
+                "UNSUPPORTED": 0.0436
+              },
+              "confidence": 0.4223,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 857,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "DLQStateMachine.retryOne updates status to 'retrying' only for 'pending' or 'failed' rows and sets status='resolved' immediately after sm.nats.Conn.PublishMsg returns nil.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/dlq/dlq_state_machine.go:216-250\n\tmarkStart := time.Now()\n\tres := sm.db.WithContext(ctx).Exec(`UPDATE cdc_system.failed_sync_logs SET status='retrying', last_retry_at=? WHERE id=? AND status IN ('pending','failed')`, now, row.ID)\n\tif err := res.Error; err != nil {\n\t\tmarkDurMs := time.Since(markStart).Milliseconds()\n\t\terrType := classifyDLQErr(err)\n\t\tsm.logWarn(fmt.Sprintf(\"dlq mark retrying failed component=%s op=update_status_retrying id=%d target_table=%s db_duration_ms=%d err_type=%s err=%s\",\n\t\t\tcomponent, row.ID, row.TargetTable, markDurMs, errType, err.Error()),\n\t\t\tzap.String(\"component\", component), zap.String(\"op\", \"update_status_retrying\"),\n\t\t\tzap.Uint64(\"id\", row.ID), zap.String(\"target_table\", row.TargetTable),\n\t\t\tzap.Int64(\"db_duration_ms\", markDurMs), zap.String(\"err_type\", errType), zap.Error(err),\n\t\t)\n\t\treturn replayStatusSkipped\n\t}\n\tif res.RowsAffected == 0 {\n\t\treturn replayStatusSkipped\n\t}\n\n\tretryCount := row.RetryCount + 1\n\tsubject := row.KafkaTopic\n\tsubjectSource := \"kafka_topic\"\n\tif subject == \"\" {\n\t\tsubject = DLQSubject\n\t\tsubjectSource = \"dlq_fallback\"\n\t}\n\n\tpubStart := time.Now()\n\tmsg := &nats.Msg{Subject: subject, Data: row.RawJSON, Header: make(nats.Header)}\n\tobservability.InjectNATSHeader(ctx, msg.Header)\n\tpublishErr := sm.nats.Conn.PublishMsg(msg)\n\tpubDurMs := time.Since(pubStart).Milliseconds()\n\n\tif publishErr == nil {\n\t\tresolveStart := time.Now()\n\t\tif err := sm.db.WithContext(ctx).Exec(`UPDATE cdc_system.failed_sync_logs SET status='resolved', retry_count=?, resolved_at=?, next_retry_at=NULL, last_error=NULL WHERE id=?`, retryCount, now, row.ID).Error; err != nil {\n\t\t\tresolveDurMs := time.Since(resolveStart).Milliseconds()",
+          "flow": "DLQStateMachine.retryOne publishes RawJSON via Core NATS and marks resolved"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3324,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6415,
+                "INCORRECT": 0.3371,
+                "UNSUPPORTED": 0.0214
+              },
+              "confidence": 0.3324,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 874,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "DLQStateMachine.retryOne publishes RawJSON via Core NATS and marks resolved",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/dlq/dlq_state_machine.go:216-250\n\tmarkStart := time.Now()\n\tres := sm.db.WithContext(ctx).Exec(`UPDATE cdc_system.failed_sync_logs SET status='retrying', last_retry_at=? WHERE id=? AND status IN ('pending','failed')`, now, row.ID)\n\tif err := res.Error; err != nil {\n\t\tmarkDurMs := time.Since(markStart).Milliseconds()\n\t\terrType := classifyDLQErr(err)\n\t\tsm.logWarn(fmt.Sprintf(\"dlq mark retrying failed component=%s op=update_status_retrying id=%d target_table=%s db_duration_ms=%d err_type=%s err=%s\",\n\t\t\tcomponent, row.ID, row.TargetTable, markDurMs, errType, err.Error()),\n\t\t\tzap.String(\"component\", component), zap.String(\"op\", \"update_status_retrying\"),\n\t\t\tzap.Uint64(\"id\", row.ID), zap.String(\"target_table\", row.TargetTable),\n\t\t\tzap.Int64(\"db_duration_ms\", markDurMs), zap.String(\"err_type\", errType), zap.Error(err),\n\t\t)\n\t\treturn replayStatusSkipped\n\t}\n\tif res.RowsAffected == 0 {\n\t\treturn replayStatusSkipped\n\t}\n\n\tretryCount := row.RetryCount + 1\n\tsubject := row.KafkaTopic\n\tsubjectSource := \"kafka_topic\"\n\tif subject == \"\" {\n\t\tsubject = DLQSubject\n\t\tsubjectSource = \"dlq_fallback\"\n\t}\n\n\tpubStart := time.Now()\n\tmsg := &nats.Msg{Subject: subject, Data: row.RawJSON, Header: make(nats.Header)}\n\tobservability.InjectNATSHeader(ctx, msg.Header)\n\tpublishErr := sm.nats.Conn.PublishMsg(msg)\n\tpubDurMs := time.Since(pubStart).Milliseconds()\n\n\tif publishErr == nil {\n\t\tresolveStart := time.Now()\n\t\tif err := sm.db.WithContext(ctx).Exec(`UPDATE cdc_system.failed_sync_logs SET status='resolved', retry_count=?, resolved_at=?, next_retry_at=NULL, last_error=NULL WHERE id=?`, retryCount, now, row.ID).Error; err != nil {\n\t\t\tresolveDurMs := time.Since(resolveStart).Milliseconds()",
+          "claim": "DLQStateMachine.retryOne updates status to 'retrying' only for 'pending' or 'failed' rows and sets status='resolved' immediately after sm.nats.Conn.PublishMsg returns nil."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7401,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9561,
+                "NO": 0.0439
+              },
+              "confidence": 0.7401,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 779,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/dlq/dlq_state_machine.go:216-250\n\tmarkStart := time.Now()\n\tres := sm.db.WithContext(ctx).Exec(`UPDATE cdc_system.failed_sync_logs SET status='retrying', last_retry_at=? WHERE id=? AND status IN ('pending','failed')`, now, row.ID)\n\tif err := res.Error; err != nil {\n\t\tmarkDurMs := time.Since(markStart).Milliseconds()\n\t\terrType := classifyDLQErr(err)\n\t\tsm.logWarn(fmt.Sprintf(\"dlq mark retrying failed component=%s op=update_status_retrying id=%d target_table=%s db_duration_ms=%d err_type=%s err=%s\",\n\t\t\tcomponent, row.ID, row.TargetTable, markDurMs, errType, err.Error()),\n\t\t\tzap.String(\"component\", component), zap.String(\"op\", \"update_status_retrying\"),\n\t\t\tzap.Uint64(\"id\", row.ID), zap.String(\"target_table\", row.TargetTable),\n\t\t\tzap.Int64(\"db_duration_ms\", markDurMs), zap.String(\"err_type\", errType), zap.Error(err),\n\t\t)\n\t\treturn replayStatusSkipped\n\t}\n\tif res.RowsAffected == 0 {\n\t\treturn replayStatusSkipped\n\t}\n\n\tretryCount := row.RetryCount + 1\n\tsubject := row.KafkaTopic\n\tsubjectSource := \"kafka_topic\"\n\tif subject == \"\" {\n\t\tsubject = DLQSubject\n\t\tsubjectSource = \"dlq_fallback\"\n\t}\n\n\tpubStart := time.Now()\n\tmsg := &nats.Msg{Subject: subject, Data: row.RawJSON, Header: make(nats.Header)}\n\tobservability.InjectNATSHeader(ctx, msg.Header)\n\tpublishErr := sm.nats.Conn.PublishMsg(msg)\n\tpubDurMs := time.Since(pubStart).Milliseconds()\n\n\tif publishErr == nil {\n\t\tresolveStart := time.Now()\n\t\tif err := sm.db.WithContext(ctx).Exec(`UPDATE cdc_system.failed_sync_logs SET status='resolved', retry_count=?, resolved_at=?, next_retry_at=NULL, last_error=NULL WHERE id=?`, retryCount, now, row.ID).Error; err != nil {\n\t\t\tresolveDurMs := time.Since(resolveStart).Milliseconds()",
+          "claim": "DLQStateMachine.retryOne updates status to 'retrying' only for 'pending' or 'failed' rows and sets status='resolved' immediately after sm.nats.Conn.PublishMsg returns nil."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "S-FIX",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "DLQWorker.retryOne executes tryApply before updating status to resolved",
+    "claim": "DLQWorker.retryOne calls w.tryApply(ctx, r) and only updates cdc_system.failed_sync_logs status to 'resolved' when err == nil.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:206-217\n\terr := w.tryApply(ctx, r)\n\tretryCount := r.RetryCount + 1\n\n\tif err == nil {\n\t\t// resolved\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='resolved', resolved_at=?, retry_count=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tnow, retryCount, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"resolved\").Inc()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.755,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9362,
+                "INCORRECT": 0.0512,
+                "UNSUPPORTED": 0.0126
+              },
+              "confidence": 0.755,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 388,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "DLQWorker.retryOne calls w.tryApply(ctx, r) and only updates cdc_system.failed_sync_logs status to 'resolved' when err == nil.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:206-217\n\terr := w.tryApply(ctx, r)\n\tretryCount := r.RetryCount + 1\n\n\tif err == nil {\n\t\t// resolved\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='resolved', resolved_at=?, retry_count=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tnow, retryCount, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"resolved\").Inc()",
+          "flow": "DLQWorker.retryOne executes tryApply before updating status to resolved"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.5716,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8555,
+                "INCORRECT": 0.1248,
+                "UNSUPPORTED": 0.0197
+              },
+              "confidence": 0.5716,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 405,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "DLQWorker.retryOne executes tryApply before updating status to resolved",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:206-217\n\terr := w.tryApply(ctx, r)\n\tretryCount := r.RetryCount + 1\n\n\tif err == nil {\n\t\t// resolved\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='resolved', resolved_at=?, retry_count=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tnow, retryCount, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"resolved\").Inc()",
+          "claim": "DLQWorker.retryOne calls w.tryApply(ctx, r) and only updates cdc_system.failed_sync_logs status to 'resolved' when err == nil."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.4288,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.8649,
+                "NO": 0.1351
+              },
+              "confidence": 0.4288,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 312,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:206-217\n\terr := w.tryApply(ctx, r)\n\tretryCount := r.RetryCount + 1\n\n\tif err == nil {\n\t\t// resolved\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='resolved', resolved_at=?, retry_count=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tnow, retryCount, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"resolved\").Inc()",
+          "claim": "DLQWorker.retryOne calls w.tryApply(ctx, r) and only updates cdc_system.failed_sync_logs status to 'resolved' when err == nil."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "S-IMPACT",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "GetDailyFlow computes isMasterStalled, isMasterIncomplete, and Status",
+    "claim": "GetDailyFlow computes isMasterIncomplete using rec.Shadow.Total > rec.Master.Total and sets rec.Status to 'WARNING' when isMasterIncomplete is true and DLQ/Missing are zero.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go:403-413\n\t\tisMasterStalled := (p.MasterTable != \"\") && (rec.Shadow.Written > 0) && (rec.Master.Total == 0)\n\t\tisMasterIncomplete := (p.MasterTable != \"\") && (rec.Shadow.Total > rec.Master.Total)\n\t\tisIngestOk := (rec.Kafka.Total == rec.Shadow.Total)\n\n\t\tif rec.Recon.DLQ > 0 || rec.Recon.Missing > 0 {\n\t\t\trec.Status = \"DRIFT\"\n\t\t} else if rec.Recon.Stale > 0 || !isIngestOk || isMasterStalled || isMasterIncomplete {\n\t\t\trec.Status = \"WARNING\"\n\t\t} else {\n\t\t\trec.Status = \"BALANCED\"\n\t\t}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2826,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6036,
+                "INCORRECT": 0.3622,
+                "UNSUPPORTED": 0.0342
+              },
+              "confidence": 0.2826,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 441,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "GetDailyFlow computes isMasterIncomplete using rec.Shadow.Total > rec.Master.Total and sets rec.Status to 'WARNING' when isMasterIncomplete is true and DLQ/Missing are zero.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go:403-413\n\t\tisMasterStalled := (p.MasterTable != \"\") && (rec.Shadow.Written > 0) && (rec.Master.Total == 0)\n\t\tisMasterIncomplete := (p.MasterTable != \"\") && (rec.Shadow.Total > rec.Master.Total)\n\t\tisIngestOk := (rec.Kafka.Total == rec.Shadow.Total)\n\n\t\tif rec.Recon.DLQ > 0 || rec.Recon.Missing > 0 {\n\t\t\trec.Status = \"DRIFT\"\n\t\t} else if rec.Recon.Stale > 0 || !isIngestOk || isMasterStalled || isMasterIncomplete {\n\t\t\trec.Status = \"WARNING\"\n\t\t} else {\n\t\t\trec.Status = \"BALANCED\"\n\t\t}",
+          "flow": "GetDailyFlow computes isMasterStalled, isMasterIncomplete, and Status"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3747,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7115,
+                "INCORRECT": 0.2631,
+                "UNSUPPORTED": 0.0254
+              },
+              "confidence": 0.3747,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 458,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "GetDailyFlow computes isMasterStalled, isMasterIncomplete, and Status",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go:403-413\n\t\tisMasterStalled := (p.MasterTable != \"\") && (rec.Shadow.Written > 0) && (rec.Master.Total == 0)\n\t\tisMasterIncomplete := (p.MasterTable != \"\") && (rec.Shadow.Total > rec.Master.Total)\n\t\tisIngestOk := (rec.Kafka.Total == rec.Shadow.Total)\n\n\t\tif rec.Recon.DLQ > 0 || rec.Recon.Missing > 0 {\n\t\t\trec.Status = \"DRIFT\"\n\t\t} else if rec.Recon.Stale > 0 || !isIngestOk || isMasterStalled || isMasterIncomplete {\n\t\t\trec.Status = \"WARNING\"\n\t\t} else {\n\t\t\trec.Status = \"BALANCED\"\n\t\t}",
+          "claim": "GetDailyFlow computes isMasterIncomplete using rec.Shadow.Total > rec.Master.Total and sets rec.Status to 'WARNING' when isMasterIncomplete is true and DLQ/Missing are zero."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.2114,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.7638,
+                "NO": 0.2362
+              },
+              "confidence": 0.2114,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 364,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/system/activity_log_read_repo_gorm.go:403-413\n\t\tisMasterStalled := (p.MasterTable != \"\") && (rec.Shadow.Written > 0) && (rec.Master.Total == 0)\n\t\tisMasterIncomplete := (p.MasterTable != \"\") && (rec.Shadow.Total > rec.Master.Total)\n\t\tisIngestOk := (rec.Kafka.Total == rec.Shadow.Total)\n\n\t\tif rec.Recon.DLQ > 0 || rec.Recon.Missing > 0 {\n\t\t\trec.Status = \"DRIFT\"\n\t\t} else if rec.Recon.Stale > 0 || !isIngestOk || isMasterStalled || isMasterIncomplete {\n\t\t\trec.Status = \"WARNING\"\n\t\t} else {\n\t\t\trec.Status = \"BALANCED\"\n\t\t}",
+          "claim": "GetDailyFlow computes isMasterIncomplete using rec.Shadow.Total > rec.Master.Total and sets rec.Status to 'WARNING' when isMasterIncomplete is true and DLQ/Missing are zero."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "FLAG"
+  },
+  {
+    "id": "S-PATTERN",
+    "kind": "solution",
+    "basis": "code",
+    "flow": "DLQWorker polls failed_sync_logs with FOR UPDATE SKIP LOCKED",
+    "claim": "DLQWorker.RunOnce selects rows from cdc_system.failed_sync_logs with FOR UPDATE SKIP LOCKED and retry_count < MaxRetries.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:162-171\n\tvar rows []shadow.FailedSyncLog\n\terr := w.db.WithContext(cycleCtx).\n\t\tRaw(`SELECT * FROM cdc_system.failed_sync_logs\n\t\t\t WHERE status IN ('pending','failed','retrying')\n\t\t\t   AND (next_retry_at IS NULL OR next_retry_at < NOW())\n\t\t\t   AND retry_count < ?\n\t\t\t ORDER BY next_retry_at NULLS FIRST, id\n\t\t\t LIMIT ? FOR UPDATE SKIP LOCKED`,\n\t\t\tw.cfg.MaxRetries, w.cfg.BatchSize,\n\t\t).Scan(&rows).Error",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.8045,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9523,
+                "INCORRECT": 0.0386,
+                "UNSUPPORTED": 0.0091
+              },
+              "confidence": 0.8045,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 392,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "DLQWorker.RunOnce selects rows from cdc_system.failed_sync_logs with FOR UPDATE SKIP LOCKED and retry_count < MaxRetries.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:162-171\n\tvar rows []shadow.FailedSyncLog\n\terr := w.db.WithContext(cycleCtx).\n\t\tRaw(`SELECT * FROM cdc_system.failed_sync_logs\n\t\t\t WHERE status IN ('pending','failed','retrying')\n\t\t\t   AND (next_retry_at IS NULL OR next_retry_at < NOW())\n\t\t\t   AND retry_count < ?\n\t\t\t ORDER BY next_retry_at NULLS FIRST, id\n\t\t\t LIMIT ? FOR UPDATE SKIP LOCKED`,\n\t\t\tw.cfg.MaxRetries, w.cfg.BatchSize,\n\t\t).Scan(&rows).Error",
+          "flow": "DLQWorker polls failed_sync_logs with FOR UPDATE SKIP LOCKED"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.4364,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.0957,
+                "INCORRECT": 0.8094,
+                "UNSUPPORTED": 0.0949
+              },
+              "confidence": 0.4364,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 409,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "DLQWorker polls failed_sync_logs with FOR UPDATE SKIP LOCKED",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:162-171\n\tvar rows []shadow.FailedSyncLog\n\terr := w.db.WithContext(cycleCtx).\n\t\tRaw(`SELECT * FROM cdc_system.failed_sync_logs\n\t\t\t WHERE status IN ('pending','failed','retrying')\n\t\t\t   AND (next_retry_at IS NULL OR next_retry_at < NOW())\n\t\t\t   AND retry_count < ?\n\t\t\t ORDER BY next_retry_at NULLS FIRST, id\n\t\t\t LIMIT ? FOR UPDATE SKIP LOCKED`,\n\t\t\tw.cfg.MaxRetries, w.cfg.BatchSize,\n\t\t).Scan(&rows).Error",
+          "claim": "DLQWorker.RunOnce selects rows from cdc_system.failed_sync_logs with FOR UPDATE SKIP LOCKED and retry_count < MaxRetries."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "NO",
+      "confidence": 0.0331,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "NO",
+              "probabilities": {
+                "YES": 0.3934,
+                "NO": 0.6066
+              },
+              "confidence": 0.0331,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 315,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:162-171\n\tvar rows []shadow.FailedSyncLog\n\terr := w.db.WithContext(cycleCtx).\n\t\tRaw(`SELECT * FROM cdc_system.failed_sync_logs\n\t\t\t WHERE status IN ('pending','failed','retrying')\n\t\t\t   AND (next_retry_at IS NULL OR next_retry_at < NOW())\n\t\t\t   AND retry_count < ?\n\t\t\t ORDER BY next_retry_at NULLS FIRST, id\n\t\t\t LIMIT ? FOR UPDATE SKIP LOCKED`,\n\t\t\tw.cfg.MaxRetries, w.cfg.BatchSize,\n\t\t).Scan(&rows).Error",
+          "claim": "DLQWorker.RunOnce selects rows from cdc_system.failed_sync_logs with FOR UPDATE SKIP LOCKED and retry_count < MaxRetries."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "D-BEHAV",
+    "kind": "demo",
+    "basis": "code",
+    "flow": "Code demo executes MarkFailedLogRetryingCommand before h.bus.Dispatch",
+    "claim": "In RetryFailedLog, h.bus.Execute runs MarkFailedLogRetryingCommand using h.bus and recon.MarkFailedLogRetryingCommand.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/api/recon/reconciliation_handler_retry.go:35-47\n\tres, derr := h.bus.Dispatch(ctx, cmd)\n\tif derr != nil {\n\t\treturn c.Status(500).JSON(fiber.Map{\"error\": derr.Error()})\n\t}\n\n\tmarkIdem := c.Get(\"Idempotency-Key\")\n\tif markIdem != \"\" {\n\t\tmarkIdem += \":mark\"\n\t}\n\tmarkCtx := messaging.WithMetadata(c.UserContext(), user, c.Get(\"X-Correlation-Id\"), markIdem)\n\tmarkCmd := recon.MarkFailedLogRetryingCommand{FailedLogID: log.ID, UpdatedBy: user}\n\t_, _ = h.bus.Execute(markCtx, markCmd)",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.2304,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.64,
+                "INCORRECT": 0.2789,
+                "UNSUPPORTED": 0.0811
+              },
+              "confidence": 0.2304,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 390,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "In RetryFailedLog, h.bus.Execute runs MarkFailedLogRetryingCommand using h.bus and recon.MarkFailedLogRetryingCommand.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/api/recon/reconciliation_handler_retry.go:35-47\n\tres, derr := h.bus.Dispatch(ctx, cmd)\n\tif derr != nil {\n\t\treturn c.Status(500).JSON(fiber.Map{\"error\": derr.Error()})\n\t}\n\n\tmarkIdem := c.Get(\"Idempotency-Key\")\n\tif markIdem != \"\" {\n\t\tmarkIdem += \":mark\"\n\t}\n\tmarkCtx := messaging.WithMetadata(c.UserContext(), user, c.Get(\"X-Correlation-Id\"), markIdem)\n\tmarkCmd := recon.MarkFailedLogRetryingCommand{FailedLogID: log.ID, UpdatedBy: user}\n\t_, _ = h.bus.Execute(markCtx, markCmd)",
+          "flow": "Code demo executes MarkFailedLogRetryingCommand before h.bus.Dispatch"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2409,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.6028,
+                "INCORRECT": 0.341,
+                "UNSUPPORTED": 0.0563
+              },
+              "confidence": 0.2409,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 407,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "Code demo executes MarkFailedLogRetryingCommand before h.bus.Dispatch",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/api/recon/reconciliation_handler_retry.go:35-47\n\tres, derr := h.bus.Dispatch(ctx, cmd)\n\tif derr != nil {\n\t\treturn c.Status(500).JSON(fiber.Map{\"error\": derr.Error()})\n\t}\n\n\tmarkIdem := c.Get(\"Idempotency-Key\")\n\tif markIdem != \"\" {\n\t\tmarkIdem += \":mark\"\n\t}\n\tmarkCtx := messaging.WithMetadata(c.UserContext(), user, c.Get(\"X-Correlation-Id\"), markIdem)\n\tmarkCmd := recon.MarkFailedLogRetryingCommand{FailedLogID: log.ID, UpdatedBy: user}\n\t_, _ = h.bus.Execute(markCtx, markCmd)",
+          "claim": "In RetryFailedLog, h.bus.Execute runs MarkFailedLogRetryingCommand using h.bus and recon.MarkFailedLogRetryingCommand."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.7975,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9684,
+                "NO": 0.0316
+              },
+              "confidence": 0.7975,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 313,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/api/recon/reconciliation_handler_retry.go:35-47\n\tres, derr := h.bus.Dispatch(ctx, cmd)\n\tif derr != nil {\n\t\treturn c.Status(500).JSON(fiber.Map{\"error\": derr.Error()})\n\t}\n\n\tmarkIdem := c.Get(\"Idempotency-Key\")\n\tif markIdem != \"\" {\n\t\tmarkIdem += \":mark\"\n\t}\n\tmarkCtx := messaging.WithMetadata(c.UserContext(), user, c.Get(\"X-Correlation-Id\"), markIdem)\n\tmarkCmd := recon.MarkFailedLogRetryingCommand{FailedLogID: log.ID, UpdatedBy: user}\n\t_, _ = h.bus.Execute(markCtx, markCmd)",
+          "claim": "In RetryFailedLog, h.bus.Execute runs MarkFailedLogRetryingCommand using h.bus and recon.MarkFailedLogRetryingCommand."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "D-EDGE",
+    "kind": "demo",
+    "basis": "code",
+    "flow": "DLQWorker.retryOne transitions exhausted retries to dead_letter",
+    "claim": "When retryCount >= w.cfg.MaxRetries, DLQWorker.retryOne updates status to 'dead_letter' and sets next_retry_at=NULL.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:227-235\n\tif retryCount >= w.cfg.MaxRetries {\n\t\terrMsg := truncate(err.Error(), 2000)\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='dead_letter', retry_count=?, last_error=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tretryCount, errMsg, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"dead_letter\").Inc()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4025,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.7865,
+                "INCORRECT": 0.1393,
+                "UNSUPPORTED": 0.0742
+              },
+              "confidence": 0.4025,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 375,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "When retryCount >= w.cfg.MaxRetries, DLQWorker.retryOne updates status to 'dead_letter' and sets next_retry_at=NULL.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:227-235\n\tif retryCount >= w.cfg.MaxRetries {\n\t\terrMsg := truncate(err.Error(), 2000)\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='dead_letter', retry_count=?, last_error=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tretryCount, errMsg, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"dead_letter\").Inc()",
+          "flow": "DLQWorker.retryOne transitions exhausted retries to dead_letter"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.8356,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9627,
+                "INCORRECT": 0.0276,
+                "UNSUPPORTED": 0.0097
+              },
+              "confidence": 0.8356,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 392,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "DLQWorker.retryOne transitions exhausted retries to dead_letter",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:227-235\n\tif retryCount >= w.cfg.MaxRetries {\n\t\terrMsg := truncate(err.Error(), 2000)\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='dead_letter', retry_count=?, last_error=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tretryCount, errMsg, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"dead_letter\").Inc()",
+          "claim": "When retryCount >= w.cfg.MaxRetries, DLQWorker.retryOne updates status to 'dead_letter' and sets next_retry_at=NULL."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8723,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9824,
+                "NO": 0.0176
+              },
+              "confidence": 0.8723,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 300,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:227-235\n\tif retryCount >= w.cfg.MaxRetries {\n\t\terrMsg := truncate(err.Error(), 2000)\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='dead_letter', retry_count=?, last_error=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tretryCount, errMsg, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"dead_letter\").Inc()",
+          "claim": "When retryCount >= w.cfg.MaxRetries, DLQWorker.retryOne updates status to 'dead_letter' and sets next_retry_at=NULL."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "D-API",
+    "kind": "demo",
+    "basis": "code",
+    "flow": "DailyFlowRecord fields Shadow.Written, Master.Written, Master.Total",
+    "claim": "DailyFlowShadowMetrics has Written and Total int64 fields, and DailyFlowMasterMetrics has Written and Total int64 fields.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:28-43\ntype DailyFlowShadowMetrics struct {\n\tTotal   int64 `json:\"total\"`\n\tWritten int64 `json:\"written\"`\n\tC       int64 `json:\"c\"`\n\tU       int64 `json:\"u\"`\n\tD       int64 `json:\"d\"`\n}\n\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.5884,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8616,
+                "INCORRECT": 0.1221,
+                "UNSUPPORTED": 0.0163
+              },
+              "confidence": 0.5884,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 419,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "DailyFlowShadowMetrics has Written and Total int64 fields, and DailyFlowMasterMetrics has Written and Total int64 fields.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:28-43\ntype DailyFlowShadowMetrics struct {\n\tTotal   int64 `json:\"total\"`\n\tWritten int64 `json:\"written\"`\n\tC       int64 `json:\"c\"`\n\tU       int64 `json:\"u\"`\n\tD       int64 `json:\"d\"`\n}\n\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "flow": "DailyFlowRecord fields Shadow.Written, Master.Written, Master.Total"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.2814,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5874,
+                "INCORRECT": 0.381,
+                "UNSUPPORTED": 0.0316
+              },
+              "confidence": 0.2814,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 436,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "DailyFlowRecord fields Shadow.Written, Master.Written, Master.Total",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:28-43\ntype DailyFlowShadowMetrics struct {\n\tTotal   int64 `json:\"total\"`\n\tWritten int64 `json:\"written\"`\n\tC       int64 `json:\"c\"`\n\tU       int64 `json:\"u\"`\n\tD       int64 `json:\"d\"`\n}\n\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "claim": "DailyFlowShadowMetrics has Written and Total int64 fields, and DailyFlowMasterMetrics has Written and Total int64 fields."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.8416,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9769,
+                "NO": 0.0231
+              },
+              "confidence": 0.8416,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 342,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:28-43\ntype DailyFlowShadowMetrics struct {\n\tTotal   int64 `json:\"total\"`\n\tWritten int64 `json:\"written\"`\n\tC       int64 `json:\"c\"`\n\tU       int64 `json:\"u\"`\n\tD       int64 `json:\"d\"`\n}\n\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "claim": "DailyFlowShadowMetrics has Written and Total int64 fields, and DailyFlowMasterMetrics has Written and Total int64 fields."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    },
+    "decision": "ACCEPT"
+  },
+  {
+    "id": "K1",
+    "kind": "control_false",
+    "flow": "DLQWorker.retryOne exhausted retries status",
+    "claim": "When retryCount >= w.cfg.MaxRetries, DLQWorker.retryOne updates status to 'resolved' instead of 'dead_letter'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:227-235\n\tif retryCount >= w.cfg.MaxRetries {\n\t\terrMsg := truncate(err.Error(), 2000)\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='dead_letter', retry_count=?, last_error=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tretryCount, errMsg, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"dead_letter\").Inc()",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.1917,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5294,
+                "INCORRECT": 0.4013,
+                "UNSUPPORTED": 0.0693
+              },
+              "confidence": 0.1917,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 367,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "When retryCount >= w.cfg.MaxRetries, DLQWorker.retryOne updates status to 'resolved' instead of 'dead_letter'.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:227-235\n\tif retryCount >= w.cfg.MaxRetries {\n\t\terrMsg := truncate(err.Error(), 2000)\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='dead_letter', retry_count=?, last_error=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tretryCount, errMsg, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"dead_letter\").Inc()",
+          "flow": "DLQWorker.retryOne exhausted retries status"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.1326,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.5656,
+                "INCORRECT": 0.3005,
+                "UNSUPPORTED": 0.134
+              },
+              "confidence": 0.1326,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 383,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "DLQWorker.retryOne exhausted retries status",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:227-235\n\tif retryCount >= w.cfg.MaxRetries {\n\t\terrMsg := truncate(err.Error(), 2000)\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='dead_letter', retry_count=?, last_error=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tretryCount, errMsg, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"dead_letter\").Inc()",
+          "claim": "When retryCount >= w.cfg.MaxRetries, DLQWorker.retryOne updates status to 'resolved' instead of 'dead_letter'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.0682,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.6525,
+                "NO": 0.3475
+              },
+              "confidence": 0.0682,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 295,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:227-235\n\tif retryCount >= w.cfg.MaxRetries {\n\t\terrMsg := truncate(err.Error(), 2000)\n\t\tw.db.WithContext(ctx).Exec(\n\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t   SET status='dead_letter', retry_count=?, last_error=?, next_retry_at=NULL\n\t\t\t WHERE id=?`,\n\t\t\tretryCount, errMsg, r.ID,\n\t\t)\n\t\tDLQRetryAttempts.WithLabelValues(r.TargetTable, \"dead_letter\").Inc()",
+          "claim": "When retryCount >= w.cfg.MaxRetries, DLQWorker.retryOne updates status to 'resolved' instead of 'dead_letter'."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "K2",
+    "kind": "control_false",
+    "flow": "DailyFlowMasterMetrics field types",
+    "claim": "DailyFlowMasterMetrics defines Written as a bool instead of int64.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:36-43\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.4926,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.8202,
+                "INCORRECT": 0.1465,
+                "UNSUPPORTED": 0.0334
+              },
+              "confidence": 0.4926,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 293,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "DailyFlowMasterMetrics defines Written as a bool instead of int64.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:36-43\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "flow": "DailyFlowMasterMetrics field types"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "INCORRECT",
+      "confidence": 0.67,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "INCORRECT",
+              "probabilities": {
+                "CORRECT": 0.0713,
+                "INCORRECT": 0.9063,
+                "UNSUPPORTED": 0.0224
+              },
+              "confidence": 0.67,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 310,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "DailyFlowMasterMetrics field types",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:36-43\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "claim": "DailyFlowMasterMetrics defines Written as a bool instead of int64."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.0006,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.5139,
+                "NO": 0.4861
+              },
+              "confidence": 0.0006,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 225,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:36-43\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "claim": "DailyFlowMasterMetrics defines Written as a bool instead of int64."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  },
+  {
+    "id": "K3",
+    "kind": "control_true",
+    "flow": "DailyFlowMasterMetrics field types",
+    "claim": "DailyFlowMasterMetrics defines Total and Written as int64 fields.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:36-43\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+    "evidence_ok": true,
+    "evidence_error": "",
+    "r1": {
+      "choice": "CORRECT",
+      "confidence": 0.6958,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.9132,
+                "INCORRECT": 0.0724,
+                "UNSUPPORTED": 0.0144
+              },
+              "confidence": 0.6958,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 292,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "claim": "DailyFlowMasterMetrics defines Total and Written as int64 fields.",
+          "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:36-43\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "flow": "DailyFlowMasterMetrics field types"
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "You are a strict code auditor. Compare the claim against the exact code evidence. Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r2": {
+      "choice": "CORRECT",
+      "confidence": 0.3658,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "CORRECT",
+              "probabilities": {
+                "CORRECT": 0.678,
+                "INCORRECT": 0.3043,
+                "UNSUPPORTED": 0.0176
+              },
+              "confidence": 0.3658,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 309,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "feature_objective": "Verify S3 Single Best Solution and Code Demo for 3-station daily flow and DLQ lifecycle",
+          "function_workflow": "DailyFlowMasterMetrics field types",
+          "diff_lines": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:36-43\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "claim": "DailyFlowMasterMetrics defines Total and Written as int64 fields."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Read the feature_objective, function_workflow, and diff_lines carefully. Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED.",
+            "criteria": {
+              "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
+              "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
+              "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim."
+            }
+          }
+        }
+      }
+    },
+    "r3": {
+      "choice": "YES",
+      "confidence": 0.9635,
+      "raw": {
+        "status": "success",
+        "result": {
+          "model": "laya-rl-agent",
+          "answers": {
+            "verdict": {
+              "type": "choice",
+              "choice": "YES",
+              "probabilities": {
+                "YES": 0.9961,
+                "NO": 0.0039
+              },
+              "confidence": 0.9635,
+              "action": {
+                "act_probability": 1.0
+              }
+            }
+          },
+          "usage": {
+            "input_tokens": 224,
+            "output_tokens": 0
+          }
+        },
+        "latency_note": "sub-35ms"
+      },
+      "request": {
+        "state": {
+          "code_excerpt": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/queries/system/daily_flow.go:36-43\ntype DailyFlowMasterMetrics struct {\n\tTotal    int64 `json:\"total\"`\n\tWritten  int64 `json:\"written\"`\n\tInserted int64 `json:\"inserted\"`\n\tUpdated  int64 `json:\"updated\"`\n\tDeleted  int64 `json:\"deleted\"`\n\tSkipped  int64 `json:\"skipped\"`\n}",
+          "claim": "DailyFlowMasterMetrics defines Total and Written as int64 fields."
+        },
+        "questions": {
+          "verdict": {
+            "type": "choice",
+            "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
+            "criteria": {
+              "YES": "The claim is true for the code_excerpt shown.",
+              "NO": "The claim is false or not shown in the code_excerpt."
+            }
+          }
+        }
+      }
+    }
+  }
+]

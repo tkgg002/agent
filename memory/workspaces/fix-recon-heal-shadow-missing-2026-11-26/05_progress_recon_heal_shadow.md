@@ -1,0 +1,8 @@
+# 05. Progress Log — fix-recon-heal-shadow-missing-2026-11-26 (recon_heal_shadow)
+
+- [2026-11-26T16:28:00+07:00] [Agent:Antigravity] START S1 Intake: Created Tier T2 Propose-Only workspace fix-recon-heal-shadow-missing-2026-11-26 (suffix: recon_heal_shadow) for investigating Recon Heal reporting ran/success without writing to Shadow DB and Debezium connectors entering FAILED state when MongoDB stops.
+- [2026-11-26T16:42:25+07:00] [Agent:Antigravity] S2 Investigate Complete: Verified 6 root causes (F1..F6) across cdc-cms-web, cdc-cms-service, centralized-data-service with file:line evidence, live DB inspection (EV-20261126T164139-47b0), and Segment A unit test baseline (EV-20261126T164223-0b07).
+- [2026-11-26T16:46:37+07:00] [Agent:Antigravity] DG0 PASS: laya_gate.py run --stage dg0 PASSED (7/7 claims ACCEPT, trusted_rounds=[r2, r3], summary=06_laya_summary_dg0_20261126T164637.json).
+- [2026-11-26T16:53:04+07:00] [Agent:Antigravity] S3 Solution + DG12 PASS: Created 09_tasks_solution_recon_heal_shadow.md (1-to-1 solution + Code Demo for F1..F6) and passed laya_gate.py run --stage dg12 (11/11 claims ACCEPT, trusted_rounds=[r1, r3], summary=06_laya_summary_dg1_20261126T165304.json & 06_laya_summary_dg2_20261126T165304.json).
+- [2026-11-26T16:59:34+07:00] [Agent:Antigravity] S5 Audit + DG3 PASS: Created audit_report_recon_heal_shadow.md and passed laya_gate.py run --stage dg3 (5/5 claims ACCEPT, trusted_rounds=[r1, r3], summary=06_laya_summary_dg3_20261126T165934.json).
+- [2026-11-26T16:59:50+07:00] [Agent:Antigravity] DONE (Propose-Only): All Decision Gates (DG0, DG1+DG2, DG3) PASSED with 0 source files modified; presenting root causes F1..F6 + Code Demo and awaiting explicit User APPROVE for S4 execution.

@@ -1,0 +1,1213 @@
+diff --git a/internal/service/recon/recon_smoke.go b/internal/service/recon/recon_smoke.go
+index 5eebbfc..02efbf4 100644
+--- a/internal/service/recon/recon_smoke.go
++++ b/internal/service/recon/recon_smoke.go
+@@ -139,70 +139,70 @@ func (rc *ReconCore) scanExact(ctx context.Context, agent *ReconDestAgent, relat
+ 			active = a
+ 		}
+ 	}
+ 	span.SetAttributes(
+ 		attribute.Int64("db.row_count.total", total),
+ 		attribute.Int64("db.row_count.active", active),
+ 	)
+ 	rc.storeCountSnapshot(relation, total, active)
+ 	return total, active, nil
+ }
+ 
+ // ============================================================
+ // RunTotalOnlyA — Segment A (Source ↔ Shadow)
+ // dstTotal/dstActive là kết quả COUNT(*) đã được tính trước bởi CheckAllUnified
+ // thông qua scanExact + ScanTarget cache, tránh query lặp.
+ func (rc *ReconCore) RunTotalOnlyA(ctx context.Context, entry source.TableRegistry, ref *MasterBindingRef, dstTotal, dstActive int64, lockTime time.Time, traceID string) *recon.SmokeResult {
+ 	// Bắt đầu Trace cho toàn bộ Segment A của 1 bảng
+ 	var runErr error
+ 	// Lùi mốc hi lại một khoảng FreezeMargin (vd 5 phút) để đảm bảo In-flight data đã rơi hết xuống Postgres
+ 	hi := lockTime.Add(-rc.cfg.WindowFreezeMargin)
+ 	lo := hi.Add(-rc.effectiveLookback(ctx))
+ 
+ 	ctx, span := observability.ChildSpan(ctx, "source_shadow",
+ 		attribute.String("segment", "source_shadow"),
+ 		attribute.String("target_table", entry.TargetTable),
+ 		attribute.String("time.from", lo.Format(time.RFC3339)),
+ 		attribute.String("time.to", hi.Format(time.RFC3339)),
+ 	)
+ 	defer func() { observability.EndSpan(span, &runErr) }()
+ 
+-	acquired, unlock := rc.withTableLock(ctx, entry.TargetTable)
++	acquired, unlock := rc.withScopedTableLock(ctx, "smokeA", entry.QualifiedTarget())
+ 	defer unlock()
+ 	if !acquired {
+-		return nil
++		return rc.smokeSkippedReportA(ctx, entry, ref, traceID, "skipped: smokeA advisory lock already held", 0)
+ 	}
+ 
+ 	handle, err := rc.beginRun(ctx, entry.TargetTable, 0)
+ 	if err != nil {
+ 		runErr = err
+-		return rc.smokeErrorReportA(ctx, entry, err, 0)
++		return rc.smokeErrorReportAWithTrace(ctx, entry, ref, traceID, err, 0)
+ 	}
+ 
+ 	status := "success"
+ 	defer func() { rc.finishRun(ctx, handle, status, "") }()
+ 
+ 	// Kiểm tra Ingest Lag — chạy async với timeout ngắn để không block smoke.
+ 	//
+ 	// Bug: pickScanRangeWithLag gọi MaxWindowTs(MongoDB) với sort({tsField:-1}).
+ 	// Nếu MongoDB không có index trên tsField → COLLSCAN toàn bộ collection → 18s.
+ 	// Smoke chỉ cần estimate count — lag check không được phép block main path.
+ 	//
+ 	// Fix: goroutine riêng + atomic, timeout 3s.
+ 	// Nếu timeout → ingestLagMs = 0 (circuit breaker không trip nhầm).
+ 	// var lagMs atomic.Int64
+ 	// lagDone := make(chan struct{})
+ 	// lagWaitTimeout := rc.cfg.SmokeQueryTimeout
+ 	// if lagWaitTimeout <= 0 || lagWaitTimeout > 3*time.Second {
+ 	// 	lagWaitTimeout = 3 * time.Second
+ 	// }
+ 	// go func() {
+ 	// 	defer close(lagDone)
+ 	// 	lagCtx, lagCancel := context.WithTimeout(ctx, lagWaitTimeout)
+ 	// 	defer lagCancel()
+ 	// 	_, _, ms, _, _, lagErr := rc.pickScanRangeWithLag(lagCtx, entry)
+ 	// 	if lagErr == nil {
+ 	// 		lagMs.Store(ms)
+ 	// 	}
+ 	// }()
+ 	// select {
+ 	// case <-lagDone:
+@@ -268,61 +268,61 @@ func (rc *ReconCore) RunTotalOnlyA(ctx context.Context, entry source.TableRegist
+ 
+ 	var mongoErr error
+ 	mongoCtx, mongoSpan := observability.ChildSpan(fastCtx, spanName,
+ 		attribute.String("db.system", dbSystem),
+ 		attribute.String("db.name", entry.SourceDB),
+ 		attribute.String("db.collection", entry.SourceTable),
+ 		attribute.String("time.to", hi.UTC().Format(time.RFC3339)),
+ 	)
+ 
+ 	var srcEst int64
+ 	if isPostgres(entry.SourceURL) {
+ 		srcEst, mongoErr = rc.sourceAgent.CountDocuments(mongoCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable)
+ 	} else {
+ 		srcEst, mongoErr = rc.sourceAgent.EstimatedCount(mongoCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable)
+ 	}
+ 
+ 	if mongoErr == nil {
+ 		mongoSpan.SetAttributes(attribute.Int64("db.row_count.raw", srcEst))
+ 		srcEst = rc.adjustSourceCountAtFreezeCutoff(fastCtx, entry, srcEst, hi)
+ 		mongoSpan.SetAttributes(attribute.Int64("db.row_count", srcEst))
+ 	}
+ 	observability.EndSpan(mongoSpan, &mongoErr)
+ 
+ 	if mongoErr != nil {
+ 		status = "failed"
+ 		runErr = mongoErr
+ 		errLabel := "src estimated count"
+ 		if isPostgres(entry.SourceURL) {
+ 			errLabel = "src postgres count"
+ 		}
+-		return rc.smokeErrorReportA(ctx, entry, fmt.Errorf("%s: %w", errLabel, mongoErr), int(time.Since(handle.started).Milliseconds()))
++		return rc.smokeErrorReportAWithTrace(ctx, entry, ref, traceID, fmt.Errorf("%s: %w", errLabel, mongoErr), int(time.Since(handle.started).Milliseconds()))
+ 	}
+ 
+ 	// dstTotal/dstActive đã được tính trước bởi CheckAllUnified qua scanExact.
+ 	// sh.Err được kiểm tra ngay tại vòng lặp ngoài; nếu có lỗi, smokeErrorReportA
+ 	// được gọi trực tiếp và RunTotalOnlyA sẽ không bao giờ được gọi.
+ 	metrics.ShadowActiveRowCount.WithLabelValues(entry.QualifiedTarget()).Set(float64(dstActive))
+ 
+ 	/*
+ 	// --- BẬT/TẮT ĐẾM CỬA SỔ TRÔI 120S (COMMENT OUT THEO YÊU CẦU, KHÔNG XÓA HẲN) ---
+ 	nowTime := time.Now().UTC()
+ 	fromTime := nowTime.Add(-120 * time.Second).Truncate(time.Minute)
+ 
+ 	srcTS, dstTS, errTS := rc.resolveSourceAndDestTSFields(ctx, entry, "smoke")
+ 	if errTS != nil || srcTS == "" || dstTS == "" {
+ 		return rc.smokeErrorReportA(ctx, entry, fmt.Errorf("resolve timestamp fields failed: %w", errTS), int(time.Since(handle.started).Milliseconds()))
+ 	}
+ 
+ 	srcRecent, errWindow := rc.sourceAgent.CountInWindow(fastCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, fromTime, nowTime)
+ 	if errWindow != nil {
+ 		return rc.smokeErrorReportA(ctx, entry, fmt.Errorf("source CountInWindow failed: %w", errWindow), int(time.Since(handle.started).Milliseconds()))
+ 	}
+ 
+ 	dstRecentTotal, errWindow := rc.destAgent.CountInWindow(fastCtx, entry.QualifiedTarget(), dstTS, fromTime, nowTime)
+ 	if errWindow != nil {
+ 		return rc.smokeErrorReportA(ctx, entry, fmt.Errorf("shadow CountInWindow failed: %w", errWindow), int(time.Since(handle.started).Milliseconds()))
+ 	}
+ 
+ 	dstRecentDeleted, errWindow := rc.destAgent.CountRecentDeletedRows(fastCtx, entry.QualifiedTarget(), dstTS, fromTime, nowTime)
+ 	if errWindow != nil {
+ 		return rc.smokeErrorReportA(ctx, entry, fmt.Errorf("shadow CountRecentDeletedRows failed: %w", errWindow), int(time.Since(handle.started).Milliseconds()))
+@@ -384,109 +384,107 @@ func (rc *ReconCore) RunTotalOnlyA(ctx context.Context, entry source.TableRegist
+ 		srcActivePtr = &srcEst
+ 	}
+ 
+ 	var diffTimeJSON []byte
+ 	result := &recon.SmokeResult{
+ 		RunID:        entry.RunID,
+ 		TraceID:      traceID,
+ 		Segment:      "source_shadow",
+ 		SourceType:   ptr(entry.SourceType),
+ 		SourceHost:   ptr(extractHost(entry.SourceURL)), // ĐÃ CHE CREDENTIALS
+ 		SourceDB:     ptr(entry.SourceDB),
+ 		SourceTable:  ptr(entry.SourceTable),
+ 		SourceTotal:  srcTotalPtr,  //&srcEst
+ 		SourceActive: srcActivePtr, //&srcEst
+ 		ShadowSchema: ptr(entry.ShadowSchema),
+ 		ShadowTable:  ptr(entry.TargetTable),
+ 		ShadowTotal:  &dstTotal,
+ 		ShadowActive: &dstActive,
+ 		Diff:         diff,
+ 		DiffTime:     json.RawMessage(diffTimeJSON),
+ 		Status:       statusStr,
+ 		DurationMs:   &dur,
+ 		CheckedAt:    time.Now().UTC(),
+ 	}
+ 	
+ 	if ref != nil {
+ 		result.MasterSchema = ptr(ref.MasterSchema)
+ 		result.MasterTable = ptr(ref.MasterTable)
+ 	}
+ 
+-	if err := rc.smokeRepo.CreateSmokeResult(ctx, result); err != nil {
+-		rc.logger.Error("failed to create smoke result A", zap.Error(err))
+-	}
++	rc.persistSmokeResultDetached(ctx, result)
+ 	return result
+ }
+ 
+ // ============================================================
+ // RunTotalOnlyB — Segment B O(1) count check (Shadow ↔ Master)
+ // ============================================================
+ 
+ // RunTotalOnlyB — Segment B (Shadow ↔ Master)
+ // shadowTotal/shadowActive/masterTotal/masterActive đã được tính trước bởi
+ // CheckAllUnified thông qua scanExact + ScanTarget cache (dedup, TTL-lock).
+ func (rc *ReconCore) RunTotalOnlyB(
+ 	ctx context.Context,
+ 	entry *source.TableRegistry,
+ 	ref MasterBindingRef,
+ 	shadowTotal, shadowActive, masterTotal, masterActive int64,
+ 	shadowErr, masterErr error,
+ 	lockTime time.Time,
+ 	traceID string,
+ ) *recon.SmokeResult {
+ 	masterAgent, errMA := rc.GetMasterAgent(ctx, ref.MasterConnectionKey)
+ 	if errMA != nil || masterAgent == nil {
+ 		masterAgent = rc.masterAgent
+ 	}
+ 	if masterAgent == nil {
+ 		return nil
+ 	}
+ 
+ 	var runErr error
+ 	masterFQN := ref.MasterTable
+ 	if ref.MasterSchema != "" {
+ 		masterFQN = ref.MasterSchema + "." + ref.MasterTable
+ 	}
+ 	// Lùi mốc hi lại một khoảng FreezeMargin (vd 5 phút) để đảm bảo In-flight data đã rơi hết xuống đích
+ 	hi := lockTime.Add(-rc.cfg.WindowFreezeMargin)
+ 	lo := hi.Add(-rc.effectiveLookback(ctx))
+ 
+ 	// span name = "shadow_master" — parent shadow:{table} đã có table context
+ 	ctx, span := observability.ChildSpan(ctx, "shadow_master",
+ 		attribute.String("segment", "shadow_master"),
+ 		attribute.String("master_table", ref.MasterTable),
+ 		attribute.String("time.from", lo.Format(time.RFC3339)),
+ 		attribute.String("time.to", hi.Format(time.RFC3339)),
+ 	)
+ 	defer func() { observability.EndSpan(span, &runErr) }()
+ 
+-	acquired, unlock := rc.withTableLock(ctx, "reconB_"+ref.runName())
++	acquired, unlock := rc.withScopedTableLock(ctx, "smokeB", ref.runName())
+ 	defer unlock()
+ 	if !acquired {
+ 		return nil
+ 	}
+ 
+ 	handle, err := rc.beginRun(ctx, ref.runName(), 0)
+ 	if err != nil {
+ 		runErr = err
+ 		return nil
+ 	}
+ 
+ 	status := "success"
+ 	defer func() { rc.finishRun(ctx, handle, status, "") }()
+ 
+ 	shadowRel, masterRel := ref.ShadowRel(), ref.MasterRel()
+ 
+ 	timeout := rc.cfg.SmokeQueryTimeout
+ 	if timeout == 0 {
+ 		timeout = 15 * time.Second
+ 	}
+ 	fastCtx, cancel := context.WithTimeout(ctx, timeout)
+ 	defer cancel()
+ 
+ 	// Transmute lag — query MaxWindowTs để đo độ trễ shadow→master
+ 	// Bọc riêng từng call để phân biệt shadow ts vs master ts trong trace.
+ 	shadowTsCtx, shadowTsSpan := observability.ChildSpan(ctx, "shadow.max_ts",
+ 		attribute.String("db.sql.table", shadowRel),
+ 	)
+ 	shMax, _ := rc.destAgent.MaxWindowTs(shadowTsCtx, shadowRel, "_source_ts")
+ 	observability.EndSpan(shadowTsSpan, nil)
+@@ -867,157 +865,175 @@ func (rc *ReconCore) CheckAllUnified(ctx context.Context) []*recon.SmokeResult {
+ 			defer func() { <-sem }()
+ 			t.Total, t.Active, t.Err = rc.scanExact(tCtx, t.Agent, t.Relation, t.Kind, cutoffHi)
+ 		}()
+ 	}
+ 	wg.Wait()
+ 
+ 	// ── STEP 4: THỰC THI KIỂM TRA ĐỘC LẬP (Fix lỗi 1 & 2) ──────────────────
+ 	var (
+ 		reports []*recon.SmokeResult
+ 		mu      sync.Mutex
+ 		wg2     sync.WaitGroup
+ 	)
+ 
+ 	connPerSource := rc.cfg.SmokeConnPerSource
+ 	if connPerSource <= 0 {
+ 		connPerSource = 3
+ 	}
+ 	var connMu sync.Mutex
+ 	connSems := make(map[string]chan struct{})
+ 	connSem := func(u string) chan struct{} {
+ 		connMu.Lock()
+ 		defer connMu.Unlock()
+ 		if s, ok := connSems[u]; ok {
+ 			return s
+ 		}
+ 		s := make(chan struct{}, connPerSource)
+ 		connSems[u] = s
+ 		return s
+ 	}
+ 
+-	executeGo := func(fn func()) {
++	semA := make(chan struct{}, concurrency)
++	semB := make(chan struct{}, concurrency)
++
++	executeGoOn := func(targetSem chan struct{}, onCancel func(), fn func()) {
+ 		wg2.Add(1)
+ 		go func() {
+ 			defer wg2.Done()
+ 			defer func() {
+ 				if r := recover(); r != nil {
+ 					rc.logger.Error("panic in CheckAllUnified", zap.Any("panic", r))
+ 				}
+ 			}()
+ 			select {
+-			case sem <- struct{}{}:
++			case targetSem <- struct{}{}:
+ 			case <-ctx.Done():
++				if onCancel != nil {
++					onCancel()
++				}
+ 				return
+ 			}
+-			defer func() { <-sem }()
++			defer func() { <-targetSem }()
+ 			fn()
+ 		}()
+ 	}
+ 
+ 	// Chỉ chạy cho các pipelines đã full (có cả Entry và Ref).
+ 	// Dedup Segment A theo shadow relation (entry.QualifiedTarget()) — chỉ chạy 1 RunTotalOnlyA cho mỗi bảng Shadow.
+ 	seenSegA := make(map[string]bool)
+ 	for _, p := range pipelineList {
+ 		entry := *p.Entry
+ 		ref := *p.Ref
+ 
+ 		// --- Segment A: safe lookup (1 lần duy nhất cho mỗi bảng Shadow) ---
+ 		shadowKey := entry.QualifiedTarget()
+ 		if !seenSegA[shadowKey] {
+ 			seenSegA[shadowKey] = true
+ 			idxA, okA := scanIdx[shadowKey]
+ 			if !okA {
+ 				rc.logger.Warn("smoke: scanIdx miss for SegA", zap.String("key", shadowKey))
+ 			} else {
+ 				stA := scanTargets[idxA]
+ 				tableCtxA := tableCtxs[entry.TargetTable]
+ 				csA := connSem(entry.SourceURL)
+ 
+-				executeGo(func() {
++				onSegACancel := func(reason string) {
++					if rSkip := rc.smokeSkippedReportA(tableCtxA, entry, &ref, traceID, reason, 0); rSkip != nil {
++						mu.Lock()
++						reports = append(reports, rSkip)
++						mu.Unlock()
++					}
++				}
++
++				executeGoOn(semA, func() {
++					onSegACancel("skipped: cycle context cancelled while waiting on semA")
++				}, func() {
+ 					select {
+ 					case csA <- struct{}{}:
+ 					case <-ctx.Done():
++						onSegACancel("skipped: cycle context cancelled while waiting on source connSem")
+ 						return
+ 					}
+ 					defer func() { <-csA }()
+ 
+ 					if stA.Err != nil {
+ 						mu.Lock()
+-						reports = append(reports, rc.smokeErrorReportA(tableCtxA, entry, fmt.Errorf("shadow count failed: %w", stA.Err), 0))
++						reports = append(reports, rc.smokeErrorReportAWithTrace(tableCtxA, entry, &ref, traceID, fmt.Errorf("shadow count failed: %w", stA.Err), 0))
+ 						mu.Unlock()
+ 						return
+ 					}
+ 					lockTime := start
+-					if rA := rc.RunTotalOnlyA(tableCtxA, entry, nil, stA.Total, stA.Active, lockTime, traceID); rA != nil {
++					if rA := rc.RunTotalOnlyA(tableCtxA, entry, &ref, stA.Total, stA.Active, lockTime, traceID); rA != nil {
+ 						mu.Lock()
+ 						reports = append(reports, rA)
+ 						mu.Unlock()
+ 					}
+ 				})
+ 			}
+ 		}
+ 
+ 		// --- Segment B: safe lookup ---
+ 		idxSh, okSh := scanIdx[ref.ShadowRel()]
+ 		idxMs, okMs := scanIdx[ref.MasterRel()]
+ 		if !okSh || !okMs {
+ 			rc.logger.Warn("smoke: scanIdx miss for SegB",
+ 				zap.String("shadow", ref.ShadowRel()), zap.Bool("okSh", okSh),
+ 				zap.String("master", ref.MasterRel()), zap.Bool("okMs", okMs),
+ 			)
+ 			continue
+ 		}
+ 		shB := scanTargets[idxSh]
+ 		msB := scanTargets[idxMs]
+ 		tableCtxB := tableCtxs[ref.ShadowTable]
+ 
+-		executeGo(func() {
++		executeGoOn(semB, nil, func() {
+ 			lockTime := start
+ 			if rB := rc.RunTotalOnlyB(tableCtxB, &entry, ref, shB.Total, shB.Active, msB.Total, msB.Active, shB.Err, msB.Err, lockTime, traceID); rB != nil {
+ 				mu.Lock()
+ 				reports = append(reports, rB)
+ 				mu.Unlock()
+ 			}
+ 		})
+ 	}
+ 
+ 	wg2.Wait()
+ 
+ 	// End per-table spans — tất cả check và prefetch đều đã xong
+ 	for _, endFn := range tableEndFns {
+ 		endFn()
+ 	}
+ 
+ 	// ── STEP 5: Aggregate + emit metrics + persist cycle summary ─────────────
+ 	driftCount, errorCount, skippedCount, okCount := 0, 0, 0, 0
+ 	segACount, segBCount := 0, 0
+-	statusCode := map[string]float64{"ok": 0, "drift": 1, "error": 2, "skipped": 3}
++	// Do NOT include "skipped" here so last-value health gauges keep the last real measured status (0/1/2).
++	statusCode := map[string]float64{"ok": 0, "drift": 1, "error": 2}
+ 
+ 	for _, r := range reports {
+ 		if r.Segment == "source_shadow" {
+ 			segACount++
+ 		} else {
+ 			segBCount++
+ 		}
+ 		switch r.Status {
+ 		case "ok":
+ 			okCount++
+ 		case "drift":
+ 			driftCount++
+ 		case "error":
+ 			errorCount++
+ 		case "skipped":
+ 			skippedCount++
+ 		}
+ 		targetTable := ""
+ 		if r.Segment == "shadow_master" {
+ 			if r.MasterSchema != nil && r.MasterTable != nil && *r.MasterSchema != "" {
+ 				targetTable = *r.MasterSchema + "." + *r.MasterTable
+ 			} else if r.MasterTable != nil {
+ 				targetTable = *r.MasterTable
+ 			}
+ 		} else {
+ 			if r.ShadowTable != nil {
+ 				targetTable = *r.ShadowTable
+ 			}
+ 		}
+ 		if code, ok := statusCode[r.Status]; ok && targetTable != "" {
+@@ -1066,82 +1082,61 @@ func (rc *ReconCore) CheckAllUnified(ctx context.Context) []*recon.SmokeResult {
+ 		attribute.Int("persist.drift_count", driftCount),
+ 		attribute.Int("persist.error_count", errorCount),
+ 	)
+ 	if err := rc.smokeRepo.CreateCycleSummary(ctx, summary); err != nil {
+ 		persistErr = err
+ 		observability.Ctx(ctx, rc.logger).Error("failed to create cycle summary", zap.Error(err))
+ 	} else {
+ 		if err := rc.smokeRepo.LinkSmokeResultsToCycle(ctx, runID, summary.ID); err != nil {
+ 			persistErr = err
+ 			observability.Ctx(ctx, rc.logger).Error("failed to link recon-smoke results to cycle", zap.Error(err))
+ 		}
+ 	}
+ 	observability.EndSpan(persistSpan, &persistErr)
+ 
+ 	observability.Ctx(ctx, rc.logger).Info("recon-smoke cycle completed",
+ 		zap.Int("valid_entries", len(validEntries)),
+ 		zap.Int("valid_refs", len(validRefs)),
+ 		zap.Int("scan_targets", len(scanTargets)),
+ 		zap.Int("segment_a", segACount),
+ 		zap.Int("segment_b", segBCount),
+ 		zap.Int("reports", len(reports)),
+ 		zap.Int("drift", driftCount),
+ 		zap.Int("error", errorCount),
+ 		zap.Int("skipped", skippedCount),
+ 	)
+ 
+ 	return reports
+ }
+ 
+ func (rc *ReconCore) smokeErrorReportA(ctx context.Context, entry source.TableRegistry, err error, dur int) *recon.SmokeResult {
+-	errMsg := err.Error()
+-
+-	metrics.ReconSmokeStatus.WithLabelValues("source_shadow", entry.QualifiedTarget()).Set(2) // 2 = error
+-	metrics.ReconSmokeLatency.WithLabelValues("source_shadow", entry.QualifiedTarget()).Set(float64(dur))
+-	metrics.ReconSmokeDrift.WithLabelValues("source_shadow", entry.QualifiedTarget()).Set(0)
+-
+-	result := &recon.SmokeResult{
+-		RunID:        entry.RunID,
+-		Segment:      "source_shadow",
+-		SourceType:   ptr(entry.SourceType),
+-		SourceHost:   ptr(extractHost(entry.SourceURL)),
+-		SourceDB:     ptr(entry.SourceDB),
+-		SourceTable:  ptr(entry.SourceTable),
+-		ShadowSchema: ptr(entry.ShadowSchema),
+-		ShadowTable:  ptr(entry.TargetTable),
+-		Status:       "error",
+-		ErrorMessage: &errMsg,
+-		DurationMs:   &dur,
+-		CheckedAt:    time.Now().UTC(),
+-	}
+-	_ = rc.smokeRepo.CreateSmokeResult(ctx, result)
+-	return result
++	return rc.smokeErrorReportAWithTrace(ctx, entry, nil, "", err, dur)
+ }
+ 
+ // Fix #4: smokeErrorReportB đã bị xoá vì là dead code.
+ // RunTotalOnlyB xử lý error path inline để tránh double finishRun và context confusion.
+ // Xem RunTotalOnlyB L348-372 cho error handling của Segment B.
+ 
+ func (rc *ReconCore) runLookbackCheckA(ctx context.Context, entry source.TableRegistry) []string {
+ 	lo, hi, _, srcTS, dstTS, err := rc.pickScanRangeWithLag(ctx, entry, "smoke")
+ 	if err != nil {
+ 		rc.logger.Warn("smoke lookback check A: pick scan range failed", zap.Error(err))
+ 		return nil
+ 	}
+ 
+ 	var srcBuckets map[int64]int64
+ 	var dstBuckets map[int64]BucketStat
+ 	var errSrc, errDst error
+ 
+ 	var wg sync.WaitGroup
+ 	wg.Add(2)
+ 	go func() {
+ 		defer wg.Done()
+ 		srcBuckets, errSrc = rc.sourceAgent.BucketCounts(ctx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, lo, hi)
+ 	}()
+ 	go func() {
+ 		defer wg.Done()
+ 		dstBuckets, errDst = rc.destAgent.BucketCounts(ctx, entry.QualifiedTarget(), entry.PrimaryKeyField, dstTS, lo, hi)
+ 	}()
+ 	wg.Wait()
+ 
+ 	if errSrc != nil || errDst != nil {
+diff --git a/internal/service/recon/recon_smoke_guard.go b/internal/service/recon/recon_smoke_guard.go
+index 5819c8d..4e8cd58 100644
+--- a/internal/service/recon/recon_smoke_guard.go
++++ b/internal/service/recon/recon_smoke_guard.go
+@@ -92,63 +92,65 @@ func (rc *ReconCore) verifySegmentAAtFreezeCutoff(
+ 			defer wg.Done()
+ 			dstHash, errD = rc.destAgent.HashWindow(hashCtx, entry.QualifiedTarget(), dstPK, dstTS, lo, hi)
+ 		}()
+ 		wg.Wait()
+ 		hashCancel()
+ 
+ 		if errS == nil && errD == nil && srcHash != nil && dstHash != nil {
+ 			if srcHash.Count == dstHash.Count && srcHash.XorHash == dstHash.XorHash {
+ 				rc.logger.Info("[smoke-A] Discrepancy resolved via indexed HashWindow match on freeze range",
+ 					zap.String("table", entry.TargetTable),
+ 					zap.Int64("estimatedDiff", diff),
+ 					zap.String("srcTS", srcTS),
+ 					zap.String("dstTS", dstTS),
+ 					zap.String("dstPK", dstPK),
+ 					zap.Time("lo", lo),
+ 					zap.Time("hi", hi),
+ 					zap.Int64("windowCount", srcHash.Count),
+ 				)
+ 				return 0, "ok"
+ 			}
+ 			rc.logger.Warn("[smoke-A] HashWindow mismatch — real drift confirmed on freeze range",
+ 				zap.String("table", entry.TargetTable),
+ 				zap.Int64("estimatedDiff", diff),
+ 				zap.Int64("srcWindowCount", srcHash.Count),
+ 				zap.Int64("dstWindowCount", dstHash.Count),
+ 			)
+ 			return diff, "drift"
+ 		}
+ 	}
+ 
+-	// Path 2: For MongoDB sources where business tsField lacks an index (causing 15s COLLSCAN/SeqScan timeout),
++	// Path 2: For MongoDB sources with BSON ObjectID _id where business tsField lacks an index,
+ 	// verify the backward freeze window [lo, hi] via mandatory B-Tree indexes: MongoDB _id_ <-> Postgres _source_id.
+-	if !isPostgres(entry.SourceURL) {
++	// Guarded by isMongoSource + HasMongoObjectIDPKCached so non-Mongo dialects and string/UUID _id collections
++	// never produce false 0 == 0 matches that mask real drift.
++	if isMongoSource(entry) && rc.sourceAgent != nil && rc.sourceAgent.HasMongoObjectIDPKCached(ctx, entry) {
+ 		oidCtx, oidCancel := context.WithTimeout(ctx, 5*time.Second)
+ 		defer oidCancel()
+ 
+ 		var (
+ 			srcOid, dstOid *WindowResult
+ 			errS, errD     error
+ 			wg             sync.WaitGroup
+ 		)
+ 		wg.Add(2)
+ 		go func() {
+ 			defer wg.Done()
+ 			srcOid, errS = rc.sourceAgent.HashObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, lo, hi)
+ 		}()
+ 		go func() {
+ 			defer wg.Done()
+ 			dstOid, errD = rc.destAgent.HashSourceIDWindow(oidCtx, entry.QualifiedTarget(), lo, hi)
+ 		}()
+ 		wg.Wait()
+ 
+ 		if errS == nil && errD == nil && srcOid != nil && dstOid != nil &&
+ 			srcOid.Count == dstOid.Count && srcOid.XorHash == dstOid.XorHash {
+ 			rc.logger.Info("[smoke-A] Discrepancy resolved via indexed ObjectID/_source_id freeze window match",
+ 				zap.String("table", entry.TargetTable),
+ 				zap.Int64("estimatedDiff", diff),
+ 				zap.Time("lo", lo),
+ 				zap.Time("hi", hi),
+ 				zap.Int64("windowCount", srcOid.Count),
+ 			)
+ 			return 0, "ok"
+ 		}
+@@ -233,52 +235,56 @@ func (rc *ReconCore) verifySegmentBAtFreezeCutoff(
+ 			zap.Int64("windowCount", shHash.Count),
+ 		)
+ 		return 0, shadowTotal, shadowActive, "ok"
+ 	}
+ 
+ 	return diff, outMasterTotal, outMasterActive, "drift"
+ }
+ 
+ // adjustSourceCountAtFreezeCutoff subtracts post-cutoff [hi, nowUpper] records from rawSrcCount
+ // so that Source count in RunTotalOnlyA is anchored at the exact same freeze cutoff `hi` as prefetch.shadow.
+ func (rc *ReconCore) adjustSourceCountAtFreezeCutoff(
+ 	ctx context.Context,
+ 	entry source.TableRegistry,
+ 	rawSrcCount int64,
+ 	hi time.Time,
+ ) int64 {
+ 	if hi.IsZero() || rc.sourceAgent == nil {
+ 		return rawSrcCount
+ 	}
+ 	nowUpper := time.Now().UTC().Add(time.Minute)
+ 	winCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+ 	defer cancel()
+ 
+ 	var srcTS string
+ 	if entry.TimestampField != nil && *entry.TimestampField != "" {
+ 		srcTS = *entry.TimestampField
+ 	} else {
+ 		srcTS, _, _ = rc.resolveSourceAndDestTSFields(winCtx, entry, "smoke")
+ 	}
+ 
+-	if srcTS != "" {
++	// 1. Only run CountInWindow(srcTS) when srcTS is verified to have a leading B-Tree index
++	//    (cached for 30m across both PostgreSQL pg_indexes and MongoDB listIndexes, with negative cache on error/Unauthorized).
++	if srcTS != "" && srcTS != "_id" && rc.sourceAgent.HasSourceFieldIndexCached(winCtx, entry, srcTS) {
+ 		if postHi, err := rc.sourceAgent.CountInWindow(winCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, srcTS, hi, nowUpper); err == nil {
+ 			if rawSrcCount >= postHi {
+ 				return rawSrcCount - postHi
+ 			}
+ 			return 0
+ 		}
+ 	}
+ 
+-	if !isPostgres(entry.SourceURL) {
++	// 2. Fallback to O(log N) B-Tree _id COUNT_SCAN strictly when the source is explicitly MongoDB
++	//    AND _id is verified to store BSON ObjectIDs (avoiding 3s COLLSCAN and non-ObjectID Count=0 errors).
++	if isMongoSource(entry) && rc.sourceAgent.HasMongoObjectIDPKCached(winCtx, entry) {
+ 		oidCtx, oidCancel := context.WithTimeout(ctx, 2*time.Second)
+ 		defer oidCancel()
+-		if oidWin, err := rc.sourceAgent.HashObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, hi, nowUpper); err == nil && oidWin != nil {
+-			if rawSrcCount >= oidWin.Count {
+-				return rawSrcCount - oidWin.Count
++		if postOidCount, err := rc.sourceAgent.CountObjectIDWindow(oidCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, hi, nowUpper); err == nil {
++			if rawSrcCount >= postOidCount {
++				return rawSrcCount - postOidCount
+ 			}
+ 			return 0
+ 		}
+ 	}
+ 	return rawSrcCount
+ }
+ 
+diff --git a/internal/service/recon/recon_source_agent.go b/internal/service/recon/recon_source_agent.go
+index 352db79..5583335 100644
+--- a/internal/service/recon/recon_source_agent.go
++++ b/internal/service/recon/recon_source_agent.go
+@@ -5,60 +5,62 @@ import (
+ 	"fmt"
+ 	"strings"
+ 	"sync"
+ 	"time"
+ 
+ 	"centralized-data-service/pkgs/mongodb"
+ 
+ 	"github.com/sony/gobreaker"
+ 	"go.mongodb.org/mongo-driver/bson"
+ 	"go.mongodb.org/mongo-driver/mongo"
+ 	"go.mongodb.org/mongo-driver/mongo/options"
+ 	"go.mongodb.org/mongo-driver/mongo/readpref"
+ 	"go.uber.org/zap"
+ 	"golang.org/x/time/rate"
+ 	"gorm.io/driver/postgres"
+ 	"gorm.io/gorm"
+ 	gormlogger "gorm.io/gorm/logger"
+ )
+ 
+ // ReconSourceAgent connects to MongoDB or PostgreSQL for reconciliation.
+ type ReconSourceAgent struct {
+ 	defaultClient *mongo.Client
+ 	clients       map[string]*mongo.Client
+ 	pgClients     map[string]*gorm.DB
+ 	dbLocations   map[string]*time.Location
+ 	breakers      map[string]*gobreaker.CircuitBreaker
+ 	mu            sync.RWMutex
+ 	cfg           ReconSourceAgentConfig
+ 	limiter       *rate.Limiter
+ 	logger        *zap.Logger
++	idxCache      sync.Map
++	oidPKCache    sync.Map
+ }
+ 
+ // NewReconSourceAgent constructs an agent with default v3 tunables.
+ func NewReconSourceAgent(defaultClient *mongo.Client, logger *zap.Logger) *ReconSourceAgent {
+ 	return NewReconSourceAgentWithConfig(defaultClient, ReconSourceAgentConfig{}, logger)
+ }
+ 
+ // NewReconSourceAgentWithConfig allows callers to override rate limit /
+ // timeout / breaker settings.
+ func NewReconSourceAgentWithConfig(defaultClient *mongo.Client, cfg ReconSourceAgentConfig, logger *zap.Logger) *ReconSourceAgent {
+ 	cfg.applyDefaults()
+ 	return &ReconSourceAgent{
+ 		defaultClient: defaultClient,
+ 		clients:       make(map[string]*mongo.Client),
+ 		pgClients:     make(map[string]*gorm.DB),
+ 		dbLocations:   make(map[string]*time.Location),
+ 		breakers:      make(map[string]*gobreaker.CircuitBreaker),
+ 		cfg:           cfg,
+ 		limiter:       rate.NewLimiter(rate.Limit(cfg.MaxDocsPerSec), cfg.MaxDocsPerSec),
+ 		logger:        logger,
+ 	}
+ }
+ 
+ func isPostgres(url string) bool {
+ 	return strings.HasPrefix(url, "postgres://") || strings.HasPrefix(url, "postgresql://")
+ }
+ 
+ func (sa *ReconSourceAgent) getPGClient(ctx context.Context, sourceURL string) (*gorm.DB, error) {
+ 	if sourceURL == "" {
+ 		return nil, fmt.Errorf("recon: no postgres client available — sourceURL is empty")
+diff --git a/internal/service/recon/recon_tier_a.go b/internal/service/recon/recon_tier_a.go
+index ffe3145..ba5aec1 100644
+--- a/internal/service/recon/recon_tier_a.go
++++ b/internal/service/recon/recon_tier_a.go
+@@ -6,83 +6,87 @@
+ package recon
+ 
+ import (
+ 	"centralized-data-service/internal/model/recon"
+ 	"centralized-data-service/internal/model/source"
+ 	"centralized-data-service/pkgs/metrics"
+ 	"centralized-data-service/pkgs/observability"
+ 	"context"
+ 	"encoding/json"
+ 	"fmt"
+ 	"strings"
+ 	"sync"
+ 	"time"
+ 
+ 	"go.opentelemetry.io/otel/attribute"
+ 	"go.opentelemetry.io/otel/trace"
+ 	"go.uber.org/zap"
+ 	"golang.org/x/sync/errgroup"
+ 
+ 	"github.com/nats-io/nats.go"
+ )
+ 
+ // ==========================================
+ // 1. LOCKING FUNCTIONS
+ // ==========================================
+ func detachedSpanContext(ctx context.Context) context.Context {
+ 	span := trace.SpanFromContext(ctx)
+ 	return trace.ContextWithSpan(context.Background(), span)
+ }
+ func (rc *ReconCore) withTableLock(ctx context.Context, table string) (bool, func()) {
+-	key := advisoryLockKey("recon_" + table)
++	return rc.withScopedTableLock(ctx, "recon", table)
++}
++
++func (rc *ReconCore) withScopedTableLock(ctx context.Context, scope, table string) (bool, func()) {
++	key := advisoryLockKey(scope + "_" + table)
+ 
+ 	// Obtain the raw *sql.DB to pin a dedicated connection.
+ 	sqlDB, err := rc.db.DB()
+ 	if err != nil {
+ 		observability.Ctx(ctx, rc.logger).Warn("advisory lock: cannot get sql.DB from GORM",
+-			zap.String("table", table), zap.Error(err))
++			zap.String("scope", scope), zap.String("table", table), zap.Error(err))
+ 		return false, func() {}
+ 	}
+ 
+ 	// Pin exactly one connection for the full lock → use → unlock lifecycle.
+ 	conn, err := sqlDB.Conn(ctx)
+ 	if err != nil {
+ 		observability.Ctx(ctx, rc.logger).Warn("advisory lock: cannot acquire pinned connection",
+-			zap.String("table", table), zap.Error(err))
++			zap.String("scope", scope), zap.String("table", table), zap.Error(err))
+ 		return false, func() {}
+ 	}
+ 
+ 	var acquired bool
+ 	if err = conn.QueryRowContext(ctx, "SELECT pg_try_advisory_lock($1)", key).Scan(&acquired); err != nil {
+ 		_ = conn.Close() // Return to pool immediately on error
+ 		observability.Ctx(ctx, rc.logger).Warn("advisory lock: query failed",
+-			zap.String("table", table), zap.Error(err))
++			zap.String("scope", scope), zap.String("table", table), zap.Error(err))
+ 		return false, func() {}
+ 	}
+ 	if !acquired {
+ 		_ = conn.Close() // Not locked — release slot right away
+ 		metrics.ReconLockContention.WithLabelValues(table).Inc()
+ 		return false, func() {}
+ 	}
+ 
+ 	unlock := func() {
+ 		// MUST run on the same conn that acquired the lock.
+ 		_, _ = conn.ExecContext(context.Background(), "SELECT pg_advisory_unlock($1)", key)
+ 		_ = conn.Close()
+ 	}
+ 	return true, unlock
+ }
+ 
+ // AcquireLeader attempts to become the scheduled-recon leader. Returns a
+ // cancel func that releases the lock + stops the heartbeat. Safe to call
+ // when Redis is not configured — in that case it always returns
+ // (true, noop) so single-instance deployments work unchanged.
+ func (rc *ReconCore) AcquireLeader(ctx context.Context) (bool, func()) {
+ 	if rc.redis == nil {
+ 		return true, func() {}
+ 	}
+ 	client := rc.redis.RawClient()
+ 	if client == nil {
+ 		return true, func() {}
+ 	}
+ 
+ 	ok, err := client.SetNX(ctx, rc.cfg.LeaderLockKey, rc.cfg.InstanceID, rc.cfg.LeaderLockTTL).Result()
+diff --git a/internal/service/recon/recon_source_index_probe.go b/internal/service/recon/recon_source_index_probe.go
+new file mode 100644
+index 0000000..232a154
+--- /dev/null
++++ b/internal/service/recon/recon_source_index_probe.go
+@@ -0,0 +1,273 @@
++package recon
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"strings"
++	"sync"
++	"time"
++
++	"centralized-data-service/internal/model/source"
++	"centralized-data-service/pkgs/observability"
++
++	"go.mongodb.org/mongo-driver/bson"
++	"go.mongodb.org/mongo-driver/mongo"
++	"go.mongodb.org/mongo-driver/mongo/options"
++	"go.opentelemetry.io/otel/attribute"
++	"go.uber.org/zap"
++)
++
++const (
++	sourceIndexCacheTTL      = 30 * time.Minute
++	sourceEmptyOidPKCacheTTL = 5 * time.Minute
++)
++
++type sourceBoolCacheEntry struct {
++	val       bool
++	expiresAt time.Time
++}
++
++// isMongoSource checks explicitly whether a TableRegistry entry points to a MongoDB source.
++// Never infers MongoDB via !isPostgres(...) so MySQL/MariaDB/SFTP/ClickHouse cannot fall into Mongo paths.
++func isMongoSource(entry source.TableRegistry) bool {
++	if st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != "" {
++		return st == "mongodb" || st == "mongo"
++	}
++	u := strings.ToLower(strings.TrimSpace(entry.SourceURL))
++	return strings.HasPrefix(u, "mongodb://") || strings.HasPrefix(u, "mongodb+srv://")
++}
++
++// isPostgresSource checks explicitly whether a TableRegistry entry points to a PostgreSQL source.
++func isPostgresSource(entry source.TableRegistry) bool {
++	if st := strings.ToLower(strings.TrimSpace(entry.SourceType)); st != "" {
++		return st == "postgres" || st == "postgresql"
++	}
++	return isPostgres(entry.SourceURL)
++}
++
++func loadSourceBoolCache(m *sync.Map, key string) (bool, bool) {
++	v, ok := m.Load(key)
++	if !ok {
++		return false, false
++	}
++	entry := v.(sourceBoolCacheEntry)
++	if time.Now().After(entry.expiresAt) {
++		m.Delete(key)
++		return false, false
++	}
++	return entry.val, true
++}
++
++func storeSourceBoolCache(m *sync.Map, key string, val bool, ttl time.Duration) {
++	m.Store(key, sourceBoolCacheEntry{
++		val:       val,
++		expiresAt: time.Now().Add(ttl),
++	})
++}
++
++func sourceIndexCacheKey(entry source.TableRegistry, fieldName string) string {
++	return fmt.Sprintf("idx|%s|%s|%s|%s|%s",
++		strings.ToLower(strings.TrimSpace(entry.SourceType)),
++		redactURL(entry.SourceURL),
++		entry.SourceDB,
++		entry.SourceTable,
++		strings.TrimSpace(fieldName),
++	)
++}
++
++func sourceOidPKCacheKey(entry source.TableRegistry) string {
++	return fmt.Sprintf("oidpk|%s|%s|%s",
++		redactURL(entry.SourceURL),
++		entry.SourceDB,
++		entry.SourceTable,
++	)
++}
++
++// HasSourceFieldIndexCached checks whether the source table/collection has a leading B-Tree index on fieldName.
++// Both positive and negative results (including Unauthorized on MongoDB listIndexes or query errors) are cached
++// for 30 minutes so Smoke Check never repeats 3-second COLLSCAN/SeqScan or permission errors every cycle.
++func (sa *ReconSourceAgent) HasSourceFieldIndexCached(ctx context.Context, entry source.TableRegistry, fieldName string) bool {
++	if sa == nil {
++		return false
++	}
++	col := strings.TrimSpace(fieldName)
++	if col == "" {
++		return false
++	}
++	if isMongoSource(entry) && col == "_id" {
++		return true
++	}
++
++	cacheKey := sourceIndexCacheKey(entry, col)
++	if val, ok := loadSourceBoolCache(&sa.idxCache, cacheKey); ok {
++		return val
++	}
++
++	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
++	defer cancel()
++
++	var indexed bool
++	switch {
++	case isPostgresSource(entry):
++		indexed = sa.probePostgresLeadingIndex(probeCtx, entry.SourceURL, entry.SourceTable, col)
++	case isMongoSource(entry):
++		indexed = sa.probeMongoLeadingIndex(probeCtx, entry.SourceURL, entry.SourceDB, entry.SourceTable, col)
++	default:
++		indexed = false
++	}
++
++	storeSourceBoolCache(&sa.idxCache, cacheKey, indexed, sourceIndexCacheTTL)
++	return indexed
++}
++
++func (sa *ReconSourceAgent) probePostgresLeadingIndex(ctx context.Context, sourceURL, tableName, col string) bool {
++	if err := validateIdent(tableName); err != nil {
++		return false
++	}
++	if err := validateIdent(col); err != nil {
++		return false
++	}
++	db, err := sa.getPGClient(ctx, sourceURL)
++	if err != nil {
++		return false
++	}
++	schema, bareTable := splitSchemaTable(tableName)
++	var count int64
++	sql := `SELECT COUNT(*) FROM pg_indexes WHERE LOWER(schemaname) = LOWER(?) AND LOWER(tablename) = LOWER(?) AND indexdef ~* ?`
++	if err := db.WithContext(ctx).Raw(sql, schema, bareTable, leadingIndexColumnPattern(col)).Scan(&count).Error; err != nil {
++		if sa.logger != nil {
++			sa.logger.Debug("source pg_indexes probe failed — caching unindexed=false",
++				zap.String("table", tableName), zap.String("column", col), zap.Error(err))
++		}
++		return false
++	}
++	return count > 0
++}
++
++func (sa *ReconSourceAgent) probeMongoLeadingIndex(ctx context.Context, sourceURL, database, collection, fieldName string) bool {
++	client, err := sa.getClient(ctx, sourceURL)
++	if err != nil {
++		return false
++	}
++	coll := sa.secondaryColl(client, database, collection)
++	cur, err := coll.Indexes().List(ctx)
++	if err != nil {
++		if sa.logger != nil {
++			sa.logger.Warn("source mongo listIndexes failed — caching negative result to avoid repeated probes",
++				zap.String("db", database), zap.String("collection", collection),
++				zap.String("field", fieldName), zap.Error(err))
++		}
++		return false
++	}
++	defer cur.Close(ctx)
++
++	for cur.Next(ctx) {
++		var raw bson.Raw
++		if err := cur.Decode(&raw); err != nil {
++			continue
++		}
++		if hasLeadingBSONKey(raw, fieldName) {
++			return true
++		}
++	}
++	return false
++}
++
++// hasLeadingBSONKey inspects the ordered BSON "key" subdocument of a MongoDB index spec
++// and returns true only when fieldName is the FIRST key in the index definition.
++func hasLeadingBSONKey(indexSpec bson.Raw, fieldName string) bool {
++	keyVal, err := indexSpec.LookupErr("key")
++	if err != nil || keyVal.Type != bson.TypeEmbeddedDocument {
++		return false
++	}
++	elems, err := keyVal.Document().Elements()
++	if err != nil || len(elems) == 0 {
++		return false
++	}
++	return elems[0].Key() == fieldName
++}
++
++// HasMongoObjectIDPKCached verifies via a single FindOne({_id:1}) sample whether a MongoDB collection
++// actually stores BSON ObjectID in _id (as opposed to string/UUID/int64).
++// Prevents false Count=0 subtraction and false 0==0 XorHash drift masking on non-ObjectID collections.
++func (sa *ReconSourceAgent) HasMongoObjectIDPKCached(ctx context.Context, entry source.TableRegistry) bool {
++	if sa == nil || !isMongoSource(entry) {
++		return false
++	}
++	cacheKey := sourceOidPKCacheKey(entry)
++	if val, ok := loadSourceBoolCache(&sa.oidPKCache, cacheKey); ok {
++		return val
++	}
++
++	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
++	defer cancel()
++
++	client, err := sa.getClient(probeCtx, entry.SourceURL)
++	if err != nil {
++		storeSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)
++		return false
++	}
++	coll := sa.secondaryColl(client, entry.SourceDB, entry.SourceTable)
++
++	var raw bson.Raw
++	err = coll.FindOne(probeCtx, bson.D{}, options.FindOne().SetProjection(bson.M{"_id": 1})).Decode(&raw)
++	if errors.Is(err, mongo.ErrNoDocuments) {
++		storeSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceEmptyOidPKCacheTTL)
++		return false
++	}
++	if err != nil {
++		if sa.logger != nil {
++			sa.logger.Warn("source mongo _id type sample failed — caching negative result",
++				zap.String("db", entry.SourceDB), zap.String("collection", entry.SourceTable), zap.Error(err))
++		}
++		storeSourceBoolCache(&sa.oidPKCache, cacheKey, false, sourceIndexCacheTTL)
++		return false
++	}
++
++	isOID := isBSONDocObjectID(raw)
++	storeSourceBoolCache(&sa.oidPKCache, cacheKey, isOID, sourceIndexCacheTTL)
++	return isOID
++}
++
++func isBSONDocObjectID(doc bson.Raw) bool {
++	v, err := doc.LookupErr("_id")
++	if err != nil {
++		return false
++	}
++	return v.Type == bson.TypeObjectID
++}
++
++// CountObjectIDWindow counts documents in [tLo, tHi) using an Index-Only COUNT_SCAN on MongoDB's mandatory _id_ B-Tree index.
++func (sa *ReconSourceAgent) CountObjectIDWindow(ctx context.Context, sourceURL, database, collection string, tLo, tHi time.Time) (int64, error) {
++	ctx, span := observability.ChildSpan(ctx, "recon.source.oid_count_window",
++		attribute.String("db.database", database),
++		attribute.String("db.collection", collection),
++		attribute.String("recon.t_lo", tLo.UTC().Format(time.RFC3339)),
++		attribute.String("recon.t_hi", tHi.UTC().Format(time.RFC3339)),
++	)
++	defer span.End()
++
++	qCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
++	defer cancel()
++
++	client, err := sa.getClient(qCtx, sourceURL)
++	if err != nil {
++		return 0, err
++	}
++	coll := sa.secondaryColl(client, database, collection)
++
++	oidLo := objectIDBoundaryFromTime(tLo)
++	oidHi := objectIDBoundaryFromTime(tHi)
++	filter := bson.M{"_id": bson.M{"$gte": oidLo, "$lt": oidHi}}
++
++	result, err := sa.getBreaker(sourceURL).Execute(func() (interface{}, error) {
++		return coll.CountDocuments(qCtx, filter)
++	})
++	if err != nil {
++		return 0, err
++	}
++	count := result.(int64)
++	span.SetAttributes(attribute.Int64("db.row_count", count))
++	return count, nil
++}
+diff --git a/internal/service/recon/recon_smoke_skip.go b/internal/service/recon/recon_smoke_skip.go
+new file mode 100644
+index 0000000..f5534de
+--- /dev/null
++++ b/internal/service/recon/recon_smoke_skip.go
+@@ -0,0 +1,110 @@
++package recon
++
++import (
++	"context"
++	"time"
++
++	"centralized-data-service/internal/model/recon"
++	"centralized-data-service/internal/model/source"
++	"centralized-data-service/pkgs/metrics"
++
++	"go.uber.org/zap"
++)
++
++const smokePersistDetachedTimeout = 2 * time.Second
++
++// persistSmokeResultDetached writes a SmokeResult using context.WithoutCancel(ctx) + a short 2s deadline
++// so that skipped/error/completed records are never silently lost when the parent cycle context is cancelled,
++// while preserving OpenTelemetry span values on ctx.
++func (rc *ReconCore) persistSmokeResultDetached(ctx context.Context, result *recon.SmokeResult) {
++	if rc.smokeRepo == nil || result == nil {
++		return
++	}
++	baseCtx := context.Background()
++	if ctx != nil {
++		baseCtx = context.WithoutCancel(ctx)
++	}
++	persistCtx, cancel := context.WithTimeout(baseCtx, smokePersistDetachedTimeout)
++	defer cancel()
++
++	if err := rc.smokeRepo.CreateSmokeResult(persistCtx, result); err != nil && rc.logger != nil {
++		rc.logger.Error("failed to persist smoke result",
++			zap.String("segment", result.Segment),
++			zap.String("status", result.Status),
++			zap.Error(err))
++	}
++}
++
++// smokeSkippedReportA records an explicit Status="skipped" SmokeResult for Segment A without overwriting
++// ReconSmokeStatus or PipelineTableStatus last-value health gauges (avoiding false SigNoz/Prometheus alerts).
++func (rc *ReconCore) smokeSkippedReportA(
++	ctx context.Context,
++	entry source.TableRegistry,
++	ref *MasterBindingRef,
++	traceID, reason string,
++	dur int,
++) *recon.SmokeResult {
++	result := &recon.SmokeResult{
++		RunID:        entry.RunID,
++		TraceID:      traceID,
++		Segment:      "source_shadow",
++		SourceType:   ptr(entry.SourceType),
++		SourceHost:   ptr(extractHost(entry.SourceURL)),
++		SourceDB:     ptr(entry.SourceDB),
++		SourceTable:  ptr(entry.SourceTable),
++		ShadowSchema: ptr(entry.ShadowSchema),
++		ShadowTable:  ptr(entry.TargetTable),
++		Status:       "skipped",
++		ErrorMessage: ptr(reason),
++		DurationMs:   &dur,
++		CheckedAt:    time.Now().UTC(),
++	}
++	if ref != nil {
++		result.MasterSchema = ptr(ref.MasterSchema)
++		result.MasterTable = ptr(ref.MasterTable)
++	}
++	rc.persistSmokeResultDetached(ctx, result)
++	return result
++}
++
++// smokeErrorReportAWithTrace records a Segment A error with full TraceID and Master binding metadata,
++// persisted via persistSmokeResultDetached so context cancellation never drops the error audit trail.
++func (rc *ReconCore) smokeErrorReportAWithTrace(
++	ctx context.Context,
++	entry source.TableRegistry,
++	ref *MasterBindingRef,
++	traceID string,
++	err error,
++	dur int,
++) *recon.SmokeResult {
++	errMsg := ""
++	if err != nil {
++		errMsg = err.Error()
++	}
++
++	metrics.ReconSmokeStatus.WithLabelValues("source_shadow", entry.QualifiedTarget()).Set(2) // 2 = error
++	metrics.ReconSmokeLatency.WithLabelValues("source_shadow", entry.QualifiedTarget()).Set(float64(dur))
++	metrics.ReconSmokeDrift.WithLabelValues("source_shadow", entry.QualifiedTarget()).Set(0)
++
++	result := &recon.SmokeResult{
++		RunID:        entry.RunID,
++		TraceID:      traceID,
++		Segment:      "source_shadow",
++		SourceType:   ptr(entry.SourceType),
++		SourceHost:   ptr(extractHost(entry.SourceURL)),
++		SourceDB:     ptr(entry.SourceDB),
++		SourceTable:  ptr(entry.SourceTable),
++		ShadowSchema: ptr(entry.ShadowSchema),
++		ShadowTable:  ptr(entry.TargetTable),
++		Status:       "error",
++		ErrorMessage: &errMsg,
++		DurationMs:   &dur,
++		CheckedAt:    time.Now().UTC(),
++	}
++	if ref != nil {
++		result.MasterSchema = ptr(ref.MasterSchema)
++		result.MasterTable = ptr(ref.MasterTable)
++	}
++	rc.persistSmokeResultDetached(ctx, result)
++	return result
++}

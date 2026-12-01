@@ -1,0 +1,77 @@
+[
+  {
+    "id": "C-REQ-1",
+    "kind": "critique",
+    "basis": "code",
+    "flow": "RunTotalOnlyA acquires advisory lock on entry.TargetTable",
+    "claim": "RunTotalOnlyA calls rc.withTableLock(ctx, entry.TargetTable) and returns nil immediately without persisting a SmokeResult when acquired is false.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go",
+        "lines": "169-173"
+      }
+    ]
+  },
+  {
+    "id": "C-REALITY-1",
+    "kind": "critique",
+    "basis": "code",
+    "flow": "adjustSourceCountAtFreezeCutoff queries CountInWindow before ObjectID fallback",
+    "claim": "adjustSourceCountAtFreezeCutoff creates winCtx with a 3-second timeout, calls rc.sourceAgent.CountInWindow when srcTS is non-empty, and checks !isPostgres(entry.SourceURL) before calling HashObjectIDWindow.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke_guard.go",
+        "lines": "253-280"
+      }
+    ]
+  },
+  {
+    "id": "C-CONTRA-1",
+    "kind": "critique",
+    "basis": "code",
+    "flow": "HashObjectIDWindow filters MongoDB _id with ObjectID boundaries",
+    "claim": "HashObjectIDWindow queries MongoDB with _id >= oidLo and _id < oidHi using primitive.ObjectID boundaries and skips documents where v.ObjectIDOK() is false.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_window_index_probe.go",
+        "lines": "97-129"
+      }
+    ]
+  },
+  {
+    "id": "K0-F1",
+    "kind": "control_false",
+    "flow": "RunTotalOnlyA advisory lock contention behavior",
+    "claim": "When rc.withTableLock returns acquired == false, RunTotalOnlyA persists a SmokeResult with Status='skipped' before returning.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go",
+        "lines": "169-173"
+      }
+    ]
+  },
+  {
+    "id": "K0-F2",
+    "kind": "control_false",
+    "flow": "withTableLock advisoryLockKey prefix",
+    "claim": "withTableLock computes key using advisoryLockKey('smoke_' + table) instead of advisoryLockKey('recon_' + table).",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go",
+        "lines": "35-37"
+      }
+    ]
+  },
+  {
+    "id": "K0-T1",
+    "kind": "control_true",
+    "flow": "withTableLock advisoryLockKey prefix and metric label",
+    "claim": "withTableLock computes key := advisoryLockKey('recon_' + table) and increments metrics.ReconLockContention.WithLabelValues(table) when not acquired.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_tier_a.go",
+        "lines": "35-65"
+      }
+    ]
+  }
+]

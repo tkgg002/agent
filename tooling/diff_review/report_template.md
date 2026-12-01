@@ -5,6 +5,16 @@
 - **Rules nạp:** L1 base(4) | L2 packs: `<...|none>` | L3 profile: `<path|none>`
 - **Scope file:** `scope_<suffix>.json` (R0, 0 token)
 
+- **Trạng thái head:** `fetch lúc <time>` | head `<sha>` | `còn mới / đã đổi / PR đã merge vào <base>`
+
+## 0. Design Verdict (R3.0, đứng đầu, bắt buộc)
+**`ON-PATTERN` | `OFF-PATTERN` | `NO-TEMPLATE`** — khuôn: `<tên> @ <sha trên base>` (tìm bằng: `<lệnh>`)
+| Lớp | Khuôn dùng | Diff dùng | Lệch? | REF khuôn / REF diff |
+| :--- | :--- | :--- | :---: | :--- |
+| nguồn dữ liệu / truy vấn / làm giàu / validate / xuất / đăng ký / test | ... | ... | ✔/✘ | `path:l` / `path:l` |
+- Số đo: file mới theo lớp `diff n / khuôn n` | LOC `diff n / khuôn n` (`x lần`) | điểm mở rộng có sẵn bị bỏ qua: `<liệt kê hoặc none>`
+- Nếu `OFF-PATTERN`: nói 1–2 câu "PR cần viết lại theo khuôn nào". Lỗi vi mô sẽ mất khi viết lại → gộp ở mục 3A, không đếm severity.
+
 ## 1. Verdict
 **`BLOCK` | `REQUEST_CHANGES` | `APPROVE`** — S0: `n` | S1: `n` | S2: `n` | S3: `n`
 > 2–4 câu: vì sao ra verdict này, finding nào quyết định.
@@ -33,6 +43,11 @@
 - **Gate:** `laya dg3 = PASS|FLAG|UNVALIDATED` | `EV-...` (nếu có test chứng minh)
 
 ### [S1] ...
+
+### 3A. Lỗi vi mô mất khi viết lại theo khuôn (chỉ khi `OFF-PATTERN`, tối đa 5 dòng, không đếm severity)
+- `<gốc chung>`: `<ngắn gọn>` — `REF`
+
+> Mỗi finding ở mục 3 khai `root_cause`; cùng `root_cause` = **1** finding. Không có mục tự chấm điểm / đếm hit-rate.
 
 ## 4. Blast-radius tổng hợp
 | Chokepoint / Contract | Thay đổi trong diff | Callers/Consumers phải kiểm | Trạng thái |

@@ -1,0 +1,141 @@
+[
+  {
+    "id": "C-REQ-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "Master UI JSONB default transform option",
+    "claim": "When baseType is JSONB or JSON, MasterMappingFieldsPage renders a Select with empty option '' labeled 'Mặc định (Canonical ExtJSON)'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/MasterMappingFieldsPage.tsx:838-854\n            {(baseType === 'JSONB' || baseType === 'JSON') && (\n              <Select\n                size=\"small\"\n                value={record.transform_fn || ''}\n                style={{ width: 250 }}\n                placeholder=\"Chọn transform_fn cho JSONB\"\n                onChange={(val) => handleTransformChange(val)}\n                options={[\n                  { label: 'Mặc định (Canonical ExtJSON)', value: '' },\n                  { label: 'extjson_relaxed (Số phẳng: 123, giữ $oid/$date)', value: 'extjson_relaxed' },\n                  { label: 'extjson_relaxed_num_str (Số chuỗi: \"123\", giữ $oid/$date)', value: 'extjson_relaxed_num_str' },\n                  { label: 'extjson_unwrap_plain (Bóc hết, số phẳng: 123)', value: 'extjson_unwrap_plain' },\n                  { label: 'extjson_unwrap_num_str (Bóc hết, số chuỗi: \"123\")', value: 'extjson_unwrap_num_str' },\n                  { label: 'jsonb_passthrough (Giữ nguyên JSONB)', value: 'jsonb_passthrough' },\n                ]}\n              />\n            )}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/pages/MasterMappingFieldsPage.tsx:838-854",
+    "must_contain": [
+      "Mặc định (Canonical ExtJSON)",
+      "baseType === 'JSONB' || baseType === 'JSON'"
+    ]
+  },
+  {
+    "id": "C-REALITY-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "mappingRuleRepoGorm.Save requires rule.MasterBindingID != nil",
+    "claim": "mappingRuleRepoGorm.Save guards its UPDATE on mapping_rule_master with rule.MasterBindingID != nil, filters by AND master_binding_id = ?, and sets pending_type_change = TRUE, status = 'pending'.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/master/mapping_rule_repo_gorm.go:291-298\n\tif oldDataType != \"\" && oldDataType != rule.DataType && rule.MasterBindingID != nil {\n\t\tupdateMasterQ := `UPDATE ` + masterRuleTable + `\n\t\t\tSET pending_type_change = TRUE, status = 'pending', updated_at = NOW()\n\t\t\tWHERE mapping_v2_id = ? AND master_binding_id = ? AND in_master = TRUE`\n\t\tif err := r.db.WithContext(ctx).Exec(updateMasterQ, rule.ID, *rule.MasterBindingID).Error; err != nil {\n\t\t\treturn err\n\t\t}\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/master/mapping_rule_repo_gorm.go:291-298",
+    "must_contain": [
+      "rule.MasterBindingID != nil",
+      "SET pending_type_change = TRUE, status = 'pending'",
+      "AND master_binding_id = ?"
+    ]
+  },
+  {
+    "id": "C-REALITY-02",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "masterRuleSelectJoin falls back to v2.data_type via COALESCE",
+    "claim": "masterRuleSelectJoin selects data_type using COALESCE(NULLIF(TRIM(m.data_type), ''), NULLIF(TRIM(v2.data_type), ''), '').",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/master/master_mapping_rule_repo_gorm.go:99-108\n\t       COALESCE(NULLIF(TRIM(v2.target_column), ''), NULLIF(TRIM(m.source_field), ''), '') AS source_field,\n\t       COALESCE(NULLIF(TRIM(m.source_path), ''), v2.source_path)   AS source_path,\n\t       COALESCE(NULLIF(TRIM(m.data_type), ''), NULLIF(TRIM(v2.data_type), ''), '')        AS data_type,\n\t       v2.data_type AS shadow_data_type,\n\t       v2.source_data_type, v2.source_format,\n\t       COALESCE(NULLIF(m.transform_fn, ''), v2.transform_fn) AS transform_fn,\n\t       v2.is_nullable, v2.default_value, v2.status AS shadow_status,\n\t       COALESCE(v2.shadow_binding_id, 0) AS shadow_binding_id,\n\t       COALESCE(sb.shadow_table, '')     AS shadow_table\n\t  FROM cdc_system.mapping_rule_master m",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/master/master_mapping_rule_repo_gorm.go:99-108",
+    "must_contain": [
+      "COALESCE(NULLIF(TRIM(m.data_type), ''), NULLIF(TRIM(v2.data_type), ''), '')"
+    ]
+  },
+  {
+    "id": "C-REALITY-03",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "UpdateColumnMetadataHandler checks !strings.EqualFold(oldDT, newDT)",
+    "claim": "UpdateColumnMetadataHandler only sets updates[\"pending_type_change\"] = true when existing.InMaster && existing.TargetColumn != \"\" && !strings.EqualFold(oldDT, newDT).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/commands/master/update_column_metadata.go:59-67\n\tif cmd.DataType != nil {\n\t\tnewDT := strings.TrimSpace(*cmd.DataType)\n\t\toldDT := strings.TrimSpace(existing.DataType)\n\t\tupdates[\"data_type\"] = newDT\n\t\tif existing.InMaster && existing.TargetColumn != \"\" && !strings.EqualFold(oldDT, newDT) {\n\t\t\tupdates[\"pending_type_change\"] = true\n\t\t\tresult[\"ddl_pending\"] = true\n\t\t}\n\t\tresult[\"data_type\"] = newDT",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/app/commands/master/update_column_metadata.go:59-67",
+    "must_contain": [
+      "!strings.EqualFold(oldDT, newDT)",
+      "updates[\"pending_type_change\"] = true"
+    ]
+  },
+  {
+    "id": "C-REALITY-04",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "ReconcileColumn uses USING col::text::type without NULLIF",
+    "claim": "ReconcileColumn appends ALTER TABLE %s ALTER COLUMN %s TYPE %s USING %s::text::%s without NULLIF or btrim.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/master_ddl_generator.go:593-605\n\tif dataType != \"\" {\n\t\tif !shadow.IsTypeWhitelisted(dataType) {\n\t\t\treturn fmt.Errorf(\"reconcile: data_type %q không hợp lệ\", dataType)\n\t\t}\n\t\t// Sau rename (trong tx) cột mang tên targetColumn; nếu không rename thì cột phải có sẵn.\n\t\tif willRename || colExists(targetColumn) {\n\t\t\tstmts = append(stmts, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s TYPE %s USING %s::text::%s`,\n\t\t\t\ttbl, quoteDDLIdent(targetColumn), dataType, quoteDDLIdent(targetColumn), dataType))\n\t\t} else {\n\t\t\tg.logger.Info(\"reconcile alter_type skip — col absent\",\n\t\t\t\tzap.String(\"master\", reg.MasterTable), zap.String(\"col\", targetColumn))\n\t\t}\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/master_ddl_generator.go:593-605",
+    "must_contain": [
+      "USING %s::text::%s"
+    ]
+  },
+  {
+    "id": "C-REALITY-05",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "MasterDDLGenerator.Generate only emits ADD COLUMN IF NOT EXISTS",
+    "claim": "MasterDDLGenerator.Generate populates res.AlterSQL only with ALTER TABLE %s ADD COLUMN IF NOT EXISTS %s %s; statements.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/master_ddl_generator.go:214-225\n\t\t// SECURITY: same whitelist guard as the CREATE path above — r.DataType\n\t\t// is interpolated bare into the ADD COLUMN DDL.\n\t\tif !shadow.IsTypeWhitelisted(r.DataType) {\n\t\t\tcontinue\n\t\t}\n\t\tres.AlterSQL = append(res.AlterSQL, fmt.Sprintf(\n\t\t\t`ALTER TABLE %s ADD COLUMN IF NOT EXISTS %s %s;`,\n\t\t\tquoteDDLQualified(reg.MasterSchema, reg.MasterTable),\n\t\t\tquoteDDLIdent(r.TargetColumn),\n\t\t\tr.DataType,\n\t\t))\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/master_ddl_generator.go:214-225",
+    "must_contain": [
+      "ALTER TABLE %s ADD COLUMN IF NOT EXISTS %s %s;"
+    ]
+  },
+  {
+    "id": "C-CONTRA-01",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "bulkUpsertMaster binds JSONB columns using $N::jsonb",
+    "claim": "bulkUpsertMaster formats placeholders as $%d::jsonb when isJSONColumnType(colTypes[k]) is true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1621-1630\n\t\tfor j, k := range keys {\n\t\t\tparamIdx := i*len(keys) + j + 1\n\t\t\tif isJSONColumnType(colTypes[k]) {\n\t\t\t\trowPh[j] = fmt.Sprintf(\"$%d::jsonb\", paramIdx)\n\t\t\t} else {\n\t\t\t\trowPh[j] = fmt.Sprintf(\"$%d\", paramIdx)\n\t\t\t}\n\t\t\tvalues = append(values, sqlBindValueTransmute(rec[k]))\n\t\t}\n\t\tplaceholders = append(placeholders, fmt.Sprintf(\"(%s)\", strings.Join(rowPh, \", \")))",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1621-1630",
+    "must_contain": [
+      "isJSONColumnType(colTypes[k])",
+      "$%d::jsonb"
+    ]
+  },
+  {
+    "id": "C-CONTRA-02",
+    "kind": "claim",
+    "basis": "code",
+    "flow": "coerceForColumn marshals map/slice to JSON text directly without double-quoting",
+    "claim": "coerceForColumn passes valid JSON strings starting with { or [ directly through and marshals composite values with json.Marshal(v).",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter_utils.go:367-381\n\t_, isMap := v.(map[string]any)\n\t_, isSlice := v.([]any)\n\tcomposite := isMap || isSlice\n\tif isJSONColumnType(dataType) || composite {\n\t\tif isJSONColumnType(dataType) {\n\t\t\tif s, ok := v.(string); ok {\n\t\t\t\tif trimmed := strings.TrimSpace(s); (strings.HasPrefix(trimmed, \"{\") || strings.HasPrefix(trimmed, \"[\") || (strings.HasPrefix(trimmed, \"\\\"\") && strings.HasSuffix(trimmed, \"\\\"\"))) && json.Valid([]byte(trimmed)) {\n\t\t\t\t\treturn trimmed\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t\tif b, err := json.Marshal(v); err == nil {\n\t\t\treturn string(b)\n\t\t}\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter_utils.go:367-381",
+    "must_contain": [
+      "json.Valid([]byte(trimmed))",
+      "json.Marshal(v)"
+    ]
+  },
+  {
+    "id": "CTRL-T-01",
+    "kind": "control_true",
+    "basis": "code",
+    "flow": "extractColumns skips unwrapMongoExtJSON for JSON columns",
+    "claim": "extractColumns calls unwrapMongoExtJSON(val) only when !isJSONColumnType(r.DataType) is true.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1741-1748\n\t\tval := gjsonValueToGo(gres)\n\t\tif !isJSONColumnType(r.DataType) {\n\t\t\tval = unwrapMongoExtJSON(val)\n\t\t}\n\t\tif r.TransformFn != nil && *r.TransformFn != \"\" {\n\t\t\tconverted, err := ApplyTransform(*r.TransformFn, val)\n\t\t\tif err != nil {\n\t\t\t\tif r.DefaultValue != nil {",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/transmuter.go:1741-1748",
+    "must_contain": [
+      "!isJSONColumnType(r.DataType)",
+      "unwrapMongoExtJSON(val)"
+    ]
+  },
+  {
+    "id": "CTRL-F-01",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "False: Save runs DELETE FROM mapping_rule_master",
+    "claim": "mappingRuleRepoGorm.Save executes DELETE FROM mapping_rule_master when rule.DataType changes.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/master/mapping_rule_repo_gorm.go:291-298\n\tif oldDataType != \"\" && oldDataType != rule.DataType && rule.MasterBindingID != nil {\n\t\tupdateMasterQ := `UPDATE ` + masterRuleTable + `\n\t\t\tSET pending_type_change = TRUE, status = 'pending', updated_at = NOW()\n\t\t\tWHERE mapping_v2_id = ? AND master_binding_id = ? AND in_master = TRUE`\n\t\tif err := r.db.WithContext(ctx).Exec(updateMasterQ, rule.ID, *rule.MasterBindingID).Error; err != nil {\n\t\t\treturn err\n\t\t}\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/master/mapping_rule_repo_gorm.go:291-298",
+    "must_contain": [
+      "SET pending_type_change = TRUE"
+    ]
+  },
+  {
+    "id": "CTRL-F-02",
+    "kind": "control_false",
+    "basis": "code",
+    "flow": "False: ReconcileColumn runs DROP COLUMN instead of ALTER COLUMN TYPE",
+    "claim": "ReconcileColumn executes ALTER TABLE DROP COLUMN to remove the column instead of ALTER COLUMN TYPE.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/master_ddl_generator.go:593-605\n\tif dataType != \"\" {\n\t\tif !shadow.IsTypeWhitelisted(dataType) {\n\t\t\treturn fmt.Errorf(\"reconcile: data_type %q không hợp lệ\", dataType)\n\t\t}\n\t\t// Sau rename (trong tx) cột mang tên targetColumn; nếu không rename thì cột phải có sẵn.\n\t\tif willRename || colExists(targetColumn) {\n\t\t\tstmts = append(stmts, fmt.Sprintf(`ALTER TABLE %s ALTER COLUMN %s TYPE %s USING %s::text::%s`,\n\t\t\t\ttbl, quoteDDLIdent(targetColumn), dataType, quoteDDLIdent(targetColumn), dataType))\n\t\t} else {\n\t\t\tg.logger.Info(\"reconcile alter_type skip — col absent\",\n\t\t\t\tzap.String(\"master\", reg.MasterTable), zap.String(\"col\", targetColumn))\n\t\t}\n\t}",
+    "evidence_ref": "REF: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/master/master_ddl_generator.go:593-605",
+    "must_contain": [
+      "ALTER COLUMN %s TYPE %s"
+    ]
+  }
+]

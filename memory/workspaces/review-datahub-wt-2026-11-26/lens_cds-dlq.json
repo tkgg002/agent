@@ -1,0 +1,155 @@
+{
+  "slice": "cds-dlq",
+  "repo": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service",
+  "design_verdict": {
+    "verdict": "ON-PATTERN",
+    "template_sha": "98cf347 (internal/service/recon/dlq_worker.go poll->claim->apply->mark loop) + f80b03e (internal/repository/shadow/failed_sync_log_repo.go repo pattern)",
+    "table": [
+      {"layer": "server wiring", "template": "base server_setup.go:195-201 wired handlerdlq.NewDLQStateMachine (stack song song voi recon.DLQWorker)", "diff": "server_setup.go:294-310 chi con 1 stack DLQExecutor + DLQWorker, With* builder", "deviates": false, "refs": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/server/server_setup.go:294-310"},
+      {"layer": "service (worker loop)", "template": "98cf347 dlq_worker.go RunOnce: SELECT ... FOR UPDATE SKIP LOCKED + UPDATE status", "diff": "dlq_worker.go RunOnce/retryOne: ListRetryable + ClaimRowWithLease (UPDATE...WHERE status/next_retry_at/retry_count RETURNING) – atomic claim tuong duong, them lease + reap", "deviates": false, "refs": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_worker.go:269-411"},
+      {"layer": "service (executor shared worker+manual)", "template": "NO-TEMPLATE (base tryApply nam trong worker)", "diff": "dlq_executor.go tach shared core, dung chung cho SysOpsHandler.HandleRetryFailed", "deviates": false, "refs": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:36-55"},
+      {"layer": "repository", "template": "f80b03e failed_sync_log_repo.go (GORM repo)", "diff": "Them ClaimRowWithLease/MarkResolved/MarkRetryFailure/... vao repo", "deviates": false, "refs": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/shadow/failed_sync_log_repo.go:113-294"},
+      {"layer": "service SQL ra bang cau hinh", "template": "repo layer (masterBindingRepo, registry repo)", "diff": "Raw SQL master_binding/shadow_binding/connection_registry ngay trong service/recon", "deviates": true, "refs": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_master_replay.go:121-131"}
+    ],
+    "note": "Diff gom 2 stack DLQ song song tren base (handler/dlq DLQStateMachine + service/recon DLQWorker) thanh 1 stack -> dung huong. Lech nho: SQL cau hinh nam o service (B-DES-01 S2). Package handler/dlq da xoa: grep toan repo khong con tham chieu (chi con comment server_setup.go:294)."
+  },
+  "findings": [
+    {
+      "id": "B-SEC-02",
+      "lens": "security",
+      "severity": "S0",
+      "status": "VERIFIED",
+      "title": "DLQ replay coi raw_json Kafka la 'pre-masked' -> PII trong Debezium Mongo 'after' (chuoi JSON) khong bao gio duoc mask, bi ghi tho vao Shadow columns/_raw_data va fan-out Master",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:333-334",
+      "quote": "preMasked := !refetchedFromSource\n\tmappedCols, rawJSONStr, pgPKField, mapErr := e.mapShadowPayload(ctx, bindingID, tableName, pkField, payload, isDelete, preMasked)",
+      "why": "Duong ghi: kafka writeDLQ luu nguyen envelope msg.Value qua MaskJSONPayload (dlq_helper.go:230-232). maskMapRecursive/maskAnyRecursive (masking_service.go:301-337) chi de quy vao map/array; voi Debezium MongoDB, 'after' la CHUOI JSON (kafka_consumer.go:623-628 xu ly case string) -> key 'after' khong nam trong mask map -> tra nguyen chuoi, PII ben trong khong mask. Duong replay MOI: unwrapDLQPayloadAndEnvelopeTs -> coerceMapPayload parse chuoi 'after' thanh map (dlq_timestamp_parser.go:48-62), roi preMasked=true -> MapDataPreMasked bo qua maskRawData + maybeMaskColumn (dynamic_mapper.go:82-86,132-143) -> gia tri PII tho vao cot Shadow va _raw_data (vốn theo thiet ke luon da mask o duong CP-2 event_handler.go:401-408), sau do publishPostIngestTrigger day RawData sang Master.",
+      "blast_radius": "Moi bang Mongo co sensitive_fields/mask_strategy, moi message loi o processMessage roi duoc DLQWorker hoac CMS manual retry replay; Shadow + Master + raw_json failed_sync_logs (CMS UI doc raw_json).",
+      "fix_hint": "Khong suy dien preMasked tu 'khong refetch'. Danh dau ro nguon goc mask tren tung dong DLQ (vd cot/flag raw_masked chi set khi raw da qua MaskTableData theo binding), hoac o writeDLQ unwrap envelope (parse 'after'/'before' string) roi MaskTableData(bindingID) truoc khi luu; replay chi dung MapDataPreMasked khi flag nay true, nguoc lai MapData. Them test: envelope Mongo after-string co field nhay cam -> assert Shadow column da mask.",
+      "root_cause": "Gia dinh 'raw_json DLQ luon da mask' sai voi envelope co payload long dang chuoi JSON"
+    },
+    {
+      "id": "B-LOG-18",
+      "lens": "logic",
+      "severity": "S1",
+      "status": "VERIFIED",
+      "title": "Master replay resolve DLQ du TransmuterModule.Run khong ghi gi (Paused/Cancelled/Scanned==0) – Verify-Before-Resolve thung; reachable khi shutdown vi hook SetStopping chay truoc dlqWorker.Stop",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_master_replay.go:74-101",
+      "quote": "res, runErr := e.transmuter.Run(ctx, tgt.MasterFQN, []string{recordID}, \"\", \"dlq-retry\", tgt.MasterBindingID)\n\t\tif runErr != nil {\n...\t\tif !(res.OccSkipped > 0 && res.Inserted == 0 && res.Updated == 0 && res.Deleted == 0) {\n\t\t\tallSuperseded = false\n\t\t}\n\t}\n...\treturn ResolvedByDLQWorker, nil",
+      "why": "Chi kiem runErr/ActiveGate/TypeErrors. Run tra (res, nil) voi so dem 0 khi checkInterrupt thay IsStopping/Paused/Cancelled (transmuter.go:496-500, transmuter_lifecycle.go:153-166) hoac khi khong tim thay dong Shadow (Scanned==0). Khi do allSuperseded=false, errs rong -> ResolvedByDLQWorker -> worker MarkResolved (dlq_worker.go:354-358). Thu tu stop: server.go:82-83 chay onStop nguoc; hook SetStopping(true) dang ky o server_setup.go:428-434 (sau dlqWorker o :309-310) nen chay TRUOC dlqWorker.Stop -> trong luc worker con loop toi 100 dong (RunOnce chi check ctx.Err() dlq_worker.go:315-319), moi dong master bi danh dau resolved ma Master khong duoc ghi.",
+      "blast_radius": "Master thieu ban ghi vinh vien (DLQ da resolved, khong auto retry); chi con recon heal phat hien. Moi lan deploy/restart co backlog master DLQ.",
+      "fix_hint": "Coi Paused||Cancelled||UserPaused hoac (Scanned==0 && Inserted+Updated+Deleted+OccSkipped==0) la loi tam thoi (tra error -> MarkRetryFailure/backoff, khong tang retry neu Paused). Dong thoi stop dlqWorker truoc khi SetStopping transmuter (dang ky RegisterOnStop dlqWorker SAU hook SetStopping) va check transmuter.IsStopping trong vong RunOnce.",
+      "root_cause": "Ket qua Run khong duoc xac minh day du truoc khi resolve"
+    },
+    {
+      "id": "B-LOG-05",
+      "lens": "logic",
+      "severity": "S1",
+      "status": "VERIFIED",
+      "title": "Replay Shadow uu tien r.RecordID lay tu Kafka key bang fmt %v (khong coerce $oid, float64 -> '1.234567e+06') -> upsert sai PK, tao dong Shadow rac/trung va fan-out Master",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_executor.go:319-331",
+      "quote": "pkValue := strings.TrimSpace(r.RecordID)\n\tif pkValue == \"\" {\n\t\tif v, ok := payload[pkField]; ok && v != nil {",
+      "why": "RecordID cua dong DLQ duong Kafka do extractDLQMetadata tao: keyMap[\"id\"] -> fmt.Sprintf(\"%v\", v) (dlq_helper.go:177-187). Debezium Mongo key {\"id\":\"{\\\"$oid\\\": \\\"...\\\"}\"} -> RecordID = chuoi '{\"$oid\": \"...\"}'; CP-2 thi chuan hoa bang coerceID (event_handler.go:621-648) ra hex. Key so (json -> float64) >= 1e6 voi %v ra dang mu '1.234567e+06'. Executor tin RecordID truoc payload[pkField] -> BuildUpsertSQLInSchema/InsertIfAbsent voi PK sai -> dong moi khac PK that (khong OCC voi dong goc) + publishPostIngestTrigger; refetchMongoDocument cung khong tim thay (ObjectIDFromHex fail). Loi goc extractDLQMetadata co tu base nhung DLQ v2 la consumer moi dung no de ghi.",
+      "blast_radius": "Moi dong DLQ duong Kafka cua nguon Mongo ObjectId va nguon SQL PK so >= 1,000,000: Shadow/Master co ban ghi trung/rac; recon count lech.",
+      "fix_hint": "Dung chung ham chuan hoa PK cua CP-2 (coerceID/extractPrimaryKeyFromKafkaKey) khi ghi RecordID o writeDLQ (json.Decoder UseNumber), va o replay uu tien PK trich tu payload theo pkField roi moi fallback RecordID da coerce.",
+      "root_cause": "Hai duong trich PK (CP-2 vs DLQ) khong dung chung chuan hoa"
+    },
+    {
+      "id": "B-LOG-13",
+      "lens": "logic",
+      "severity": "S1",
+      "status": "VERIFIED",
+      "title": "Payload wrapper khong phai document ({raw_base64,...} cho Avro/binary, {raw:'***'} khi mask JSON hong) bi replay nhu business document -> insert dong Shadow rac + trigger transmute",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_timestamp_parser.go:35-45",
+      "quote": "if (hasOp || hasSource) && (hasAfter || hasBefore) {\n...\t}\n\treturn outer, envTs, nil",
+      "why": "extractDLQMetadata boc payload Avro/khong UTF-8 thanh {raw_base64,encoding,note} (dlq_helper.go:217-226); MaskJSONPayload tra {raw:'***'} voi JSON khong hop le (masking_service.go:159-161). unwrap khong nhan dien wrapper -> tra outer map -> executor coi la payload (dlq_executor.go:281-314), pkValue = RecordID, srcTsMs=0 -> BuildInsertIfAbsentSQLInSchema chen dong voi _raw_data la blob base64/*** khi PK chua ton tai, roi publishPostIngestTrigger -> ResolvedByDLQWorker. Message Avro loi duoc 'resolve' bang du lieu rac thay vi giu de xu ly tay.",
+      "blast_radius": "Topic Avro (value[0]==0) va message hong; Shadow/Master nhan ban ghi rac, DLQ bi danh resolved.",
+      "fix_hint": "Trong executor: neu payload co khoa 'raw_base64'/'raw' (wrapper) hoac khong co pkField/_id -> tra loi khong-retry (danh dead_letter/manual) hoac refetch tu nguon; khong bao gio upsert wrapper.",
+      "root_cause": "Thieu nhan dien dinh dang raw_json khong phai document truoc khi replay"
+    },
+    {
+      "id": "B-LOG-10",
+      "lens": "logic",
+      "severity": "S1",
+      "status": "HYPOTHESIS",
+      "title": "Chuyen trang thai ket thuc khong co fencing lease: MarkResolved/MarkRetryFailure khong rang buoc status='retrying'+lease cua minh, ExtendManualLease ghi de vo dieu kien va nuot loi",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/shadow/failed_sync_log_repo.go:171-217",
+      "quote": "`UPDATE cdc_system.failed_sync_logs SET status = 'resolved', resolved_at = ?, resolved_by = ?, next_retry_at = NULL WHERE id = ?`+whereTime,\n...\t`UPDATE cdc_system.failed_sync_logs SET status = 'retrying', next_retry_at = ?, last_error = ? WHERE id = ?`+whereTime,",
+      "why": "Claim (dong 135-142) atomic nhung cac lenh ket thuc chi WHERE id(+created_at): khong co 'status <> resolved' (MarkRetryFailure) va khong so next_retry_at da claim. ExtendManualLease (152-169) SET status='retrying' cho moi dong chua resolved bat ke worker dang giu lease; caller bo loi (recon_sysops_handler.go:166 `_ = exec.ExtendManualLease(...)`). Kich ban 2 service cung ghi: CMS ClaimForManualRetry -> NATS request timeout -> CMS RevertManualRetryClaim (cdc-cms-service failed_sync_log_repo_gorm.go:192-210, chi WHERE status='retrying') dat next_retry_at=now trong khi CDS van dang ExecuteRow manual -> DLQWorker claim song song -> hai ExecuteRow cung luc; manual MarkResolved roi worker MarkRetryFailure lat 'resolved' -> 'retrying'/'dead_letter' (hoac nguoc lai). Du lieu Shadow duoc OCC bao ve nhung trang thai/retry_count/audit sai, row bi replay lai.",
+      "blast_radius": "failed_sync_logs state machine giua CDS worker, CDS manual path va CMS; activity log/metrics resolved sai.",
+      "fix_hint": "Them fencing: claim tra ve lease token (next_retry_at da set); MarkResolved/MarkRetryFailure WHERE status='retrying' AND next_retry_at = :lease (hoac them cot claim_token); ExtendManualLease chi tu dong khi status='retrying' va kiem RowsAffected, tra loi neu mat claim.",
+      "root_cause": "State machine thieu fencing token tren buoc ket thuc"
+    },
+    {
+      "id": "B-LOG-12",
+      "lens": "logic",
+      "severity": "S1",
+      "status": "VERIFIED",
+      "title": "writeDLQ that bai chi 'continue' nhung offset message loi khong nam trong watermark -> commit cua message sau vuot qua -> mat message (comment 'skipping offset commit' sai)",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/handler/shadow/kafka_consumer.go:521-547",
+      "quote": "if procErr != nil {\n\t\t\t\tif dlqErr := kc.writeDLQ(ctx, msg, procErr); dlqErr != nil {\n...\t\t\t\t\tcontinue\n\t\t\t\t}",
+      "why": "Commit Kafka do BatchBuffer goi onCommitOffsets theo StatefulWatermarkTracker chi tinh offset cua cac UpsertRecord da stage (watermark_tracker.go:86-108; kafka_consumer.go:107-110). Message fail o processMessage khong bao gio thanh record -> khong tao barrier; message thanh cong ke tiep cung partition se commit offset cao hon -> message loi bi bo qua vinh vien neu writeDLQ cung fail. Loi co tu base nhung DLQ v2 tang xac suat writeDLQ fail: INSERT them 5 cot moi (phu thuoc migration 105, xem B-CON-10) va ghi N dong/1 message.",
+      "blast_radius": "Mat su kien CDC (khong co trong Shadow lan DLQ) khi DB control loi/thieu cot; chi con log.",
+      "fix_hint": "Khi writeDLQ fail phai chan commit that su: dang ky offset loi vao watermark tracker nhu StatusFailed (barrier) hoac dung/seek lai partition; chi coi la xu ly xong khi DLQ ghi ben.",
+      "root_cause": "Message loi truoc staging nam ngoai watermark tracker"
+    },
+    {
+      "id": "B-CON-10",
+      "lens": "contract",
+      "severity": "S2",
+      "status": "HYPOTHESIS",
+      "title": "Model CDS ghi 5 cot moi + operation 'master_poison_pill'/'master_transmute_dlq' phu thuoc migration 105 nam o repo cdc-cms-service – khong co rang buoc thu tu deploy",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/model/shadow/failed_sync_log.go:11-25",
+      "quote": "ShadowSchema    string          `gorm:\"column:shadow_schema\" json:\"shadow_schema,omitempty\"`\n...\tMasterBindingID *int64          `gorm:\"column:master_binding_id\" json:\"master_binding_id,omitempty\"`",
+      "why": "GORM Create chen moi field struct -> neu CDS len truoc khi apply /Users/trainguyen/Documents/work/data-hub/cdc-cms-service/migrations/schema/recon_dlq/105_alter_failed_sync_logs_dlq_v2.sql:16-22 thi moi INSERT failed_sync_logs loi 42703 (column does not exist) va operation 18-20 ky tu vuot VARCHAR(10) cu (22001). He qua: BatchBuffer giu offset (stall), Kafka path mat message (B-LOG-12), poison-pill khong persisted -> NAK lap. Schema/model da khop nhau (ten cot, kieu, nullable) khi migration da chay.",
+      "blast_radius": "Toan bo duong ghi DLQ cua CDS trong cua so deploy.",
+      "fix_hint": "Ghi ro rang buoc deploy (migration 105 truoc CDS) trong release note/manifest, hoac startup preflight kiem information_schema cot moi va fail-fast.",
+      "root_cause": "Schema owner (cms migrations) va writer (CDS) tach repo, khong co gate thu tu"
+    },
+    {
+      "id": "B-LOG-07",
+      "lens": "logic",
+      "severity": "S2",
+      "status": "VERIFIED",
+      "title": "Dedup poison-pill gop loi moi vao dong cu ke ca 'dead_letter'/'retrying' ma khong reset trang thai -> loi moi (source_ts moi hon) khong duoc auto-retry; UPDATE source_ts nuot loi",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/shadow/failed_sync_log_repo.go:93-103",
+      "quote": "if existingID > 0 {\n\t\t\tif log.SourceTsMs != nil && *log.SourceTsMs > 0 {\n\t\t\t\t_ = tx.Exec(\n\t\t\t\t\t`UPDATE cdc_system.failed_sync_logs\n\t\t\t\t\t    SET source_ts_ms = GREATEST(COALESCE(source_ts_ms, 0), ?)",
+      "why": "Query dedup (dong 82) lay ca status 'dead_letter' va 'retrying'. Dong dead_letter khong bao gio vao ListRetryable -> poison moi cua cung record bi 'nuot' cho toi khi operator retry tay; dong 'retrying' dang replay co the MarkResolved du lan replay da doc Shadow truoc thay doi moi. Caller coi created=false la thanh cong va ACK message (transmute_poison_pill_split.go:62-69).",
+      "blast_radius": "Master lech voi Shadow cho record poison lap lai; DLQ khong phan anh lan loi moi.",
+      "fix_hint": "Khi gop vao dong dead_letter/retrying: dat lai status='failed', next_retry_at=now+cooldown, retry_count giu/clamp; hoac chi dedup voi status IN ('pending','failed'). Kiem loi tx.Exec.",
+      "root_cause": "Dedup khong phan biet trang thai ket thuc/dang chay"
+    },
+    {
+      "id": "B-DES-01",
+      "lens": "design",
+      "severity": "S2",
+      "status": "VERIFIED",
+      "title": "Raw SQL bang cau hinh (master_binding, shadow_binding, connection_registry, cdc_table_registry) nam trong service/recon thay vi repository",
+      "ref": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/dlq_master_replay.go:121-131",
+      "quote": "err := e.db.WithContext(ctx).Raw(`\n\t\t\t\tSELECT mb.id,\n\t\t\t\t       COALESCE(mb.master_schema, '') AS master_schema,",
+      "why": "Profile layer: service > repository. Repo masterBindingRepo (GetShadowScopeByMasterBindingID) va registry repo da ton tai; executor lap lai 4 cau SQL (dlq_master_replay.go:121-131,169-183,218-246,380-390; dlq_executor_helpers.go:56-65). Case 1 (binding id) cung khong loc is_active/schema_status khac Case 2/3.",
+      "blast_radius": "Logic resolve target trung lap, de lech voi resolveMasterTargets cua TransmuteHandler.",
+      "fix_hint": "Chuyen sang method repository (vd MasterBindingRepo.ResolveReplayTargets) dung chung voi transmute_handler resolveMasterTargets.",
+      "root_cause": "Thieu repository method cho truy van replay target"
+    }
+  ],
+  "no_finding_checked": [
+    "Deleted internal/handler/dlq: grep 'handler/dlq|NewDLQStateMachine|NewDLQHandler|dlqhandler.' toan repo -> 0 tham chieu code (chi comment server_setup.go:294); DLQHandler cu chi publish cdc.dlq, khong subscribe subject nao CMS dang phat.",
+    "B-LOG-10 claim: /Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/repository/shadow/failed_sync_log_repo.go:135-149 UPDATE...WHERE status IN(...) AND next_retry_at<=now AND retry_count<max RETURNING – atomic duoi READ COMMITTED (re-check WHERE sau row lock), thay the SELECT FOR UPDATE SKIP LOCKED cua base OK.",
+    "B-LOG-07 retry bounded: retry_count tang trong SQL khi claim, dead_letter khi >= max (repo:199-208), Reap retrying het lease (repo:280-294), auto-replay gioi han 72h (dlq_worker.go:296-297) – khong retry vo han.",
+    "B-CON-11 schema vs model: 105_alter_failed_sync_logs_dlq_v2.sql:16-22 (shadow_schema VARCHAR128, source_ts_ms BIGINT, event_date VARCHAR10, master_table VARCHAR200, master_binding_id BIGINT, operation VARCHAR50) khop model CDS failed_sync_log.go:9-35 va CMS internal/model/recon/failed_sync_log.go; ResolveEventDateHCM tra 'YYYY-MM-DD' (10 ky tu).",
+    "B-CON-03 status enum: CMS internal/domain/recon/failed_log.go:12-16 (pending/failed/retrying/dead_letter/resolved) == tap status CDS dung (repo:82,139,270,306); partial index idx_fsl_active_lease khop filter.",
+    "B-SEC-05/06 SQL dong: dlq_master_replay.go:309,404 quote identifier voi ReplaceAll('\"','\"\"'); pkCol qua safeMasterIdentRe (dong 337); schema_adapter_dlq.go:22-23 dung pgx.Identifier.Sanitize – OK.",
+    "CP-2 event_handler.go:445-447 chi them field gorm:\"-\" json:\"-\" (SourceDB/SourceTable/RawDataPreMasked) – envelope/subject/WithBindingScope khong doi; RawData duong nay da mask boi MapData (dynamic_mapper.go:87) nen RawDataPreMasked=true dung.",
+    "Shadow OCC: dlq_executor.go:361-375 BuildUpsertSQLInSchema voi buildOCCWhereClause(sourceTsMs>0) (schema_adapter.go:390); legacy ts=0 dung ON CONFLICT DO NOTHING (schema_adapter_dlq.go:47-53) – khong ghi de dong song.",
+    "Master replay idempotent: replay doc lai Shadow canonical qua TransmuterModule.Run runType dlq-retry, retry nhieu lan an toan (upsert theo PK) – chi loi o phan resolve (B-LOG-18).",
+    "Poison-pill ACK: transmute_poison_pill_split.go:62-72 chi complete(nil) khi persisted; EvacuateExhaustedMessage tra loi -> khong ACK (transmute_poison_pill_dlq.go:194-225), redelivery duoc dedup – OK.",
+    "B-LOG-11 teardown: dlqWorker Stop cancel+wg.Wait (dlq_worker.go:258-266) dang ky RegisterOnStop, chay nguoc truoc dong DB.",
+    "B-LOG-20 test: realpg/integration test t.Skip khi thieu config-local.yml (dlq_master_replay_realpg_test.go:47, dlq_v2_postgres_integration_test.go:125) – INV-5 khong tinh loi; unit pass."
+  ],
+  "evidence": [
+    {"ev": "EV-20261126T152309-f741", "cmd": "go build ./...", "exit": 0},
+    {"ev": "EV-20261126T152327-cc86", "cmd": "go vet ./internal/service/recon/ ./internal/handler/shadow/ ./internal/handler/master/ ./internal/repository/shadow/ ./internal/model/shadow/", "exit": 0},
+    {"ev": "EV-20261126T152344-8dc3", "cmd": "go test -count=1 -timeout 600s ./internal/service/recon/ ./internal/handler/shadow/ ./internal/handler/master/ ./internal/repository/shadow/", "exit": 0}
+  ],
+  "notes": "B-LOG-12 va mot phan B-LOG-05 (extractDLQMetadata) la loi co tu base, duoc bao vi nam dung trong tam yeu cau va DLQ v2 phu thuoc truc tiep. Chua chay test voi DB that (khong co quyen/ khong can). Unit pass khong chung minh cac kich ban multi-worker/shutdown/Mongo after-string – can test tich hop rieng. Phia CMS (ClaimForManualRetry/RevertManualRetryClaim) chi doc de doi chieu; finding chi tiet cho CMS thuoc slice cms."
+}

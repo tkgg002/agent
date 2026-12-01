@@ -1,0 +1,6 @@
+# 04 — Decisions (Append ONLY)
+
+- [2026-11-19T14:11:22+07:00] [Agent:laya_gate] DG3 DG3-F1-FLOG01 FLAG resolved: Verified directly in code and runtime EV-20261119T140653-904a REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-4633-v3-2026-11-19/scratch/head_8dfc47c/logics/export/trans-his/partner-user-reserve-export.pure.ts:103-125
+- [2026-11-19T14:11:22+07:00] [Agent:laya_gate] DG3 DG3-F3-BLOG05 FLAG resolved: Verified directly in code and runtime EV-20261119T140653-904a REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-4633-v3-2026-11-19/scratch/head_8dfc47c/models/trans-his-pg/trans-his-pg.query.ts:305-314
+- [2026-11-19T14:11:22+07:00] [Agent:laya_gate] DG3 DG3-F8-BLOG20 FLAG resolved: Verified directly in code REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-4633-v3-2026-11-19/scratch/head_8dfc47c/test/integration/partner-user-reserve-export.integration.test.ts:51-62
+- [2026-11-19T14:11:35+07:00] [Agent:laya_gate] DG1 S-RC-01 FLAG resolved (DG1+DG2): Verified directly in code and runtime EV-20261119T140653-904a REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-central-export-gp2-4633-v3-2026-11-19/scratch/head_8dfc47c/logics/export/trans-his/partner-user-reserve-export.pure.ts:103-125

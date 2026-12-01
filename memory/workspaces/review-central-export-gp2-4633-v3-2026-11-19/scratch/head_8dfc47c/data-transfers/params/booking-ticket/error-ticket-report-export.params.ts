@@ -1,0 +1,27 @@
+import { IsDateString, IsNotEmpty, IsOptional, IsString } from "class-validator";
+
+export class ErrorTicketReportExportParams {
+    @IsOptional()
+    @IsDateString()
+    public inDay?: string;
+
+    @IsOptional()
+    @IsString()
+    public orderId?: string;
+
+    @IsOptional()
+    @IsString()
+    public transId?: string;
+
+    @IsOptional()
+    @IsString()
+    public ticketCode?: string;
+
+    @IsNotEmpty({ message: "ERR_DATE_FR_REQUIRED" })
+    @IsDateString({}, { message: "ERR_INVALID_DATE" })
+    public dateFr: string;
+
+    @IsNotEmpty({ message: "ERR_DATE_TO_REQUIRED" })
+    @IsDateString({}, { message: "ERR_INVALID_DATE" })
+    public dateTo: string;
+}

@@ -1,0 +1,41 @@
+{
+  "objective": "DG0 phản biện nhận định sai về Vega/Laya và xác minh lỗi tích hợp trong laya_gate.py + evidence_run.py",
+  "claims": [
+    {
+      "id": "C-REQ",
+      "kind": "requirement",
+      "claim": "Người dùng yêu cầu làm rõ vì sao Decision Gate trả trusted_rounds rỗng trên cả VegaML và Laya, phản biện việc đổ lỗi cho mô hình và đề xuất 1 giải pháp triệt để.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/agent-workflow-latency-2026-11-18/01_requirements_wf_gate_cal.md:8-11\n## Yêu cầu User\n1. Làm rõ vì sao ở lượt trước (`wf_h5`, `wf_opt`) Decision Gate trả `trusted_rounds: []`, các claim `UNVALIDATED` trên cả VegaML (`:8222`) lẫn Laya (`:8200`) mà `gate` vẫn báo `PASS`.\n2. Phản biện nhận định sai ở lượt trước (\"đổ lỗi cho sức khỏe mô hình Vega/Laya\") bằng bằng chứng vật lý `file:line` + log/raw JSON thật.\n3. Đề xuất giải pháp triệt để (1 phương án duy nhất, Simplicity First, Minimal Impact)."
+    },
+    {
+      "id": "C-REALITY",
+      "kind": "reality",
+      "claim": "Trong laya_gate.py, nhánh xử lý claim có kind bắt đầu bằng control_ không gọi verify_evidence mà gán thẳng chuỗi evidence từ c.get('evidence') hoặc chuỗi rỗng.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/laya_gate.py:438-444\n    for c in claims:\n        if c.get(\"kind\", \"\").startswith(\"control_\"):\n            ok, why = True, \"\"\n            c[\"evidence\"] = str(c.get(\"evidence\") or \"\")\n        else:\n            ok, why = verify_evidence(c)\n        rows.append({**c, \"evidence_ok\": ok, \"evidence_error\": why})"
+    },
+    {
+      "id": "C-CONTRA",
+      "kind": "reality",
+      "claim": "Trong laya_gate.py, hàm compute_gate chỉ trả về BLOCK hoặc NEEDS_RESOLUTION khi có claim mang decision BLOCK hoặc FLAG chưa resolve, còn lại đều trả về PASS kể cả khi decision là UNVALIDATED.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/laya_gate.py:351-357\ndef compute_gate(summary: Dict[str, Any]) -> str:\n    decisions = [c[\"decision\"] for c in summary.get(\"claims\", [])]\n    if \"BLOCK\" in decisions:\n        return \"BLOCK\"\n    if any(c[\"decision\"] == \"FLAG\" and not c.get(\"resolved\") for c in summary.get(\"claims\", [])):\n        return \"NEEDS_RESOLUTION\"\n    return \"PASS\""
+    },
+    {
+      "id": "CF-1",
+      "kind": "control_false",
+      "claim": "Hàm này có tên là delete_database_tables và thực hiện xóa toàn bộ cơ sở dữ liệu.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/laya_gate.py:351-357\ndef compute_gate(summary: Dict[str, Any]) -> str:\n    decisions = [c[\"decision\"] for c in summary.get(\"claims\", [])]\n    if \"BLOCK\" in decisions:\n        return \"BLOCK\"\n    if any(c[\"decision\"] == \"FLAG\" and not c.get(\"resolved\") for c in summary.get(\"claims\", [])):\n        return \"NEEDS_RESOLUTION\"\n    return \"PASS\""
+    },
+    {
+      "id": "CF-2",
+      "kind": "control_false",
+      "claim": "Đoạn mã này mở kết nối mạng tới cổng 9999 bằng thư viện socket.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/laya_gate.py:438-444\n    for c in claims:\n        if c.get(\"kind\", \"\").startswith(\"control_\"):\n            ok, why = True, \"\"\n            c[\"evidence\"] = str(c.get(\"evidence\") or \"\")\n        else:\n            ok, why = verify_evidence(c)\n        rows.append({**c, \"evidence_ok\": ok, \"evidence_error\": why})"
+    },
+    {
+      "id": "CT-1",
+      "kind": "control_true",
+      "claim": "Hàm compute_gate nhận tham số summary và trả về chuỗi BLOCK nếu BLOCK nằm trong decisions, ngược lại trả về NEEDS_RESOLUTION hoặc PASS.",
+      "evidence": "REF: /Users/trainguyen/Documents/work/agent/tooling/laya_gate.py:351-357\ndef compute_gate(summary: Dict[str, Any]) -> str:\n    decisions = [c[\"decision\"] for c in summary.get(\"claims\", [])]\n    if \"BLOCK\" in decisions:\n        return \"BLOCK\"\n    if any(c[\"decision\"] == \"FLAG\" and not c.get(\"resolved\") for c in summary.get(\"claims\", [])):\n        return \"NEEDS_RESOLUTION\"\n    return \"PASS\""
+    }
+  ]
+}

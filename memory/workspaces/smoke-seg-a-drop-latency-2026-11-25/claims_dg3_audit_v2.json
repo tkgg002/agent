@@ -1,0 +1,102 @@
+[
+  {
+    "id": "AUD-G1-CHART",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "ReconPipelineGrid chartData and yDomain include all smoke rows while SQL COALESCE maps NULL counts to 0",
+    "claim": "GetTableHistory maps NULL source_active and shadow_active to 0 via COALESCE, and ReconPipelineGrid chartData and yDomain filter only by check_type ('smoke' or 'segment_b_smoke') without excluding status 'skipped' or 'error'.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-service/internal/infra/persistence/recon/recon_read_repo_gorm.go",
+        "lines": "264-266"
+      },
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/components/ReconPipelineGrid.tsx",
+        "lines": "510-551"
+      }
+    ]
+  },
+  {
+    "id": "AUD-G2-CYCLE",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "CheckAllUnified Step 5 persists CycleSummary with caller ctx and keys tableCtxs by bare TargetTable",
+    "claim": "CheckAllUnified calls rc.smokeRepo.CreateCycleSummary(ctx, summary) and LinkSmokeResultsToCycle(ctx, runID, summary.ID) with caller ctx, and keys tableCtxs by bare e.TargetTable.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go",
+        "lines": "786-796"
+      },
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go",
+        "lines": "1085-1094"
+      }
+    ]
+  },
+  {
+    "id": "AUD-G3-FANOUT",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "CheckAllUnified passes &ref into deduplicated Segment A RunTotalOnlyA call",
+    "claim": "Inside the seenSegA[shadowKey] block of CheckAllUnified, RunTotalOnlyA, smokeSkippedReportA, and smokeErrorReportAWithTrace receive &ref from the first pipeline iteration.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_smoke.go",
+        "lines": "935-973"
+      }
+    ]
+  },
+  {
+    "id": "AUD-G4-CACHE",
+    "kind": "audit",
+    "basis": "code",
+    "flow": "HasSourceFieldIndexCached and HasMongoObjectIDPKCached store 30m false cache on probe errors",
+    "claim": "HasSourceFieldIndexCached stores indexed=false with sourceIndexCacheTTL (30m) regardless of ctx cancellation, and CountObjectIDWindow calls sa.getBreaker directly without sa.queryWithRetry.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go",
+        "lines": "107-122"
+      },
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go",
+        "lines": "260-272"
+      }
+    ]
+  },
+  {
+    "id": "K-AUD-F1",
+    "kind": "control_false",
+    "flow": "HistoryTable status Tag color for ok in ReconPipelineGrid",
+    "claim": "HistoryTable renders Tag color 'purple' when status s === 'ok' instead of 'green'.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/components/ReconPipelineGrid.tsx",
+        "lines": "637-640"
+      }
+    ]
+  },
+  {
+    "id": "K-AUD-F2",
+    "kind": "control_false",
+    "flow": "sourceIndexCacheTTL constant value",
+    "claim": "sourceIndexCacheTTL is defined as 1 * time.Second instead of 30 * time.Minute.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/centralized-data-service/internal/service/recon/recon_source_index_probe.go",
+        "lines": "21-25"
+      }
+    ]
+  },
+  {
+    "id": "K-AUD-T1",
+    "kind": "control_true",
+    "flow": "HistoryTable status Tag rendering in ReconPipelineGrid",
+    "claim": "HistoryTable renders Tag color 'green' for 'ok', 'red' for 'drift', and 'volcano' for all other status values.",
+    "evidence": [
+      {
+        "file": "/Users/trainguyen/Documents/work/data-hub/cdc-cms-web/src/components/ReconPipelineGrid.tsx",
+        "lines": "637-640"
+      }
+    ]
+  }
+]

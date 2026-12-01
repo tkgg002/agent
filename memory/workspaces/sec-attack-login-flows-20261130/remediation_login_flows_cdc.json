@@ -1,0 +1,235 @@
+{
+  "schema_version": "1.0",
+  "suffix": "login_flows_cdc",
+  "source_findings_file": "findings_login_flows_cdc.json",
+  "repo": "/Users/trainguyen/Documents/work/data-hub",
+  "head_sha": "NO_GIT",
+  "repo_head_shas": {
+    "cdc-auth-service": "668f1002fa",
+    "cdc-cms-service": "931fe1f5e1",
+    "cdc-cms-web": "5f43024a7f"
+  },
+  "mode": "propose_only",
+  "remediations": [
+    {
+      "finding_id": "FSEC-001",
+      "triage": "Confirmed",
+      "triage_evidence": [
+        {
+          "ref": "cdc-cms-service/internal/middleware/jwt.go:12-45",
+          "note": "JWTAuth chấp nhận vô điều kiện chuỗi tĩnh dev-token (không kiểm tra server.mode hay build tag), gán thẳng c.Locals('username','admin') và c.Locals('role','admin'). Đồng thời không kiểm tra prefix 'Bearer ' nghiêm ngặt và không kiểm tra claim type == 'access' (nên refresh token cũng vượt qua được middleware)."
+        },
+        {
+          "ref": "cdc-cms-service/internal/router/router.go:131-132",
+          "note": "Mọi route dưới /api/* và /api/v1/* dùng duy nhất middleware.JWTAuth(cfg). Đối chiếu manifest triển khai on-premise (data-hub-workload/.../cdc-cms-service.yaml:117-127) xác nhận Ingress cdc-cms-api.goopay.vn để middlewares: [] và chuyển tiếp trực tiếp '/', không có gateway/auth guard chặn dev-token."
+        },
+        {
+          "ref": "cdc-cms-service/internal/router/router.go:277",
+          "note": "Nhóm route shared kiểm tra RequireRole('admin','operator') đọc từ c.Locals('role') do JWTAuth gán; không có lớp xác thực độc lập."
+        },
+        {
+          "ref": "cdc-cms-service/internal/router/router.go:376-385",
+          "note": "Nhóm route admin bảo vệ các thao tác quản trị nhạy cảm (approve schema-changes, mapping-rules, master DB connections) chỉ dựa vào c.Locals('role') == 'admin'."
+        }
+      ],
+      "fix_layer": "middleware",
+      "root_cause_fix": "Xóa hoàn toàn nhánh bypass tĩnh 'dev-token' khỏi middleware.JWTAuth tại cdc-cms-service/internal/middleware/jwt.go; bắt buộc header Authorization có prefix 'Bearer ' hợp lệ và xác thực claim 'type' == 'access' (từ chối refresh token khi gọi API CMS). Môi trường phát triển cục bộ phải sử dụng JWT ký thật cấp bởi cdc-auth-service hoặc fixture ký JWT trong unit test.",
+      "interim_mitigation": "Có thể triển khai bản vá ngay lập tức do kết quả quét toàn bộ cdc-cms-web, cdc-cms-service và cdc-auth-service xác nhận KHÔNG có caller ứng dụng hay unit test nào phụ thuộc vào 'dev-token'. Nếu cần giảm rủi ro trước giờ release binary, chặn tạm header chứa giá trị bypass ở lớp Traefik Ingress Middleware.",
+      "minimal_patch": {
+        "format": "diff",
+        "target_files": [
+          "cdc-cms-service/internal/middleware/jwt.go"
+        ],
+        "snippet": "--- a/cdc-cms-service/internal/middleware/jwt.go\n+++ b/cdc-cms-service/internal/middleware/jwt.go\n@@ -16,15 +16,12 @@ func JWTAuth(cfg *config.AppConfig) fiber.Handler {\n \t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"missing authorization header\"})\n \t\t}\n \n-\t\ttokenString := strings.TrimPrefix(authHeader, \"Bearer \")\n-\n-\t\t// BYPASS for development\n-\t\tif tokenString == \"dev-token\" {\n-\t\t\tc.Locals(\"username\", \"admin\")\n-\t\t\tc.Locals(\"role\", \"admin\")\n-\t\t\treturn c.Next()\n+\t\tif !strings.HasPrefix(authHeader, \"Bearer \") {\n+\t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"invalid authorization format\"})\n \t\t}\n+\t\ttokenString := strings.TrimSpace(strings.TrimPrefix(authHeader, \"Bearer \"))\n+\t\tif tokenString == \"\" {\n+\t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"missing bearer token\"})\n+\t\t}\n \n \t\ttoken, err := jwt.Parse(tokenString, func(t *jwt.Token) (interface{}, error) {\n@@ -41,6 +38,11 @@ func JWTAuth(cfg *config.AppConfig) fiber.Handler {\n \t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"invalid claims\"})\n \t\t}\n \n+\t\ttokenType, _ := claims[\"type\"].(string)\n+\t\tif tokenType != \"access\" {\n+\t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"invalid token type\"})\n+\t\t}\n+\n \t\tc.Locals(\"username\", claims[\"username\"])\n \t\tc.Locals(\"role\", claims[\"role\"])"
+      },
+      "blast_radius": {
+        "backward_compatible": false,
+        "client_behavior_change": "Các kịch bản gọi thủ công nội bộ (nếu có) đang gửi chuỗi tĩnh 'dev-token' hoặc gửi refresh token tới API CMS sẽ bị từ chối với HTTP 401. Người dùng chính thống qua cdc-cms-web đăng nhập bằng cdc-auth-service (vốn luôn phát access token có claim type='access') hoàn toàn không bị ảnh hưởng.",
+        "deadlock_risk": "Không có — middleware xử lý stateless hoàn toàn trong bộ nhớ, không truy cập DB hay lock chia sẻ.",
+        "latency_impact": "Không đáng kể (< 0.05ms bổ sung do chỉ kiểm tra chuỗi prefix và map lookup claims['type']).",
+        "background_jobs_impact": "Không ảnh hưởng — các background worker (healthCollector, alertMgr, stuckJobReaper, NATS consumer) chạy nội bộ tiến trình, không đi qua HTTP middleware JWTAuth."
+      },
+      "verification_gate": [
+        {
+          "type": "unit",
+          "name": "TestJWTAuth_RejectsDevTokenAndRefreshToken",
+          "assertion": "Gửi request tới route bảo vệ bởi JWTAuth kèm Authorization sử dụng chuỗi 'dev-token', chuỗi không có prefix 'Bearer ', hoặc JWT hợp lệ mang claim type='refresh' đều bắt buộc trả HTTP 401 và không gọi handler tiếp theo; JWT HS256 hợp lệ mang claim type='access' + role='admin' trả HTTP 200."
+        },
+        {
+          "type": "integration",
+          "name": "TestSetupRoutes_AdminEndpointRejectsStaticDevToken",
+          "assertion": "Khởi tạo SetupRoutes đầy đủ trên Fiber test app, gửi POST /api/mapping-rules với chuỗi bypass 'dev-token' phải nhận HTTP 401 từ JWTAuth trước khi chạm tới RequireRole hoặc handler."
+        }
+      ]
+    },
+    {
+      "finding_id": "FSEC-002",
+      "triage": "Confirmed",
+      "triage_evidence": [
+        {
+          "ref": "cdc-auth-service/internal/server/server.go:55-62",
+          "note": "Route POST /api/auth/register được gắn công khai không có bất kỳ middleware xác thực/phân quyền nào. Đối chiếu manifest on-premise (data-hub-workload/.../cdc-auth-service.yaml:81-91) xác nhận Ingress cdc-auth.goopay.vn để middlewares: [] và công khai toàn bộ path '/', không có chốt chặn mạng/gateway."
+        },
+        {
+          "ref": "cdc-auth-service/internal/api/auth_handler.go:56-80",
+          "note": "Comment Swagger dòng 56 ghi rõ '(admin only in production)' nhưng hàm Register không kiểm tra danh tính/vai trò người gọi và truyền thẳng req.Role xuống authSvc.Register."
+        },
+        {
+          "ref": "cdc-auth-service/internal/service/auth_service.go:78-116",
+          "note": "AuthService.Register chấp nhận trực tiếp req.Role == 'admin' từ input, tự động gán IsActive: true và lưu vào PostgreSQL. Kiểm tra toàn repo cdc-cms-web xác nhận frontend KHÔNG hề gọi /api/auth/register."
+        }
+      ],
+      "fix_layer": "middleware",
+      "root_cause_fix": "Bổ sung middleware RequireAdminJWT(cfg *config.AppConfig) trong cdc-auth-service/internal/middleware/jwt_auth.go để xác thực JWT HS256 (bắt buộc type == 'access' và role == 'admin') và gắn trực tiếp lên route POST /api/auth/register tại internal/server/server.go:60 (kèm kiểm tra user admin gọi lệnh vẫn đang is_active=true trong DB để chặn token admin đã bị khóa). Đồng thời tắt route /swagger/* khi server.mode không phải 'local'. Việc khởi tạo tài khoản admin đầu tiên (bootstrap) phải thực hiện qua SQL migration hoặc CLI nội bộ ngoài luồng HTTP công khai.",
+      "interim_mitigation": "Nếu chưa thể deploy bản vá ngay, cấu hình rule chặn path /api/auth/register ở Traefik IngressRoute của cdc-auth.goopay.vn (chỉ cho phép gọi qua port-forward nội bộ hoặc mạng quản trị).",
+      "minimal_patch": {
+        "format": "diff",
+        "target_files": [
+          "cdc-auth-service/internal/middleware/jwt_auth.go",
+          "cdc-auth-service/internal/server/server.go",
+          "cdc-auth-service/internal/api/auth_handler.go"
+        ],
+        "snippet": "--- /dev/null\n+++ b/cdc-auth-service/internal/middleware/jwt_auth.go\n@@ -0,0 +1,52 @@\n+package middleware\n+\n+import (\n+\t\"strings\"\n+\n+\t\"cdc-auth-service/config\"\n+\t\"cdc-auth-service/internal/service\"\n+\n+\t\"github.com/gofiber/fiber/v2\"\n+\t\"github.com/golang-jwt/jwt/v5\"\n+)\n+\n+// RequireAdminJWT enforces a valid HS256 access token belonging to an active admin user.\n+func RequireAdminJWT(cfg *config.AppConfig, userRepo service.UserRepository) fiber.Handler {\n+\treturn func(c *fiber.Ctx) error {\n+\t\tauthHeader := c.Get(\"Authorization\")\n+\t\tif !strings.HasPrefix(authHeader, \"Bearer \") {\n+\t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"missing or invalid authorization header\"})\n+\t\t}\n+\t\ttokenStr := strings.TrimSpace(strings.TrimPrefix(authHeader, \"Bearer \"))\n+\t\ttoken, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {\n+\t\t\tif _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {\n+\t\t\t\treturn nil, fiber.NewError(401, \"unexpected signing method\")\n+\t\t\t}\n+\t\t\treturn []byte(cfg.JWT.Secret), nil\n+\t\t})\n+\t\tif err != nil || !token.Valid {\n+\t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"invalid token\"})\n+\t\t}\n+\t\tclaims, ok := token.Claims.(jwt.MapClaims)\n+\t\tif !ok || claims[\"type\"] != \"access\" {\n+\t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"invalid token claims\"})\n+\t\t}\n+\t\trole, _ := claims[\"role\"].(string)\n+\t\tif role != \"admin\" {\n+\t\t\treturn c.Status(403).JSON(fiber.Map{\"error\": \"admin role required\"})\n+\t\t}\n+\t\tuidFloat, ok := claims[\"user_id\"].(float64)\n+\t\tif !ok || uidFloat <= 0 {\n+\t\t\treturn c.Status(401).JSON(fiber.Map{\"error\": \"invalid user_id claim\"})\n+\t\t}\n+\t\tuser, err := userRepo.GetByID(c.Context(), uint(uidFloat))\n+\t\tif err != nil || !user.IsActive || user.Role != \"admin\" {\n+\t\t\treturn c.Status(403).JSON(fiber.Map{\"error\": \"admin account inactive or revoked\"})\n+\t\t}\n+\t\tc.Locals(\"actor_user_id\", user.ID)\n+\t\tc.Locals(\"actor_role\", user.Role)\n+\t\treturn c.Next()\n+\t}\n+}\n--- a/cdc-auth-service/internal/server/server.go\n+++ b/cdc-auth-service/internal/server/server.go\n@@ -54,10 +54,12 @@ func New(cfg *config.AppConfig, logger *zap.Logger) (*Server, error) {\n \t// Swagger UI (local only)\n-\tapp.Get(\"/swagger/*\", swagger.HandlerDefault)\n+\tif strings.EqualFold(cfg.Server.Mode, \"local\") {\n+\t\tapp.Get(\"/swagger/*\", swagger.HandlerDefault)\n+\t}\n \n \t// Public routes\n \tapp.Get(\"/health\", authHandler.Health)\n \tapp.Post(\"/api/auth/login\", authHandler.Login)\n-\tapp.Post(\"/api/auth/register\", authHandler.Register)\n+\tapp.Post(\"/api/auth/register\", middleware.RequireAdminJWT(cfg, userRepo), authHandler.Register)\n \tapp.Post(\"/api/auth/refresh\", authHandler.RefreshToken)"
+      },
+      "blast_radius": {
+        "backward_compatible": false,
+        "client_behavior_change": "Mọi lệnh gọi POST /api/auth/register không có Bearer access token hợp lệ của tài khoản admin đang hoạt động sẽ bị chặn với HTTP 401 (chưa xác thực) hoặc HTTP 403 (role operator/tài khoản bị khóa). Giao diện cdc-cms-web không gọi endpoint này nên không bị gãy; chỉ các script provisioning tài khoản (nếu có) cần bổ sung bước đăng nhập admin lấy JWT trước khi gọi register.",
+        "deadlock_risk": "Không có — middleware chỉ thực hiện 1 truy vấn SELECT đọc-only theo khóa chính user_id trên bảng users trước khi handler chạy.",
+        "latency_impact": "Tăng ~1–3ms trên riêng endpoint quản trị POST /api/auth/register (1 lượt verify HS256 + 1 SELECT theo PK); không ảnh hưởng luồng /login hay /refresh.",
+        "background_jobs_impact": "Không ảnh hưởng — cdc-auth-service không chạy background job; các script khởi tạo môi trường mới cần seed tài khoản admin đầu tiên trực tiếp qua DB migration thay vì gọi HTTP register ẩn danh."
+      },
+      "verification_gate": [
+        {
+          "type": "unit",
+          "name": "TestRequireAdminJWT_BlocksAnonymousOperatorAndInactiveAdmin",
+          "assertion": "POST /api/auth/register: (1) không có header Authorization → 401; (2) dùng access token của role='operator' → 403; (3) dùng refresh token của admin → 401; (4) dùng access token của admin đã đặt is_active=false trong DB → 403; (5) dùng access token hợp lệ của admin is_active=true → đi qua middleware và tạo user thành công (201)."
+        },
+        {
+          "type": "integration",
+          "name": "TestServerRoutes_RegisterRequiresAdminAndSwaggerDisabledInNonLocal",
+          "assertion": "Khởi chạy route setup ở mode='production' xác nhận POST /api/auth/register không có token trả 401 và GET /swagger/index.html trả 404."
+        }
+      ]
+    },
+    {
+      "finding_id": "FSEC-003",
+      "triage": "Confirmed",
+      "triage_evidence": [
+        {
+          "ref": "cdc-auth-service/internal/repository/user_repo.go:19-35",
+          "note": "GetByUsername (dòng 21) lọc 'username = ? AND is_active = ?' nhưng GetByID (dòng 33) chỉ gọi First(&user, id) không kiểm tra is_active."
+        },
+        {
+          "ref": "cdc-auth-service/internal/service/auth_service.go:118-194",
+          "note": "RefreshToken (dòng 141-146) gọi GetByID mà không kiểm tra user.IsActive; generateTokens (dòng 169-179) phát hành refresh JWT hoàn toàn stateless không có claim 'jti' và không lưu trạng thái phiên để thu hồi hay xoay vòng."
+        },
+        {
+          "ref": "cdc-auth-service/internal/service/auth_service.go:66-76",
+          "note": "AuthService.Login và route POST /api/auth/login (internal/server/server.go:59) không có bất kỳ cơ chế rate-limiting hay khóa tạm chống brute-force mật khẩu."
+        },
+        {
+          "ref": "cdc-auth-service/test/internal/service/auth_service_test.go:318-340",
+          "note": "Phát hiện tác động ngược tới unit test sẵn có: dòng 319 khởi tạo &model.User{ID: 5, ...} nhưng bỏ trống IsActive (mặc định Go zero-value = false), chứng minh code trước đây hoàn toàn không kiểm tra user.IsActive."
+        }
+      ],
+      "fix_layer": "service_domain",
+      "root_cause_fix": "Khắc phục đồng bộ 3 điểm gốc rễ không cần thêm hạ tầng mới (tận dụng PostgreSQL sẵn có và github.com/google/uuid + fiber/middleware/limiter đã có trong go.mod): (1) Lọc is_active = true trong UserRepo.GetByID VÀ chặn phòng thủ kép `if !user.IsActive` ngay trong AuthService.RefreshToken; (2) Lưu bảng `refresh_tokens(jti UUID PK, user_id BIGINT, family_id UUID, expires_at TIMESTAMPTZ, revoked_at TIMESTAMPTZ, replaced_by UUID)` trong PostgreSQL, gắn `jti` + `family_id` vào refresh JWT và xoay vòng đơn lần bằng câu lệnh atomic `UPDATE refresh_tokens SET revoked_at = NOW(), replaced_by = $new WHERE jti = $old AND revoked_at IS NULL AND expires_at > NOW()` — nếu rowsAffected == 0 mà `jti` đã từng bị thu hồi (reuse attack), thu hồi toàn bộ `family_id` của phiên đó; đồng thời bổ sung endpoint `POST /api/auth/logout` thu hồi refresh token; (3) Gắn Fiber rate-limiter cho `POST /api/auth/login` (tối đa 5 lần thử/15 phút theo tổ hợp IP + username chuẩn hóa) và `POST /api/auth/refresh` (tối đa 20 lần/phút theo IP) trả HTTP 429 kèm `Retry-After` (hỗ trợ Storage interface để chuyển sang Redis cluster khi tăng replicasCount > 1).",
+      "interim_mitigation": "Có thể áp dụng ngay bước (1) kiểm tra `is_active` và bước (3) rate-limit trên Fiber middleware trước khi chạy migration tạo bảng `refresh_tokens` ở bước (2).",
+      "minimal_patch": {
+        "format": "diff",
+        "target_files": [
+          "cdc-auth-service/internal/repository/user_repo.go",
+          "cdc-auth-service/internal/repository/refresh_token_repo.go",
+          "cdc-auth-service/internal/service/auth_service.go",
+          "cdc-auth-service/internal/server/server.go",
+          "cdc-auth-service/test/internal/service/auth_service_test.go"
+        ],
+        "snippet": "--- a/cdc-auth-service/internal/repository/user_repo.go\n+++ b/cdc-auth-service/internal/repository/user_repo.go\n@@ -31,7 +31,7 @@ func (r *UserRepo) GetByEmail(ctx context.Context, email string) (*model.User, e\n func (r *UserRepo) GetByID(ctx context.Context, id uint) (*model.User, error) {\n \tvar user model.User\n-\terr := r.db.WithContext(ctx).First(&user, id).Error\n+\terr := r.db.WithContext(ctx).Where(\"id = ? AND is_active = ?\", id, true).First(&user).Error\n \treturn &user, err\n }\n--- a/cdc-auth-service/internal/service/auth_service.go\n+++ b/cdc-auth-service/internal/service/auth_service.go\n@@ -140,8 +140,21 @@ func (s *AuthService) RefreshToken(ctx context.Context, refreshTokenStr string)\n \tuserIDFloat, _ := claims[\"user_id\"].(float64)\n+\tjti, _ := claims[\"jti\"].(string)\n+\tif jti == \"\" {\n+\t\treturn nil, errors.New(\"invalid refresh token: missing jti\")\n+\t}\n \tuser, err := s.userRepo.GetByID(ctx, uint(userIDFloat))\n-\tif err != nil {\n-\t\treturn nil, errors.New(\"user not found\")\n+\tif err != nil || !user.IsActive {\n+\t\treturn nil, errors.New(\"user not found or inactive\")\n \t}\n-\treturn s.generateTokens(user)\n+\t// Atomic single-use rotation in PostgreSQL:\n+\t// UPDATE refresh_tokens SET revoked_at = NOW(), replaced_by = $newJTI\n+\t//   WHERE jti = $oldJTI AND user_id = $uid AND revoked_at IS NULL AND expires_at > NOW()\n+\t// If 0 rows updated and $oldJTI already exists with revoked_at IS NOT NULL => reuse detected => revoke whole family_id.\n+\tfamilyID, newJTI, err := s.tokenRepo.RotateOrRevokeFamily(ctx, jti, user.ID, s.cfg.JWT.RefreshExpiration)\n+\tif err != nil {\n+\t\treturn nil, errors.New(\"refresh token revoked or expired\")\n+\t}\n+\treturn s.generateTokensWithJTI(user, familyID, newJTI)\n }\n--- a/cdc-auth-service/internal/server/server.go\n+++ b/cdc-auth-service/internal/server/server.go\n@@ -57,6 +57,13 @@ func New(cfg *config.AppConfig, logger *zap.Logger) (*Server, error) {\n+\tloginLimiter := limiter.New(limiter.Config{\n+\t\tMax:        5,\n+\t\tExpiration: 15 * time.Minute,\n+\t\tKeyGenerator: func(c *fiber.Ctx) string { return \"login:\" + c.IP() },\n+\t\tLimitReached: func(c *fiber.Ctx) error {\n+\t\t\treturn c.Status(429).JSON(fiber.Map{\"error\": \"too many login attempts, try again later\"})\n+\t\t},\n+\t})\n \tapp.Get(\"/health\", authHandler.Health)\n-\tapp.Post(\"/api/auth/login\", authHandler.Login)\n+\tapp.Post(\"/api/auth/login\", loginLimiter, authHandler.Login)\n \tapp.Post(\"/api/auth/register\", middleware.RequireAdminJWT(cfg, userRepo), authHandler.Register)\n \tapp.Post(\"/api/auth/refresh\", authHandler.RefreshToken)"
+      },
+      "blast_radius": {
+        "backward_compatible": false,
+        "client_behavior_change": "Các refresh_token cũ phát hành trước thời điểm triển khai (không có claim jti trong bảng refresh_tokens) sẽ bị từ chối với HTTP 401, buộc người dùng đăng nhập lại một lần sau đợt nâng cấp. Tài khoản có is_active=false hoặc client gửi lại refresh_token đã xoay vòng sẽ nhận HTTP 401 (và toàn bộ chuỗi phiên family_id bị thu hồi khi phát hiện tái sử dụng). Quá 5 lần thử đăng nhập trong 15 phút từ cùng IP trả HTTP 429. Lưu ý unit test cũ test/internal/service/auth_service_test.go:319 cần bổ sung IsActive: true vào fixture.",
+        "deadlock_risk": "Thấp — thao tác xoay vòng khóa đơn bản ghi bằng câu lệnh atomic `UPDATE refresh_tokens ... WHERE jti = $old AND revoked_at IS NULL` và `INSERT` bản ghi mới theo thứ tự cố định (UPDATE cũ → INSERT mới) trong 1 transaction ngắn; không khóa chéo nhiều user nên không phát sinh chu trình deadlock.",
+        "latency_impact": "Tăng ~2–5ms cho mỗi lần gọi POST /api/auth/login và POST /api/auth/refresh (1 lượt ghi/cập nhật bản ghi nhỏ trên bảng refresh_tokens có PK jti và index `(user_id, revoked_at)`). Không ảnh hưởng độ trễ API nghiệp vụ trên cdc-cms-service.",
+        "background_jobs_impact": "Cần thêm 1 job dọn dẹp nhẹ định kỳ (cron/goroutine mỗi 24h) chạy `DELETE FROM refresh_tokens WHERE expires_at < NOW() - INTERVAL '7 days'` để tránh phình bảng PostgreSQL. Khi scale cdc-auth-service lên replicasCount > 1, cần gắn Redis storage vào Fiber limiter để đồng bộ bộ đếm giữa các pod."
+      },
+      "verification_gate": [
+        {
+          "type": "unit",
+          "name": "TestAuthService_RefreshToken_RejectsInactiveUserAndReusedToken",
+          "assertion": "(1) User có is_active=false gọi RefreshToken bắt buộc trả lỗi và không cấp token mới; (2) Refresh token hợp lệ dùng lần 1 thành công và trả cặp token mới có jti mới; (3) Gửi lại refresh token cũ lần 2 trả lỗi 401 và tự động thu hồi toàn bộ family_id (khiến cả token mới nhất cùng family cũng bị từ chối)."
+        },
+        {
+          "type": "integration",
+          "name": "TestLoginRoute_EnforcesRateLimit429",
+          "assertion": "Gửi liên tiếp 6 yêu cầu POST /api/auth/login từ cùng IP trong cửa sổ 15 phút: 5 yêu cầu đầu đi tới handler (401/200), yêu cầu thứ 6 bị chặn tại middleware với HTTP 429 và không chạy bcrypt."
+        }
+      ]
+    },
+    {
+      "finding_id": "FSEC-004",
+      "triage": "Confirmed",
+      "triage_evidence": [
+        {
+          "ref": "cdc-auth-service/internal/server/server.go:47-52",
+          "note": "Cấu hình CORS của cdc-auth-service đặt cứng AllowOrigins: '*' trên mọi môi trường."
+        },
+        {
+          "ref": "cdc-cms-service/internal/server/server.go:377-382",
+          "note": "Cấu hình CORS của cdc-cms-service cũng đặt cứng AllowOrigins: '*' giống hệt cdc-auth-service."
+        },
+        {
+          "ref": "cdc-auth-service/config/config.go:140-146",
+          "note": "validateConfig chỉ chặn defaultJWTPlaceholder khi server.mode khớp chính xác 'production'. Đối chiếu manifest triển khai thực tế on-premise (data-hub-workload/.../cdc-auth-service.yaml:64,77 và cdc-cms-service.yaml:66,108) phát hiện CẢ HAI service hiện đang chạy với server.mode='dev' và jwt.secret dùng đúng giá trị placeholder mặc định!"
+        },
+        {
+          "ref": "cdc-cms-service/config/config.go:215-221",
+          "note": "cdc-cms-service lặp lại y hệt điều kiện kiểm tra hẹp `strings.EqualFold(cfg.Server.Mode, 'production') && cfg.JWT.Secret == defaultJWTPlaceholder`, dẫn tới lọt secret mặc định trên môi trường on-premise."
+        },
+        {
+          "ref": "cdc-cms-web/src/pages/Login.tsx:18-22",
+          "note": "Frontend lưu trực tiếp cả access_token và refresh_token vào localStorage, dễ bị đọc trộm nếu xảy ra XSS."
+        },
+        {
+          "ref": "cdc-cms-web/src/services/api.ts:7-44",
+          "note": "authApi chưa bật withCredentials; cmsApi đọc access_token từ localStorage và chưa dùng cơ chế silent refresh qua HttpOnly cookie."
+        }
+      ],
+      "fix_layer": "middleware",
+      "root_cause_fix": "Triển khai phòng thủ chiều sâu đồng bộ trên cả 3 repo Data-Hub: (1) Đảo ngược điều kiện kiểm tra JWT secret trong validateConfig của cả cdc-auth-service/config/config.go và cdc-cms-service/config/config.go thành dạng allowlist — CHỈ cho phép defaultJWTPlaceholder hoặc secret dưới 32 byte khi `strings.EqualFold(cfg.Server.Mode, 'local')`; mọi mode khác ('production', 'staging', 'dev', rỗng) bắt buộc fail-fast nếu dùng placeholder hoặc độ dài < 32 byte; (2) Thay AllowOrigins: '*' bằng danh sách cấu hình `server.allowedOrigins` (`AUTH_CORS_ALLOWED_ORIGINS` / `CMS_CORS_ALLOWED_ORIGINS`, ví dụ `https://cdc-cms.goopay.vn` trên prod, `https://testing-cdc-cms.goopay.vn` trên testing), cấm wildcard '*' khi bật `AllowCredentials: true`; (3) Chuyển refresh_token từ localStorage sang cookie `HttpOnly; Secure; SameSite=Lax; Domain=.goopay.vn; Path=/api/auth` do cdc-auth-service phát hành, giữ access_token trong bộ nhớ (in-memory) trên cdc-cms-web và tự làm mới phiên qua `POST /api/auth/refresh` với `withCredentials: true`.",
+      "interim_mitigation": "BẮT BUỘC TRƯỚC KHI DEPLOY: Ops phải tạo khóa bí mật JWT ngẫu nhiên >= 32 byte (256-bit) lưu vào Kubernetes Secret chung cho cả cdc-auth-service và cdc-cms-service (qua env `AUTH_JWT_SECRET` và `CMS_JWT_SECRET`), cấu hình `AUTH_CORS_ALLOWED_ORIGINS` / `CMS_CORS_ALLOWED_ORIGINS` = `https://cdc-cms.goopay.vn` (hoặc domain tương ứng môi trường), và đổi `server.mode` từ `dev` sang `production` trên manifest on-premise trước khi rollout bản vá; nếu không pod sẽ fail-fast khi khởi động.",
+      "minimal_patch": {
+        "format": "diff",
+        "target_files": [
+          "cdc-auth-service/config/config.go",
+          "cdc-auth-service/internal/server/server.go",
+          "cdc-auth-service/internal/api/auth_handler.go",
+          "cdc-cms-service/config/config.go",
+          "cdc-cms-service/internal/server/server.go",
+          "cdc-cms-web/src/pages/Login.tsx",
+          "cdc-cms-web/src/services/api.ts"
+        ],
+        "snippet": "--- a/cdc-auth-service/config/config.go\n+++ b/cdc-auth-service/config/config.go\n@@ -29,9 +29,10 @@ type OtelConfig struct {\n type ServerConfig struct {\n-\tName string `mapstructure:\"name\"`\n-\tPort string `mapstructure:\"port\"`\n-\tMode string `mapstructure:\"mode\"`\n+\tName           string `mapstructure:\"name\"`\n+\tPort           string `mapstructure:\"port\"`\n+\tMode           string `mapstructure:\"mode\"`\n+\tAllowedOrigins string `mapstructure:\"allowedOrigins\"`\n }\n@@ -140,8 +141,14 @@ func validateConfig(cfg *AppConfig) error {\n \tif cfg.JWT.Secret == \"\" {\n \t\treturn errors.New(\"jwt.secret required (set in YAML or AUTH_JWT_SECRET)\")\n \t}\n-\tif strings.EqualFold(cfg.Server.Mode, \"production\") && cfg.JWT.Secret == defaultJWTPlaceholder {\n-\t\treturn errors.New(\"jwt.secret must not use default placeholder in production mode\")\n+\tif !strings.EqualFold(cfg.Server.Mode, \"local\") {\n+\t\tif cfg.JWT.Secret == defaultJWTPlaceholder || len(cfg.JWT.Secret) < 32 {\n+\t\t\treturn errors.New(\"jwt.secret must be >= 32 bytes and must not use default placeholder outside local mode\")\n+\t\t}\n+\t\tif strings.TrimSpace(cfg.Server.AllowedOrigins) == \"\" || strings.Contains(cfg.Server.AllowedOrigins, \"*\") {\n+\t\t\treturn errors.New(\"server.allowedOrigins must be an explicit origin allowlist outside local mode\")\n+\t\t}\n \t}\n \treturn nil\n }\n--- a/cdc-auth-service/internal/server/server.go\n+++ b/cdc-auth-service/internal/server/server.go\n@@ -47,8 +47,9 @@ func New(cfg *config.AppConfig, logger *zap.Logger) (*Server, error) {\n \tapp.Use(cors.New(cors.Config{\n-\t\tAllowOrigins:  \"*\",\n+\t\tAllowOrigins:     cfg.Server.AllowedOrigins,\n+\t\tAllowCredentials: true,\n \t\tAllowMethods:  \"GET,POST,HEAD,PUT,DELETE,PATCH,OPTIONS\",\n--- a/cdc-cms-web/src/services/api.ts\n+++ b/cdc-cms-web/src/services/api.ts\n@@ -7,17 +7,20 @@ const WORKER_API = import.meta.env.VITE_WORKER_API_URL || '__VITE_WORKER_API_URL\n // Auth API (sends HttpOnly refresh cookie)\n-export const authApi = axios.create({ baseURL: AUTH_API });\n+export const authApi = axios.create({ baseURL: AUTH_API, withCredentials: true });\n+\n+let inMemoryAccessToken: string | null = null;\n+export const setAccessToken = (token: string | null) => { inMemoryAccessToken = token; };\n \n // CMS API (JWT required)\n export const cmsApi = axios.create({ baseURL: CMS_API });\n \n cmsApi.interceptors.request.use((config) => {\n-  const token = localStorage.getItem('access_token');\n-  if (token) {\n-    config.headers.Authorization = `Bearer ${token}`;\n+  if (inMemoryAccessToken) {\n+    config.headers.Authorization = `Bearer ${inMemoryAccessToken}`;\n   }"
+      },
+      "blast_radius": {
+        "backward_compatible": false,
+        "client_behavior_change": "CẢNH BÁO QUAN TRỌNG TRƯỚC KHI DEPLOY: (1) Manifest on-premise hiện tại đang cấu hình server.mode='dev' kèm jwt.secret placeholder — BẮT BUỘC xoay vòng JWT_SECRET thật (>= 32 byte, khớp giữa cdc-auth-service và cdc-cms-service) qua k8s Secret và khai báo ALLOWED_ORIGINS (https://cdc-cms.goopay.vn) trước khi triển khai, nếu không pod sẽ fail-fast ngay khi boot; (2) Xoay vòng JWT_SECRET sẽ vô hiệu hóa toàn bộ phiên hiện hành, yêu cầu người dùng đăng nhập lại 1 lần; (3) Trình duyệt từ origin ngoài allowlist sẽ bị chặn CORS; (4) Chuyển refresh_token sang HttpOnly cookie cần cấu hình domain cookie khớp subdomain .goopay.vn và frontend giữ access_token trong memory + tự gọi /api/auth/refresh khi F5 tải lại trang; (5) Cập nhật các unit test fixture trong cdc-auth-service/test/config/config_test.go (đang giả định mode='dev' cho phép placeholder và secret 11 byte).",
+        "deadlock_risk": "Không có — thay đổi nằm ở khởi tạo cấu hình lúc startup, header CORS và cookie trình duyệt, không đụng tới transaction hay khóa DB.",
+        "latency_impact": "Không đáng kể — thêm 1 lần gọi POST /api/auth/refresh (~5ms) khi người dùng F5 tải lại trang do access_token nằm trong bộ nhớ thay vì localStorage.",
+        "background_jobs_impact": "Không ảnh hưởng tới worker/NATS/reconciliation; cần đảm bảo healthcheck nội bộ không bị ảnh hưởng bởi CORS (CORS chỉ kiểm tra trình duyệt có header Origin)."
+      },
+      "verification_gate": [
+        {
+          "type": "unit",
+          "name": "TestNewConfig_RejectsPlaceholderAndShortSecretOutsideLocal",
+          "assertion": "Kiểm thử với mode='production', 'staging', 'dev', '' kèm placeholder hoặc secret < 32 byte (hoặc allowedOrigins='*') đều phải trả lỗi validateConfig; chỉ mode='local' mới cho phép placeholder."
+        },
+        {
+          "type": "integration",
+          "name": "TestCORSAndHttpOnlyRefreshCookie",
+          "assertion": "(1) Request có Origin='https://evil.example' nhận phản hồi không có Access-Control-Allow-Origin khớp; (2) Origin='https://cdc-cms.goopay.vn' nhận Access-Control-Allow-Origin chính xác và Access-Control-Allow-Credentials: true; (3) POST /api/auth/login gắn Set-Cookie chứa cờ HttpOnly, Secure, SameSite=Lax cho refresh_token và frontend không ghi refresh_token vào localStorage."
+        }
+      ]
+    }
+  ]
+}

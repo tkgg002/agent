@@ -1,0 +1,48 @@
+[
+  {
+    "id": "S-R2-1",
+    "kind": "solution",
+    "basis": "code",
+    "claim": "Dòng 131 bản 13:26 gộp Charge/Cancel có partnerTransactionId, trong khi bảng Response của Cancel-or-Refund ở dòng 333-341 không có trường partnerTransactionId.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:131-131\nNullability: các trường con trỏ có thể null tùy API — Charge/Cancel: partnerTransactionId, reasonCode, reasonMessage; Query: partnerTransactionId, compensationStatus, compensationTime (Query KHÔNG có reasonCode/reasonMessage). Các trường amount, currency, transactionTime, transactionStatus luôn có giá trị (không null). Với transactionStatus = NOT_FOUND ở Query: xem chi tiết ở bảng Response Mục 2.5 (compensationStatus/compensationTime phản ánh lệnh Cancel đã ghi nhận, không null).\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:333-341\nResponse\n| Tham số | Kiểu | Diễn giải |\n| originalOrderId | String | Mã lệnh gốc. |\n| compensationStatus | String | Trạng thái hủy / hoàn: CANCELED, REFUNDED, PROCESSING, FAILED.  Tham chiếu bảng [Trạng thái hủy / hoàn] ở mục 4. |\n| amount | Number | Số tiền đã / đang hủy hoặc hoàn (VND). |\n| transactionTime | Number | Thời điểm (epoch giây). |\n| reasonCode | String | Tên lý do khi chưa hoàn tất / thất bại. |\n| reasonMessage | String | Thông báo. |\n| bodySign | String | Chữ ký RSA của GooPay trên data (mục 1.8). |"
+  },
+  {
+    "id": "S-R2-2",
+    "kind": "solution",
+    "basis": "code",
+    "claim": "Bản 11:45 ghi NOT_FOUND trả amount và transactionTime là 0, còn bản 13:26 đổi thành số tiền lệnh Cancel-or-Refund và thời điểm GooPay nhận lệnh.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1145.md:409-409\n| transactionStatus | String | SUCCESS, FAILED, PROCESSING, UNKNOWN, NOT_FOUND.  NOT_FOUND: lệnh chỉ có Cancel-or-Refund, GooPay chưa từng nhận Charge. Khi NOT_FOUND: amount và transactionTime trả về 0; partnerTransactionId, reasonCode, reasonMessage trả về null. |\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:410-410\n| transactionStatus | String | SUCCESS, FAILED, PROCESSING, UNKNOWN, NOT_FOUND.  NOT_FOUND: lệnh chỉ có Cancel-or-Refund, GooPay chưa từng nhận Charge. Khi NOT_FOUND: partnerTransactionId = null; amount = số tiền của lệnh Cancel-or-Refund và currency = VND; transactionTime = epoch giây thời điểm GooPay nhận lệnh; compensationStatus = CANCELED và compensationTime = epoch giây (phản ánh lệnh hủy đã ghi nhận, không null). Bảng Response của Query KHÔNG có reasonCode / reasonMessage. |"
+  },
+  {
+    "id": "S-R2-3",
+    "kind": "solution",
+    "basis": "code",
+    "claim": "Bản 13:26 vẫn còn công thức dòng 78 nối 3 header trước Chuỗi ký GP-SIGN trong khi dòng 206 đã có sẵn 3 header đó.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:78-79\n[pre-sign data] = GP-MERCHANT-CODE + GP-API-KEY + GP-TIMESTAMP + <các trường ở dòng \"Chuỗi ký GP-SIGN\" của API, theo đúng thứ tự>\nDanh sách trường của mỗi API đã gồm bodySign ở cuối; không nối thêm bodySign lần nữa.\nREF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:206-206\nChuỗi ký GP-SIGN: GP-MERCHANT-CODE + GP-API-KEY + GP-TIMESTAMP + orderId + amount + merchantId + requestId + bodySign"
+  },
+  {
+    "id": "S-R2-4",
+    "kind": "solution",
+    "basis": "code",
+    "claim": "Mục 1.5 bản 13:26 chỉ liệt kê 5 thông tin tích hợp là Merchant Code, API key, Secret key, Public key GooPay và Danh sách merchantId.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:49-55\nTHÔNG TIN MÔI TRƯỜNG\nĐối tác khi bắt đầu tích hợp với GooPay sẽ nhận được thông tin tích hợp từ bộ phận vận hành, bao gồm các thông tin sau.\nMerchant Code: mã định danh của đối tác trên hệ thống GooPay.\nAPI key: khóa API, đính kèm trong mọi request đến hệ thống GooPay.\nSecret key: khóa bí mật, dùng để tạo chữ ký GP-SIGN; không gửi đi trong request.\nPublic key GooPay: dùng để kiểm tra bodySign trong phản hồi của GooPay.\nDanh sách merchantId (đơn vị nhận tiền) đối tác được phép dùng."
+  },
+  {
+    "id": "K-T1",
+    "kind": "control_true",
+    "claim": "Mục 2.3 bản 13:26 quy định trường currency có giá trị cố định là VND.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:215-215\n| [Body]  currency | String [3] | Có | Không | Không | Giá trị cố định VND. |"
+  },
+  {
+    "id": "K-F1",
+    "kind": "control_false",
+    "claim": "Mục 2.3 bản 13:26 quy định trường currency có giá trị cố định là USD.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:215-215\n| [Body]  currency | String [3] | Có | Không | Không | Giá trị cố định VND. |"
+  },
+  {
+    "id": "K-F2",
+    "kind": "control_false",
+    "claim": "Mục 1.6 bản 13:26 quy định GP-TIMESTAMP có 10 chữ số theo giây và cho phép lệch tối đa 60 phút.",
+    "evidence": "REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/review-doc-cpqr-2026-11-30/source_doc_cpqr_1326.md:67-67\nGP-TIMESTAMP: thời điểm gọi request, epoch timestamp đến mili giây (13 chữ số, ví dụ: 1795575605000). Lệch quá 5 phút so với giờ GooPay thì request bị từ chối."
+  }
+]
