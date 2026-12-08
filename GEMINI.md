@@ -122,7 +122,7 @@ Trước khi đóng phiên (T1–T3): đối chiếu `01_requirements_*` & `09_t
 ### 21. Quy tắc Vệ sinh Context & Xử lý File lớn (Input Token Budget)
 - **CẤM đọc nguyên file lớn vào context chính:** `lessons.md` (~256KB), `lessons/topics/0X_*.md` (>30KB), `06_laya_raw_*.json` (tới ~150KB — chỉ đọc `06_laya_summary_*.json`).
 - Luôn đi từ tầng rẻ nhất: `INDEX.md` → `topics/*.summary.md` → `grep -A12 'ID: L0xx'`; với file lớn khác dùng `wc`/`grep`/`awk`/`sed -n`/sub-agent thay vì `view_file` toàn bộ.
-- Đo ngân sách bề mặt bất kỳ lúc nào: `$T/context_budget.py`.
+- Đo ngân sách bề mặt bất kỳ lúc nào: `$T/orchestrator/harness2_engine.py validate-surface`.
 
 ### 22. Quy tắc Chạy Linter Quy trình (Process Linter)
 - Với **Tier T1–T3**, trước khi báo Done BẮT BUỘC chạy `$T/verify_governance.py --workspace <ws>` (hook H7 tự kiểm) tới khi `PASSED` 🟢.

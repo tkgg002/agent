@@ -13,7 +13,7 @@
 ## 2. Mở rộng không phá cũ (Open-Closed)
 - **B-DES-04 (S0)** — Có đổi chữ ký hàm public, đổi tên/kiểu trường struct/JSON/ORM, đổi hành vi mặc định mà code cũ đang gọi không? Phải mở rộng qua hàm mới / option `With*` / builder / tham số optional.
 - **B-DES-05 (S1)** — Thêm loại mới (engine, partner, provider, strategy, type) bằng cách **thêm `if/else`/`switch case` vào bộ điều phối lõi** thay vì thêm 1 implementation mới + đăng ký (Registry/Strategy/Adapter)?
-- **B-DES-06 (S1)** — Diff có nhồi thêm vào **god-file** (vượt ngưỡng LOC trong profile, mặc định 600) thay vì tách file đơn trách nhiệm không? `scope.py` xuất `god_files`.
+- **B-DES-06 (S2/S3; S1 có điều kiện)** — Diff có làm phình **god-file** (`scope.py` xuất `god_files` kèm `loc_before`, `loc_after`, `pre_existing`) không? Phân mức bắt buộc: **`S3`** nếu `pre_existing=true` và diff chỉ bổ sung cùng nhóm trách nhiệm theo cấu trúc sẵn có (ghi nhận tách PR riêng); **`S2`** nếu file mới vượt ngưỡng trong diff; chỉ **`S1`** nếu tạo mới god-file từ đầu hoặc nhồi domain/layer không liên quan vào god-file sẵn có.
 - **B-DES-07 (S2)** — Có duplicate logic đã tồn tại ở nơi khác (copy-paste thay vì tái dùng) không? Có tái dùng nhưng **thiếu field/bước** so với bản gốc không?
 
 ## 3. Trách nhiệm & ranh giới

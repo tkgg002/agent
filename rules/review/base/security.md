@@ -12,7 +12,7 @@
 ## 2. Injection & đầu vào
 - **B-SEC-05 (S0)** — Có nối chuỗi từ input ngoài vào SQL / NoSQL filter / shell command / template / LDAP / regex không? Phải dùng parameterized query / builder / allow-list.
 - **B-SEC-06 (S1)** — Tên bảng, schema, cột, index **động** có được quote/allow-list trước khi ghép vào câu lệnh không?
-- **B-SEC-07 (S1)** — Input từ API/consumer/webhook có được validate kiểu, độ dài, kích thước body, phần tử mảng tối đa trước khi xử lý không?
+- **B-SEC-07 (S1; S2 nếu đã có lớp chắn upstream)** — Input từ API/consumer/webhook có được validate kiểu, độ dài, kích thước body, phần tử mảng tối đa trước khi xử lý không? *(Bắt buộc kiểm giới hạn body/WAF/validation ở gateway hoặc middleware phía trước; nếu upstream đã chặn kích thước/injection và chỉ thiếu cap phòng thủ ở service → hạ `S2`.)*
 - **B-SEC-08 (S1)** — Deserialization (JSON/YAML/XML/BSON) có giới hạn kích thước/độ sâu không? Có nhánh parse "tin tưởng" dữ liệu ngoài không?
 - **B-SEC-09 (S1)** — Path từ input có được chuẩn hoá và chặn traversal (`..`, symlink) không?
 
@@ -27,7 +27,7 @@
 - **B-SEC-15 (S1)** — Key/IV/salt có bị tái sử dụng cứng hoặc hardcode không?
 
 ## 5. Chống lạm dụng & vận hành
-- **B-SEC-16 (S1)** — Endpoint ghi/tốn tài nguyên/gửi OTP có rate limit / throttle / idempotency guard không?
+- **B-SEC-16 (S1; S2 nếu đã có lớp chắn/serialize)** — Endpoint ghi/tốn tài nguyên/gửi OTP có rate limit / throttle / idempotency guard không? *(Phải đánh giá thực tế khả năng lạm dụng theo auth, per-key lock/serialization và giới hạn hạ tầng trước khi kết luận DoS mức `S1`; ca chỉ dư bản ghi trên thao tác đã xác thực & khóa tuần tự → hạ `S2`.)*
 - **B-SEC-17 (S2)** — Dependency mới thêm có nguồn tin cậy, phiên bản pin, không có CVE đã biết không? Lockfile có cập nhật không?
 - **B-SEC-18 (S2)** — Có mở debug endpoint, flag `insecure`, verbose log mức production, hoặc để lại code "tạm" (TODO bypass) không?
 - **B-SEC-19 (S1)** — Có DDL/migration/thay đổi quyền DB chạy trong luồng xử lý runtime (worker/handler) thay vì migration có kiểm soát không?

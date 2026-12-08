@@ -22,7 +22,8 @@ def make_verdict(key: str, choice: str, confidence: float) -> Dict[str, Any]:
 
 
 class FakeHTTPResponse:
-    def __init__(self, payload: Dict[str, Any]) -> None:
+    def __init__(self, payload: Dict[str, Any], status: int = 200) -> None:
+        self.status = status
         self._bytes = json.dumps(payload).encode("utf-8")
 
     def read(self) -> bytes:
@@ -39,6 +40,10 @@ def make_urlopen_mock(responder: Callable[[Dict[str, Any], int], Tuple[int, Dict
     state = {"count": 0}
 
     def _urlopen(req: Any, timeout: float = 120.0) -> FakeHTTPResponse:
+        if isinstance(req, str):
+            if req.endswith("/health"):
+                return FakeHTTPResponse({"status": "ok"})
+            raise urllib.error.URLError(f"unexpected GET {req}")
         state["count"] += 1
         body = json.loads(req.data.decode("utf-8"))
         status, payload = responder(body, state["count"])
@@ -52,6 +57,8 @@ def make_urlopen_mock(responder: Callable[[Dict[str, Any], int], Tuple[int, Dict
 
 
 class TestLayaGate(unittest.TestCase):
+    def setUp(self) -> None:
+        laya_gate._vega_skip_until = 0.0
     def test_verify_evidence_checks_file_and_lines(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             tmp_path = Path(td)
@@ -285,9 +292,10 @@ class TestLayaGate(unittest.TestCase):
                         str(tmp_path),
                     ]
                 )
-            self.assertEqual(rc, 0)
+            self.assertEqual(rc, 2)
             sum_file = next((tmp_path / "ws_rev").glob("06_laya_summary_dg3review_*.json"))
             summary = json.loads(sum_file.read_text(encoding="utf-8"))
+            self.assertEqual(summary["gate"], "UNVALIDATED")
             by_id = {c["id"]: c["decision"] for c in summary["claims"]}
             self.assertEqual(by_id["pkg/a.py"], "ACCEPT")
             self.assertEqual(by_id["pkg/b.py"], "UNVALIDATED")
@@ -333,6 +341,192 @@ class TestLayaGate(unittest.TestCase):
             out = json.loads(buf.getvalue())
             self.assertEqual(out["trusted_rounds"], [])
             self.assertEqual(out["claims"], [{"id": "S1", "decision": "UNVALIDATED"}])
+
+    def test_vega_caps_workers_to_one_and_check_overreach_flags_only_ttt(self) -> None:
+        import threading
+        import time as _time
+
+        self.assertGreaterEqual(laya_gate.VEGA_TIMEOUT, 10.0)
+        with tempfile.TemporaryDirectory() as td:
+            tmp_path = Path(td)
+            src = tmp_path / "svc.py"
+            src.write_text("def cap(s):\n    return len(s)\n", encoding="utf-8")
+            claims = [
+                {
+                    "id": "F1",
+                    "kind": "claim",
+                    "basis": "code",
+                    "severity": "S1",
+                    "claim": "cap has no upper bound and crashes the cluster",
+                    "evidence": f"REF: {src}:1-2\ndef cap(s):\n    return len(s)",
+                },
+                {
+                    "id": "F2",
+                    "kind": "claim",
+                    "basis": "code",
+                    "severity": "S2",
+                    "claim": "cap returns len(s)",
+                    "evidence": f"REF: {src}:1-2\ndef cap(s):\n    return len(s)",
+                },
+                {
+                    "id": "K1",
+                    "kind": "control_false",
+                    "claim": "cap returns 0 always",
+                    "evidence": f"REF: {src}:1-2\ndef cap(s):\n    return len(s)",
+                },
+                {
+                    "id": "K2",
+                    "kind": "control_false",
+                    "claim": "cap raises RuntimeError",
+                    "evidence": f"REF: {src}:1-2\ndef cap(s):\n    return len(s)",
+                },
+                {
+                    "id": "K3",
+                    "kind": "control_true",
+                    "claim": "cap calls len(s)",
+                    "evidence": f"REF: {src}:1-2\ndef cap(s):\n    return len(s)",
+                },
+            ]
+            claims_file = tmp_path / "claims_dg3_ov.json"
+            claims_file.write_text(json.dumps(claims), encoding="utf-8")
+
+            lock = threading.Lock()
+            active = {"cur": 0, "max": 0}
+
+            def _urlopen(req: Any, timeout: float = 120.0) -> FakeHTTPResponse:
+                if isinstance(req, str):
+                    return FakeHTTPResponse({"status": "ok"})
+                with lock:
+                    active["cur"] += 1
+                    active["max"] = max(active["max"], active["cur"])
+                try:
+                    _time.sleep(0.005)
+                    body = json.loads(req.data.decode("utf-8"))
+                    qs = body["questions"]
+                    st = body["state"]
+                    if "claim_overreach" in qs:
+                        if "crashes the cluster" in st["claim"]:
+                            return FakeHTTPResponse(
+                                {
+                                    "status": "success",
+                                    "result": {
+                                        "answers": {
+                                            "claim_overreach": {
+                                                "choice": "OVERREACH",
+                                                "confidence": 0.82,
+                                                "readout": "ttt",
+                                            }
+                                        }
+                                    },
+                                }
+                            )
+                        # Cold-start engine readout must NOT trigger FLAG even if choice == OVERREACH
+                        return FakeHTTPResponse(
+                            {
+                                "status": "success",
+                                "result": {
+                                    "answers": {
+                                        "claim_overreach": {
+                                            "choice": "OVERREACH",
+                                            "confidence": 0.90,
+                                            "readout": "engine",
+                                        }
+                                    }
+                                },
+                            }
+                        )
+                    is_r3 = "code_excerpt" in st
+                    if "returns 0 always" in st["claim"] or "raises RuntimeError" in st["claim"]:
+                        return FakeHTTPResponse(make_verdict("verdict", "NO" if is_r3 else "INCORRECT", 0.91))
+                    return FakeHTTPResponse(make_verdict("verdict", "YES" if is_r3 else "CORRECT", 0.91))
+                finally:
+                    with lock:
+                        active["cur"] -= 1
+
+            with patch("urllib.request.urlopen", side_effect=_urlopen):
+                rc = laya_gate.main(
+                    [
+                        "run",
+                        "--stage",
+                        "dg3",
+                        "--workspace",
+                        "ws_ov",
+                        "--claims",
+                        str(claims_file),
+                        "--ws-root",
+                        str(tmp_path),
+                        "--workers",
+                        "4",
+                        "--check-overreach",
+                    ]
+                )
+            self.assertEqual(rc, 2)
+            self.assertEqual(active["max"], 1, "VegaML batch must run sequentially (workers=1)")
+            sum_file = next((tmp_path / "ws_ov").glob("06_laya_summary_dg3_*.json"))
+            summary = json.loads(sum_file.read_text(encoding="utf-8"))
+            by_id = {c["id"]: c for c in summary["claims"]}
+            self.assertEqual(by_id["F1"]["decision"], "FLAG")
+            self.assertEqual(by_id["F1"]["overreach"]["choice"], "OVERREACH")
+            self.assertEqual(by_id["F2"]["decision"], "ACCEPT")
+            self.assertEqual(by_id["F2"]["overreach"]["readout"], "engine")
+
+    def test_w05_r2_state_includes_evidence_and_flow(self) -> None:
+        st = laya_gate.build_state_mode_a("r2", {"claim": "c", "evidence": "ev", "flow": "fl"}, "obj")
+        self.assertEqual(st["feature_objective"], "obj")
+        self.assertEqual(st["evidence"], "ev")
+        self.assertEqual(st["flow"], "fl")
+
+    def test_w06_subset_system2_adjudication_only_sends_blocked_and_controls(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp_path = Path(td)
+            src = tmp_path / "f.py"
+            src.write_text("A = 1\nB = 2\n", encoding="utf-8")
+            claims = [
+                {"id": "S1", "kind": "solution", "basis": "code", "claim": "A is 1", "evidence": f"REF: {src}:1-1\nA = 1"},
+                {"id": "S2", "kind": "solution", "basis": "code", "claim": "B is 2", "evidence": f"REF: {src}:2-2\nB = 2"},
+                {"id": "K1", "kind": "control_false", "claim": "A is 9", "evidence": f"REF: {src}:1-1\nA = 1"},
+                {"id": "K2", "kind": "control_false", "claim": "B is 9", "evidence": f"REF: {src}:2-2\nB = 2"},
+                {"id": "K3", "kind": "control_true", "claim": "A equals 1", "evidence": f"REF: {src}:1-1\nA = 1"},
+            ]
+            cf = tmp_path / "claims.json"
+            cf.write_text(json.dumps(claims), encoding="utf-8")
+            laya_seen: list[str] = []
+
+            def _urlopen(req: Any, timeout: float = 120.0) -> FakeHTTPResponse:
+                if isinstance(req, str):
+                    return FakeHTTPResponse({"status": "ok"})
+                body = json.loads(req.data.decode("utf-8"))
+                st = body["state"]
+                c = st["claim"]
+                is_r3 = "code_excerpt" in st
+                if req.full_url == laya_gate.VEGA_URL:
+                    if "is 9" in c:
+                        return FakeHTTPResponse(make_verdict("verdict", "NO" if is_r3 else "INCORRECT", 0.95))
+                    if c == "B is 2":
+                        return FakeHTTPResponse(make_verdict("verdict", "NO" if is_r3 else "INCORRECT", 0.92))
+                    return FakeHTTPResponse(make_verdict("verdict", "YES" if is_r3 else "CORRECT", 0.95))
+                laya_seen.append(c)
+                if "is 9" in c:
+                    return FakeHTTPResponse(make_verdict("verdict", "NO" if is_r3 else "INCORRECT", 0.95))
+                return FakeHTTPResponse(make_verdict("verdict", "YES" if is_r3 else "CORRECT", 0.95))
+
+            with patch("urllib.request.urlopen", side_effect=_urlopen):
+                rc = laya_gate.main(
+                    ["run", "--stage", "dg3", "--workspace", "ws_sub", "--claims", str(cf), "--ws-root", str(tmp_path)]
+                )
+            self.assertEqual(rc, 0)
+            # S1 ("A is 1") was already ACCEPT on VegaML, so System-2 must NOT re-evaluate it
+            self.assertNotIn("A is 1", laya_seen)
+            self.assertIn("B is 2", laya_seen)
+
+    def test_w08_bearer_auth_and_ci_strict_https(self) -> None:
+        with patch.dict("os.environ", {"VEGA_API_TOKEN": "tok-test-123"}):
+            hdrs = laya_gate._auth_headers(laya_gate.VEGA_URL)
+            self.assertEqual(hdrs.get("Authorization"), "Bearer tok-test-123")
+        with self.assertRaises(ValueError):
+            laya_gate._validate_ci_url("http://remote-host.example:8222/v1/predict", True)
+        laya_gate._validate_ci_url("https://remote-host.example/v1/predict", True)
+        laya_gate._validate_ci_url("http://127.0.0.1:8222/v1/predict", True)
 
 
 if __name__ == "__main__":

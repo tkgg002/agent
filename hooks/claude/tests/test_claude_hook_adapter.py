@@ -71,6 +71,24 @@ class TestClaudeHookAdapter(unittest.TestCase):
                                              tool_input={"command": "ls -la"}), self.env)
         self.assertEqual(out, {})
 
+    def test_h5_force_ask_db_write_maps_to_ask(self):
+        out = run_hook("pre-tool", self.base(hook_event_name="PreToolUse", tool_name="Bash",
+                                             tool_input={"command": "psql -c 'DELETE FROM orders'"}), self.env)
+        hso = out["hookSpecificOutput"]
+        self.assertEqual(hso["hookEventName"], "PreToolUse")
+        self.assertEqual(hso["permissionDecision"], "ask")
+        self.assertIn("Rule 12", hso["permissionDecisionReason"])
+
+    def test_to_claude_decision_mapping_matrix(self):
+        sys.path.insert(0, str(ADAPTER.parent))
+        import claude_hook_adapter as a
+        self.assertEqual(a.to_claude("pre-tool", {"decision": "ask"}, "PreToolUse"), {})
+        f_out = a.to_claude("pre-tool", {"decision": "force_ask", "reason": "need APPROVE"}, "PreToolUse")
+        self.assertEqual(f_out["hookSpecificOutput"]["permissionDecision"], "ask")
+        self.assertEqual(f_out["hookSpecificOutput"]["permissionDecisionReason"], "need APPROVE")
+        d_out = a.to_claude("pre-tool", {"decision": "deny", "reason": "blocked"}, "PreToolUse")
+        self.assertEqual(d_out["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_h1_boot_injects_context_on_user_prompt(self):
         out = run_hook("user-prompt", self.base(hook_event_name="UserPromptSubmit", prompt="kiểm tra lỗi X"), self.env)
         hso = out["hookSpecificOutput"]

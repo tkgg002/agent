@@ -1,5 +1,0 @@
-# 05. Progress Log — `gp2_5072_review` (Immutable Append-Only)
-
-- [2026-11-18T15:29:40+07:00] [Agent:Gemini 4 Carbon (Medium)] START review (diff-review S1->S6, Propose-Only) cho `centralized-export-service` range `origin/develop(1857993)..origin/feature/GP2-5072-partner-disbursement-export(0a71749)` tại workspace `review-central-export-gp2-5072-2026-11-18`.
-- [2026-11-18T16:03:00+07:00] [Agent:Gemini 4 Carbon (Medium)] GATE PASS: dg0 (`06_laya_summary_dg0_20261118T154553.json`), dg1 (`06_laya_summary_dg1_20261118T160238.json`), dg3 Mode A (`06_laya_summary_dg3_20261118T154737.json` sau khi resolve 2 FLAG), dg3review Mode B (`06_laya_summary_dg3review_20261118T154750.json`); biên lai thực nghiệm `EV-20261118T154133-3880`, `EV-20261118T154251-bdc8`.
-- [2026-11-18T16:03:10+07:00] [Agent:Gemini 4 Carbon (Medium)] DONE review verdict=REQUEST_CHANGES (S0=0, S1=5, S2=3, S3=1) cho `origin/develop(1857993)..origin/feature/GP2-5072-partner-disbursement-export(0a71749)` — xem `review_report_gp2_5072_review.md`, `09_tasks_solution_gp2_5072_review.md` và `audit_report_gp2_5072_review.md` (Propose-Only, không sửa source code, không git push).

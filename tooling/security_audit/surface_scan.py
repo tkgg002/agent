@@ -23,14 +23,23 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (  # noqa: E402
-    load_fintech_keywords,
-    load_security_manifest,
-    mask_secrets,
-    resolve_git_head_sha,
-    safe_write_json,
-)
+if __package__:
+    from .common import (  # noqa: E402
+        load_fintech_keywords,
+        load_security_manifest,
+        mask_secrets,
+        resolve_git_head_sha,
+        safe_write_json,
+    )
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from common import (  # noqa: E402
+        load_fintech_keywords,
+        load_security_manifest,
+        mask_secrets,
+        resolve_git_head_sha,
+        safe_write_json,
+    )
 
 SKIP_DIRS = frozenset(
     {

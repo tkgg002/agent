@@ -7,203 +7,91 @@ Commands:
   laya_gate.py review   --workspace <ws> --repo <repo_path> [--max-rounds 3] [--fencing <fencing.json>]
   laya_gate.py backtest --r1 <raw_r1.json> [--r23 <raw_r2_r3.json>]
 
-Exit codes:
-  0 : PASS
-  2 : BLOCK or NEEDS_RESOLUTION
-  3 : INVALID_INPUT
-  4 : LAYA_DOWN
-
-Core Invariants (Rule #10, ADR-04, ADR-07, ADR-08):
-  - Project-agnostic: zero hardcoded project names, services, or ports.
-  - Verdicts come exclusively from HTTP responses (or explicit backtest files) — NEVER hardcoded.
-  - Ground truth is source code & runtime: every REF: path:start-end is verified against disk.
-  - Every Mode A batch requires >=2 control_false and >=1 control_true claims.
-  - Any round that misses a control with confidence >= 0.5 is disqualified.
-  - Mode B recursive fencing sends a corrupted-diff control alongside the fencing context to
-    detect rubber-stamping.
+Exit codes: 0 PASS | 2 BLOCK or NEEDS_RESOLUTION | 3 INVALID_INPUT | 4 LAYA_DOWN.
+Core Invariants (Rule #10, ADR-04, ADR-07, ADR-08): project-agnostic; HTTP-only verdicts;
+REF: path:start-end verified against disk; >=2 control_false & >=1 control_true per batch.
 """
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import os
-import re
-import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-AGENT_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_WS_ROOT = AGENT_ROOT / "memory" / "workspaces"
-FALLBACK_STATE_ROOT = AGENT_ROOT / ".agents" / "state" / "workspaces"
+_TOOLING_DIR = str(Path(__file__).resolve().parent)
+if _TOOLING_DIR not in sys.path:
+    sys.path.insert(0, _TOOLING_DIR)
+
+from laya_gate_lib import debate as _debate  # noqa: E402
+from laya_gate_lib import evidence as _evidence  # noqa: E402
+from laya_gate_lib import scoring as _scoring  # noqa: E402
+from laya_gate_lib.debate import cmd_backtest, corrupt_diff_for_control  # noqa: E402,F401
+from laya_gate_lib.evidence import (  # noqa: E402,F401
+    AGENT_ROOT, DEFAULT_WS_ROOT, FALLBACK_STATE_ROOT, INLINE_REF_RE, REF_HEADER_RE,
+    _normalize_evidence_str, build_claim_summary, load_and_verify_claims,
+    norm_ws, now_iso, resolve_ref_path, verify_evidence,
+)
+from laya_gate_lib.scoring import (  # noqa: E402,F401
+    BLOCK_CONF, CRIT_3WAY, DEBATE_APPROVE_CONF, DECISIVE_CONF, NEG_CHOICE,
+    OVERREACH_QUESTION, POS_CHOICE, QUESTIONS_MODE_A,
+    build_state_mode_a, check_controls, compute_gate, decide_claim, is_round_trusted,
+)
+
 DEFAULT_URL = "http://127.0.0.1:8200/v1/predict"  # Laya — kept as fallback engine
-# Primary engine: VegaML sidecar (TTT head, mode=auto). Falls back to Laya when /health is not 200.
 VEGA_URL = os.getenv("VEGA_GATE_URL", "http://127.0.0.1:8222/v1/predict")
 LAYA_FALLBACK_URL = os.getenv("LAYA_FALLBACK_URL", DEFAULT_URL)
 GATE_MODE = os.getenv("VEGA_GATE_MODE", "auto")
-# Fail-fast: a Vega predict slower than this (or failing) goes straight to Laya, no retry on Vega
-VEGA_TIMEOUT = float(os.getenv("VEGA_GATE_TIMEOUT", "3"))
-# After a Vega failure skip Vega for this many seconds so later calls do not each wait VEGA_TIMEOUT again
+VEGA_TIMEOUT = float(os.getenv("VEGA_GATE_TIMEOUT", "12"))
+VEGA_COLD_TIMEOUT = float(os.getenv("VEGA_GATE_COLD_TIMEOUT", "30"))
+_VEGA_COLD_EXPLICIT = "VEGA_GATE_COLD_TIMEOUT" in os.environ
 VEGA_COOLDOWN = float(os.getenv("VEGA_GATE_COOLDOWN", "120"))
 _vega_skip_until = 0.0
-
-DECISIVE_CONF = 0.5
-BLOCK_CONF = 0.8
-DEBATE_APPROVE_CONF = 0.95
-
-CRIT_3WAY = {
-    "CORRECT": "The claim is directly and accurately supported by the provided code excerpt and flow.",
-    "INCORRECT": "The claim contradicts the provided code excerpt or states something false about it.",
-    "UNSUPPORTED": "The provided code excerpt does not contain enough information to verify the claim.",
-}
-
-QUESTIONS_MODE_A = {
-    "r1": {
-        "type": "choice",
-        "instructions": (
-            "You are a strict code auditor. Compare the claim against the exact code evidence. "
-            "Choose CORRECT only if the evidence directly proves the claim, INCORRECT if the "
-            "evidence contradicts the claim, or UNSUPPORTED if the evidence is insufficient."
-        ),
-        "criteria": CRIT_3WAY,
-    },
-    "r2": {
-        "type": "choice",
-        "instructions": (
-            "Read the feature_objective, function_workflow, and diff_lines carefully. "
-            "Evaluate whether the claim is CORRECT, INCORRECT, or UNSUPPORTED."
-        ),
-        "criteria": CRIT_3WAY,
-    },
-    "r3": {
-        "type": "choice",
-        "instructions": "Answer strictly YES or NO based solely on the code_excerpt.",
-        "criteria": {
-            "YES": "The claim is true for the code_excerpt shown.",
-            "NO": "The claim is false or not shown in the code_excerpt.",
-        },
-    },
-}
-
-POS_CHOICE = {"r1": "CORRECT", "r2": "CORRECT", "r3": "YES"}
-NEG_CHOICE = {"r1": "INCORRECT", "r2": "INCORRECT", "r3": "NO"}
-
-REF_HEADER_RE = re.compile(r"^REF:\s*(\S+?):(\d+)(?:-(\d+))?\s*$", re.M)
-INLINE_REF_RE = re.compile(r"REF:\s*(\S+?):(\d+)(?:-(\d+))?")
+_vega_warm = False
+_vega_state_lock = threading.Lock()
+_vega_inflight_lock = threading.Lock()
 
 
-def norm_ws(text: str) -> str:
-    return re.sub(r"\s+", " ", text).strip()
+def write_workspace_json(ws_root: Path, workspace: str, filename: str, payload: Any) -> Path:
+    return _evidence.write_workspace_json(ws_root, workspace, filename, payload, fallback_state_root=FALLBACK_STATE_ROOT)
 
 
-def now_iso() -> str:
-    return dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).isoformat(timespec="seconds")
+def find_summary_files(ws_root: Path, workspace: str, stage: str) -> List[Path]:
+    return _evidence.find_summary_files(ws_root, workspace, stage, fallback_state_root=FALLBACK_STATE_ROOT)
 
 
-def resolve_ref_path(raw_path: str, base_dirs: List[Path]) -> Optional[Path]:
-    p = Path(raw_path)
-    if p.is_absolute():
-        return p if p.is_file() else None
-    for base in base_dirs:
-        cand = (base / p).resolve()
-        if cand.is_file():
-            return cand
-    return None
+def _auth_headers(url: str) -> Dict[str, str]:
+    """W08: gắn Authorization: Bearer từ VEGA_API_TOKEN / LAYA_API_TOKEN khi cấu hình cho remote/team."""
+    headers = {"Content-Type": "application/json"}
+    token = os.getenv("VEGA_API_TOKEN", "") if url == VEGA_URL else os.getenv("LAYA_API_TOKEN", "")
+    if token.strip():
+        headers["Authorization"] = f"Bearer {token.strip()}"
+    return headers
 
 
-def _normalize_evidence_str(claim_obj: Dict[str, Any], base_dirs: List[Path]) -> str:
-    ev = claim_obj.get("evidence")
-    items: List[Dict[str, Any]] = []
-    if isinstance(ev, list):
-        str_parts = [x.strip() for x in ev if isinstance(x, str) and x.strip()]
-        if str_parts and not any(isinstance(x, dict) for x in ev):
-            return "\n".join(str_parts)
-        items.extend(x for x in ev if isinstance(x, dict))
-    elif isinstance(ev, dict):
-        items.append(ev)
-    elif isinstance(ev, str) and ev.strip():
-        return ev
-    if not items and claim_obj.get("file") and claim_obj.get("lines"):
-        items.append({"file": claim_obj["file"], "lines": claim_obj["lines"]})
-    if not items:
-        return str(ev or "")
-    out_blocks: List[str] = []
-    for it in items:
-        fpath = str(it.get("file") or it.get("path") or "")
-        lrange = str(it.get("lines") or it.get("line") or "1-1")
-        quote = str(it.get("quote") or it.get("content") or "")
-        if not quote and fpath:
-            target = resolve_ref_path(fpath, base_dirs)
-            if target:
-                m_lr = re.match(r"^(\d+)(?:-(\d+))?$", lrange.strip())
-                if m_lr:
-                    s_ln = int(m_lr.group(1))
-                    e_ln = int(m_lr.group(2) or m_lr.group(1))
-                    flines = target.read_text(encoding="utf-8", errors="ignore").splitlines()
-                    quote = "\n".join(flines[max(0, s_ln - 1) : e_ln])
-        out_blocks.append(f"REF: {fpath}:{lrange}\n{quote}".rstrip())
-    return "\n".join(out_blocks)
-
-
-def verify_evidence(claim_obj: Dict[str, Any], base_dirs: Optional[List[Path]] = None) -> Tuple[bool, str]:
-    """Verify that every REF: path:start-end exists and its quoted lines match the actual file."""
-    bases = base_dirs or [Path.cwd(), AGENT_ROOT, AGENT_ROOT.parent]
-    evidence = _normalize_evidence_str(claim_obj, bases)
-    claim_obj["evidence"] = evidence
-    blocks = re.split(r"(?m)^(?=REF:|DEMO:)", evidence)
-    refs = [b for b in blocks if b.startswith("REF:")]
-    if not refs and claim_obj.get("kind") != "demo":
-        return False, "thiếu REF: <path>:<start>-<end>"
-    for block in refs:
-        lines = block.splitlines()
-        m = REF_HEADER_RE.match(lines[0])
-        if not m:
-            return False, f"sai cú pháp header REF: {lines[0][:80]}"
-        raw_path, start_s, end_s = m.groups()
-        start_line = int(start_s)
-        end_line = int(end_s or start_s)
-        if start_line < 1 or end_line < start_line:
-            return False, f"số dòng không hợp lệ {raw_path}:{start_line}-{end_line}"
-        target = resolve_ref_path(raw_path, bases)
-        if not target:
-            return False, f"không tồn tại file {raw_path}"
-        file_lines = target.read_text(encoding="utf-8", errors="ignore").splitlines()
-        if end_line > len(file_lines):
-            return False, f"vượt quá tổng số dòng ({len(file_lines)}) của {raw_path}:{start_line}-{end_line}"
-        actual_slice = file_lines[start_line - 1 : end_line]
-        actual_norm = {norm_ws(l) for l in actual_slice if norm_ws(l)}
-        actual_joined = norm_ws("\n".join(actual_slice))
-        quoted = [norm_ws(l) for l in lines[1:] if norm_ws(l)]
-        if not quoted:
-            return False, f"REF rỗng (không có dòng trích dẫn) tại {raw_path}:{start_line}-{end_line}"
-        bad = [q for q in quoted if q not in actual_norm and q not in actual_joined]
-        if bad:
-            return False, f"trích dẫn không khớp {raw_path}:{start_line}-{end_line}: {bad[0][:60]}"
-    return True, ""
-
-
-def build_state_mode_a(rnd: str, c: Dict[str, Any], objective: str) -> Dict[str, Any]:
-    if rnd == "r1":
-        return {"claim": c["claim"], "evidence": c.get("evidence", ""), "flow": c.get("flow", "")}
-    if rnd == "r2":
-        return {
-            "feature_objective": objective,
-            "function_workflow": c.get("flow", ""),
-            "diff_lines": c.get("evidence", ""),
-            "claim": c["claim"],
-        }
-    return {"code_excerpt": c.get("evidence", ""), "claim": c["claim"]}
+def _validate_ci_url(url: str, ci_strict: bool) -> None:
+    """W08: ở chế độ --ci-strict, cấm dùng HTTP không mã hóa cho endpoint remote ngoài localhost."""
+    if not ci_strict:
+        return
+    if not url.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]", "https://")):
+        raise ValueError(f"CI-STRICT: remote gate URL must use HTTPS ({url})")
 
 
 def _health_ok(predict_url: str, timeout: float = 3.0) -> bool:
     """Vega exposes /health; Laya does not (404) — only used to probe the primary engine."""
     health = predict_url.rsplit("/v1/", 1)[0] + "/health"
     try:
-        with urllib.request.urlopen(health, timeout=timeout) as r:
+        req: Any = health
+        hdrs = _auth_headers(predict_url)
+        if "Authorization" in hdrs:
+            req = urllib.request.Request(health, headers={"Authorization": hdrs["Authorization"]}, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             if r.status != 200:
                 return False
             raw = r.read().decode("utf-8", errors="ignore").strip()
@@ -216,14 +104,30 @@ def _health_ok(predict_url: str, timeout: float = 3.0) -> bool:
         return False
 
 
-def resolve_gate_url(explicit: Optional[str]) -> str:
+def resolve_gate_url(explicit: Optional[str], no_fallback: bool = False) -> str:
     """--url wins; else Vega if healthy; else Laya with a loud GATE_FALLBACK warning on stderr."""
     if explicit:
         return explicit
     if _health_ok(VEGA_URL):
         return VEGA_URL
+    if no_fallback:
+        raise OSError(f"CI-STRICT/NO-FALLBACK: primary engine unhealthy ({VEGA_URL})")
     print(f"GATE_FALLBACK: {VEGA_URL} unhealthy -> using {LAYA_FALLBACK_URL}", file=sys.stderr)
     return LAYA_FALLBACK_URL
+
+
+def _vega_in_cooldown() -> bool:
+    with _vega_state_lock:
+        return time.monotonic() < _vega_skip_until
+
+
+def _vega_call_timeout() -> float:
+    """Use VEGA_COLD_TIMEOUT on first call (MPS page-in), then VEGA_TIMEOUT once warm."""
+    if _vega_warm:
+        return VEGA_TIMEOUT
+    if _VEGA_COLD_EXPLICIT:
+        return max(VEGA_TIMEOUT, VEGA_COLD_TIMEOUT)
+    return max(VEGA_TIMEOUT, min(VEGA_COLD_TIMEOUT, VEGA_TIMEOUT * 2.5))
 
 
 def post_laya(
@@ -234,29 +138,39 @@ def post_laya(
     retry_wait: float = 5.0,
     timeout: float = 120.0,
     mode: str = GATE_MODE,
+    no_fallback: bool = False,
 ) -> Dict[str, Any]:
-    """Send POST to the decision engine /v1/predict, retrying on HTTP 503 (model cold start).
-
-    "mode" is honoured by VegaML (auto|engine|ttt); Laya's PredictRequest ignores unknown fields.
-    """
-    global _vega_skip_until
+    """Send POST to the decision engine /v1/predict, retrying on HTTP 503 (model cold start)."""
+    global _vega_skip_until, _vega_warm
     payload = {"state": state, "questions": questions, "mode": mode}
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-    if url == VEGA_URL and LAYA_FALLBACK_URL != VEGA_URL:
-        if time.monotonic() < _vega_skip_until:
-            url = LAYA_FALLBACK_URL
-        else:
-            req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
-            try:
-                with urllib.request.urlopen(req, timeout=VEGA_TIMEOUT) as resp:
-                    return json.loads(resp.read().decode("utf-8"))
-            except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
-                _vega_skip_until = time.monotonic() + VEGA_COOLDOWN
-                print(f"GATE_FALLBACK: {VEGA_URL} predict failed in <= {VEGA_TIMEOUT}s ({e}) -> using {LAYA_FALLBACK_URL}", file=sys.stderr)
+    if url == VEGA_URL and LAYA_FALLBACK_URL != VEGA_URL and not no_fallback:
+        with _vega_inflight_lock:
+            with _vega_state_lock:
+                skip = time.monotonic() < _vega_skip_until
+                call_timeout = _vega_call_timeout()
+            if skip:
                 url = LAYA_FALLBACK_URL
+            else:
+                req = urllib.request.Request(url, data=data, headers=_auth_headers(url), method="POST")
+                try:
+                    with urllib.request.urlopen(req, timeout=call_timeout) as resp:
+                        out = json.loads(resp.read().decode("utf-8"))
+                    with _vega_state_lock:
+                        _vega_warm = True
+                    return out
+                except (urllib.error.URLError, TimeoutError, OSError, ValueError) as e:
+                    with _vega_state_lock:
+                        _vega_skip_until = time.monotonic() + VEGA_COOLDOWN
+                        _vega_warm = False
+                    print(
+                        f"GATE_FALLBACK: {VEGA_URL} predict failed in <= {call_timeout}s ({e}) -> using {LAYA_FALLBACK_URL}",
+                        file=sys.stderr,
+                    )
+                    url = LAYA_FALLBACK_URL
     last_err: Optional[Exception] = None
     for attempt in range(retries + 1):
-        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+        req = urllib.request.Request(url, data=data, headers=_auth_headers(url), method="POST")
         try:
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
@@ -274,6 +188,32 @@ def post_laya(
     raise OSError(str(last_err))
 
 
+def check_claim_overreach(
+    url: str,
+    row: Dict[str, Any],
+    retries: int = 6,
+    retry_wait: float = 5.0,
+) -> Dict[str, Any]:
+    """Optional System-1 overreach check; only flags when VegaML TTT head (gold-guarded) fires decisively."""
+    if url != VEGA_URL or _vega_in_cooldown():
+        return {}
+    state = {
+        "claim": row.get("claim", ""),
+        "evidence": row.get("evidence", ""),
+        "severity": str(row.get("severity", "")),
+    }
+    try:
+        raw = post_laya(url, state, OVERREACH_QUESTION, retries=retries, retry_wait=retry_wait, mode="auto")
+    except OSError:
+        return {}
+    ans = (raw.get("result") or {}).get("answers", {}).get("claim_overreach") or {}
+    return {
+        "choice": ans.get("choice"),
+        "confidence": float(ans.get("confidence") or 0.0),
+        "readout": ans.get("readout", "engine"),
+    }
+
+
 def ask_round_mode_a(
     url: str,
     rnd: str,
@@ -281,11 +221,12 @@ def ask_round_mode_a(
     objective: str,
     retries: int = 6,
     retry_wait: float = 5.0,
+    no_fallback: bool = False,
 ) -> Dict[str, Any]:
     st = build_state_mode_a(rnd, claim_obj, objective)
     q = {"verdict": QUESTIONS_MODE_A[rnd]}
     round_mode = GATE_MODE if rnd == "r1" else ("engine" if GATE_MODE == "auto" else GATE_MODE)
-    raw = post_laya(url, st, q, retries=retries, retry_wait=retry_wait, mode=round_mode)
+    raw = post_laya(url, st, q, retries=retries, retry_wait=retry_wait, mode=round_mode, no_fallback=no_fallback)
     ans = (raw.get("result") or {}).get("answers", {}).get("verdict") or {}
     choice = ans.get("choice")
     conf = float(ans.get("confidence") or 0.0)
@@ -295,193 +236,51 @@ def ask_round_mode_a(
             choice, conf = POS_CHOICE[rnd], float(raw.get("confidence") or 0.9)
         elif v_up in ("FAIL", "BLOCK", "INCORRECT", "NO"):
             choice, conf = NEG_CHOICE[rnd], float(raw.get("confidence") or 0.9)
-    return {
-        "choice": choice,
-        "confidence": conf,
-        "raw": raw,
-        "request": {"state": st, "questions": q},
-    }
-
-
-def check_controls(
-    claims: List[Dict[str, Any]], rows: Optional[List[Dict[str, Any]]] = None
-) -> Tuple[bool, List[str], str]:
-    f_cnt = sum(1 for c in claims if str(c.get("kind") or c.get("type") or "").startswith("control_false"))
-    t_cnt = sum(1 for c in claims if str(c.get("kind") or c.get("type") or "").startswith("control_true"))
-    if f_cnt < 2 or t_cnt < 1:
-        return False, [], f"Need >=2 control_false (got {f_cnt}) and >=1 control_true (got {t_cnt})"
-    if rows is None:
-        return True, ["r1", "r2", "r3"], ""
-    trusted = [rnd for rnd in ("r1", "r2", "r3") if is_round_trusted(rows, rnd)]
-    if not trusted:
-        return False, [], "No round passed control calibration"
-    return True, trusted, ""
-
-
-def is_round_trusted(rows: List[Dict[str, Any]], rnd: str) -> bool:
-    """A round is trusted iff:
-    (a) no control claim is answered with the wrong choice at confidence >= DECISIVE_CONF, AND
-    (b) at least one control claim is answered with the expected choice at confidence >= DECISIVE_CONF.
-    """
-    hit_correct = False
-    for r in rows:
-        kind = r.get("kind", "")
-        if not kind.startswith("control_"):
-            continue
-        expected = POS_CHOICE[rnd] if kind == "control_true" else NEG_CHOICE[rnd]
-        v = r.get(rnd) or {}
-        conf = float(v.get("confidence") or 0.0)
-        choice = v.get("choice")
-        if conf >= DECISIVE_CONF and choice != expected:
-            return False
-        if conf >= DECISIVE_CONF and choice == expected:
-            hit_correct = True
-    return hit_correct
-
-
-def decide_claim(row: Dict[str, Any], trusted_rounds: List[str]) -> str:
-    if not row.get("evidence_ok", True):
-        return "BLOCK"
-    if row.get("basis") == "hypothesis":
-        return "HYPOTHESIS"
-    if not trusted_rounds:
-        return "UNVALIDATED"
-    verdicts = [(rnd, row.get(rnd) or {}) for rnd in trusted_rounds]
-    if any(v.get("choice") == NEG_CHOICE[rnd] and float(v.get("confidence") or 0.0) >= BLOCK_CONF for rnd, v in verdicts):
-        return "BLOCK"
-    if any(v.get("choice") == NEG_CHOICE[rnd] and float(v.get("confidence") or 0.0) >= DECISIVE_CONF for rnd, v in verdicts):
-        return "FLAG"
-    if any(v.get("choice") == POS_CHOICE[rnd] and float(v.get("confidence") or 0.0) >= DECISIVE_CONF for rnd, v in verdicts):
-        return "ACCEPT"
-    return "FLAG"
-
-
-def compute_gate(summary: Dict[str, Any]) -> str:
-    decisions = [c["decision"] for c in summary.get("claims", [])]
-    if "BLOCK" in decisions:
-        return "BLOCK"
-    if "UNVALIDATED" in decisions:
-        return "UNVALIDATED"
-    if any(c["decision"] == "FLAG" and not c.get("resolved") for c in summary.get("claims", [])):
-        return "NEEDS_RESOLUTION"
-    return "PASS"
-
-
-def write_workspace_json(ws_root: Path, workspace: str, filename: str, payload: Any) -> Path:
-    """Write JSON to workspace directory; fall back to .agents/state only on sandbox PermissionError."""
-    content = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-    primary_dir = ws_root / workspace
-    try:
-        primary_dir.mkdir(parents=True, exist_ok=True)
-        target = primary_dir / filename
-        target.write_text(content, encoding="utf-8")
-        return target
-    except PermissionError:
-        fb_dir = FALLBACK_STATE_ROOT / workspace
-        fb_dir.mkdir(parents=True, exist_ok=True)
-        target = fb_dir / filename
-        target.write_text(content, encoding="utf-8")
-        return target
-
-
-def find_summary_files(ws_root: Path, workspace: str, stage: str) -> List[Path]:
-    pattern = f"06_laya_summary_{stage}_*.json"
-    found: List[Path] = []
-    for root in (ws_root / workspace, FALLBACK_STATE_ROOT / workspace):
-        try:
-            if root.exists():
-                found.extend(root.glob(pattern))
-        except OSError:
-            continue
-    return sorted(found, key=lambda p: p.name)
+    return {"choice": choice, "confidence": conf, "raw": raw, "request": {"state": st, "questions": q}}
 
 
 def cmd_run(args: argparse.Namespace) -> int:
-    from concurrent.futures import ThreadPoolExecutor
-
-    claims_path = Path(args.claims)
-    if not claims_path.is_file():
-        print(f"INVALID_INPUT: không tìm thấy file claims {claims_path}", file=sys.stderr)
-        return 3
-    try:
-        raw_loaded = json.loads(claims_path.read_text(encoding="utf-8"))
-    except ValueError as e:
-        print(f"INVALID_INPUT: JSON không hợp lệ: {e}", file=sys.stderr)
-        return 3
-    if isinstance(raw_loaded, dict) and isinstance(raw_loaded.get("claims"), list):
-        claims = raw_loaded["claims"]
-    elif isinstance(raw_loaded, list):
-        claims = raw_loaded
-    else:
-        print("INVALID_INPUT: file claims phải là JSON array hoặc object chứa mảng 'claims'", file=sys.stderr)
-        return 3
-    if not claims or not all(isinstance(c, dict) for c in claims):
-        print("INVALID_INPUT: mỗi phần tử trong claims phải là JSON object (dict)", file=sys.stderr)
-        return 3
-    for c in claims:
-        raw_kind = c.get("kind") if c.get("kind") not in (None, "") else c.get("type")
-        ctrl = c.get("control")
-        if raw_kind in (None, ""):
-            if isinstance(ctrl, bool):
-                raw_kind = "control_true" if ctrl else "control_false"
-            elif isinstance(ctrl, str) and ctrl.strip().lower() in ("true", "1", "control_true"):
-                raw_kind = "control_true"
-            elif isinstance(ctrl, str) and ctrl.strip().lower() in ("false", "0", "control_false"):
-                raw_kind = "control_false"
-            elif isinstance(ctrl, str) and ctrl.strip():
-                raw_kind = ctrl.strip()
-            else:
-                raw_kind = "claim"
-        elif isinstance(raw_kind, bool):
-            raw_kind = "control_true" if raw_kind else "control_false"
-        c["kind"] = str(raw_kind).strip()
-    f_cnt = sum(1 for c in claims if c.get("kind", "").startswith("control_false"))
-    t_cnt = sum(1 for c in claims if c.get("kind", "").startswith("control_true"))
-    if f_cnt < 2 or t_cnt < 1:
-        print(
-            f"INVALID_INPUT: cần ≥2 control_false (got {f_cnt}) và ≥1 control_true (got {t_cnt}) trong mỗi batch (calibration_ok=False)",
-            file=sys.stderr,
-        )
-        return 3
-
-    bases = [Path.cwd(), AGENT_ROOT, AGENT_ROOT.parent]
-    rows: List[Dict[str, Any]] = []
-    for c in claims:
-        if c.get("kind", "").startswith("control_"):
-            ev_norm = _normalize_evidence_str(c, bases).strip()
-            if not ev_norm:
-                print(f"INVALID_INPUT: control claim {c.get('id')} thiếu evidence/REF", file=sys.stderr)
-                return 3
-            c["evidence"] = ev_norm
-            ok, why = verify_evidence(c, bases) if c["evidence"].startswith("REF:") else (True, "")
-            if not ok:
-                print(f"INVALID_INPUT: control claim {c.get('id')} sai REF: {why}", file=sys.stderr)
-                return 3
-        else:
-            ok, why = verify_evidence(c, bases)
-        rows.append({**c, "evidence_ok": ok, "evidence_error": why})
+    rc, claims, rows = load_and_verify_claims(Path(args.claims), [Path.cwd(), AGENT_ROOT, AGENT_ROOT.parent])
+    if rc != 0:
+        return rc
 
     explicit_url = args.url
-    args.url = resolve_gate_url(explicit_url)  # Vega :8222 primary, Laya :8200 fallback, --url override
-    workers_n = max(1, int(getattr(args, "workers", 3) or 3))
-    tasks = [(idx, rnd) for idx in range(len(rows)) for rnd in ("r1", "r2", "r3")]
+    ci_strict = bool(getattr(args, "ci_strict", False))
+    no_fallback = bool(getattr(args, "no_fallback", False) or ci_strict)
+    try:
+        args.url = resolve_gate_url(explicit_url, no_fallback=no_fallback)
+        _validate_ci_url(args.url, ci_strict)
+    except ValueError as e:
+        print(f"INVALID_INPUT: {e}", file=sys.stderr)
+        return 3
+    except OSError as e:
+        print(f"LAYA_DOWN: {e}", file=sys.stderr)
+        return 4
 
-    def _eval_batch(target_url: str) -> None:
+    workers_n = max(1, int(getattr(args, "workers", 3) or 3))
+
+    def _eval_batch(target_url: str, row_indices: Optional[List[int]] = None, target_rows: Optional[List[Dict[str, Any]]] = None) -> None:
+        buf = rows if target_rows is None else target_rows
+        idxs = list(range(len(buf))) if row_indices is None else row_indices
+        batch_tasks = [(idx, rnd) for idx in idxs for rnd in ("r1", "r2", "r3")]
+
         def _run_one(item: Tuple[int, str]) -> Tuple[int, str, Dict[str, Any]]:
             idx, rnd = item
             res = ask_round_mode_a(
                 target_url,
                 rnd,
-                rows[idx],
+                buf[idx],
                 args.objective,
                 retries=args.retries,
                 retry_wait=args.retry_wait,
+                no_fallback=no_fallback,
             )
             return idx, rnd, res
 
-        with ThreadPoolExecutor(max_workers=workers_n) as pool:
-            for idx, rnd, res in pool.map(_run_one, tasks):
-                rows[idx][rnd] = res
+        eff_workers = 1 if target_url == VEGA_URL else workers_n
+        with ThreadPoolExecutor(max_workers=eff_workers) as pool:
+            for idx, rnd, res in pool.map(_run_one, batch_tasks):
+                buf[idx][rnd] = res
 
     try:
         _eval_batch(args.url)
@@ -490,176 +289,71 @@ def cmd_run(args: argparse.Namespace) -> int:
         return 4
 
     trusted_rounds = [rnd for rnd in ("r1", "r2", "r3") if is_round_trusted(rows, rnd)]
-    vega_blocked = bool(trusted_rounds) and any(
-        decide_claim(r, trusted_rounds) == "BLOCK"
-        for r in rows
-        if not r.get("kind", "").startswith("control_")
-    )
+    blocked_idxs = [
+        i
+        for i, r in enumerate(rows)
+        if not str(r.get("kind", "")).startswith("control_") and trusted_rounds and decide_claim(r, trusted_rounds) == "BLOCK"
+    ]
+    vega_blocked = bool(blocked_idxs)
+    adjudicated_decisions: Dict[int, str] = {}
     if (
         (not trusted_rounds or vega_blocked)
         and not explicit_url
+        and not no_fallback
         and args.url == VEGA_URL
         and LAYA_FALLBACK_URL != VEGA_URL
-        and time.monotonic() >= _vega_skip_until
+        and not _vega_in_cooldown()
     ):
-        why_fb = "trusted_rounds=[]" if not trusted_rounds else "BLOCK->System2-adjudicate"
-        print(
-            f"GATE_FALLBACK: {VEGA_URL} {why_fb} -> verifying on {LAYA_FALLBACK_URL}",
-            file=sys.stderr,
-        )
+        why_fb = "trusted_rounds=[]" if not trusted_rounds else f"BLOCK->System2-adjudicate({len(blocked_idxs)} claims)"
+        print(f"GATE_FALLBACK: {VEGA_URL} {why_fb} -> verifying on {LAYA_FALLBACK_URL}", file=sys.stderr)
         args.url = LAYA_FALLBACK_URL
         try:
-            _eval_batch(args.url)
+            if not trusted_rounds:
+                _eval_batch(args.url)
+                trusted_rounds = [rnd for rnd in ("r1", "r2", "r3") if is_round_trusted(rows, rnd)]
+            else:
+                # W06: chỉ phúc thẩm tập con {blocked_idxs + controls} trên System-2 để giảm 50-70% độ trễ
+                control_idxs = [i for i, r in enumerate(rows) if str(r.get("kind", "")).startswith("control_")]
+                subset_idxs = sorted(set(blocked_idxs + control_idxs))
+                adj_rows = [dict(r) for r in rows]
+                _eval_batch(args.url, row_indices=subset_idxs, target_rows=adj_rows)
+                adj_trusted = [rnd for rnd in ("r1", "r2", "r3") if is_round_trusted([adj_rows[i] for i in subset_idxs], rnd)]
+                for bi in blocked_idxs:
+                    rows[bi] = adj_rows[bi]
+                    adjudicated_decisions[bi] = decide_claim(adj_rows[bi], adj_trusted)
         except OSError as e:
             print(f"LAYA_DOWN: {e}", file=sys.stderr)
             return 4
-        trusted_rounds = [rnd for rnd in ("r1", "r2", "r3") if is_round_trusted(rows, rnd)]
-    for r in rows:
+
+    for idx, r in enumerate(rows):
         if not r.get("kind", "").startswith("control_"):
-            r["decision"] = decide_claim(r, trusted_rounds)
+            r["decision"] = adjudicated_decisions[idx] if idx in adjudicated_decisions else decide_claim(r, trusted_rounds)
+            if getattr(args, "check_overreach", False) and r["decision"] == "ACCEPT":
+                ov = check_claim_overreach(args.url, r, retries=args.retries, retry_wait=args.retry_wait)
+                if ov:
+                    r["overreach"] = ov
+                    if ov.get("readout") == "ttt" and ov.get("choice") == "OVERREACH" and ov.get("confidence", 0.0) >= DECISIVE_CONF:
+                        r["decision"] = "FLAG"
 
     ts = time.strftime("%Y%m%dT%H%M%S")
     ws_root = Path(args.ws_root)
     stage_norm = "dg1" if args.stage == "dg12" else args.stage
     raw_file = write_workspace_json(ws_root, args.workspace, f"06_laya_raw_{stage_norm}_{ts}.json", rows)
-
-    summary: Dict[str, Any] = {
-        "mode": "claim",
-        "stage": stage_norm,
-        "workspace": args.workspace,
-        "ts": ts,
-        "engine_url": LAYA_FALLBACK_URL if (args.url == VEGA_URL and time.monotonic() < _vega_skip_until) else args.url,
-        "engine_mode": GATE_MODE,
-        "trusted_rounds": trusted_rounds,
-        "raw_file": str(raw_file),
-        "claims": [
-            {
-                "id": r["id"],
-                "kind": r.get("kind", "claim"),
-                "basis": r.get("basis", "code"),
-                "claim": r["claim"],
-                "decision": r["decision"],
-                "resolved": None,
-                "evidence_error": r.get("evidence_error", ""),
-                "rounds": {
-                    rnd: {"choice": r[rnd]["choice"], "confidence": round(r[rnd]["confidence"], 4)}
-                    for rnd in ("r1", "r2", "r3")
-                },
-            }
-            for r in rows
-            if "decision" in r
-        ],
-    }
+    engine_url = LAYA_FALLBACK_URL if (args.url == VEGA_URL and _vega_in_cooldown()) else args.url
+    summary = build_claim_summary(stage_norm, args.workspace, ts, engine_url, GATE_MODE, trusted_rounds, raw_file, rows)
     summary["gate"] = compute_gate(summary)
     sum_file = write_workspace_json(ws_root, args.workspace, f"06_laya_summary_{stage_norm}_{ts}.json", summary)
     summary["summary_file"] = str(sum_file)
     has_demo = any(c.get("kind") == "demo" or str(c.get("id", "")).startswith("D-") for c in claims)
     if args.stage == "dg12" or (args.stage == "dg1" and has_demo):
-        dg2_summary = {**summary, "stage": "dg2"}
-        dg2_file = write_workspace_json(ws_root, args.workspace, f"06_laya_summary_dg2_{ts}.json", dg2_summary)
+        dg2_file = write_workspace_json(ws_root, args.workspace, f"06_laya_summary_dg2_{ts}.json", {**summary, "stage": "dg2"})
         summary["dg2_summary_file"] = str(dg2_file)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
     return 0 if summary["gate"] == "PASS" else 2
 
 
 def cmd_resolve(args: argparse.Namespace) -> int:
-    req_ids = list(dict.fromkeys(x.strip() for x in str(args.id or "").split(",") if x.strip()))
-    if not req_ids or any(rid.upper() == "ALL" for rid in req_ids):
-        print("INVALID_INPUT: cấm dùng --id ALL; bắt buộc liệt kê tường minh từng claim ID đang FLAG", file=sys.stderr)
-        return 3
-
-    ws_root = Path(args.ws_root)
-    summaries = find_summary_files(ws_root, args.workspace, args.stage)
-    if not summaries:
-        print(f"INVALID_INPUT: không tìm thấy summary cho stage {args.stage} trong {args.workspace}", file=sys.stderr)
-        return 3
-    latest_path = summaries[-1]
-    summary = json.loads(latest_path.read_text(encoding="utf-8"))
-    by_id = {c.get("id"): c for c in summary.get("claims", []) if isinstance(c, dict)}
-    missing_ids = [rid for rid in req_ids if rid not in by_id]
-    if missing_ids:
-        print(f"INVALID_INPUT: không tìm thấy claim id={','.join(missing_ids)}", file=sys.stderr)
-        return 3
-    targets = [by_id[rid] for rid in req_ids]
-    if any(tc.get("decision") == "BLOCK" for tc in targets):
-        bad_blk = ",".join(tc["id"] for tc in targets if tc.get("decision") == "BLOCK")
-        print(f"INVALID_INPUT: claim {bad_blk} đang là BLOCK — không được resolve bằng lời, phải sửa và chạy lại", file=sys.stderr)
-        return 2
-    non_flag = [tc["id"] for tc in targets if tc.get("decision") != "FLAG"]
-    if non_flag:
-        print(f"INVALID_INPUT: chỉ được resolve claim đang FLAG (không hợp lệ: {','.join(non_flag)})", file=sys.stderr)
-        return 3
-
-    reason_str = str(getattr(args, "reason", None) or getattr(args, "evidence", None) or "").strip()
-    refs = list(INLINE_REF_RE.finditer(reason_str))
-    if not refs:
-        print("INVALID_INPUT: --reason bắt buộc chứa 'REF: <path>:<line>'", file=sys.stderr)
-        return 3
-    for m in refs:
-        ref_path = resolve_ref_path(m.group(1), [Path.cwd(), AGENT_ROOT, AGENT_ROOT.parent])
-        if not ref_path:
-            print(f"INVALID_INPUT: file trong REF không tồn tại: {m.group(1)}", file=sys.stderr)
-            return 3
-
-    for tc in targets:
-        tc["resolved"] = reason_str
-    summary["gate"] = compute_gate(summary)
-    write_workspace_json(ws_root, args.workspace, latest_path.name, summary)
-
-    synced_dg2 = False
-    if args.stage == "dg1":
-        dg2_cand = latest_path.with_name(latest_path.name.replace("_dg1_", "_dg2_", 1))
-        if not dg2_cand.is_file():
-            dg2_files = find_summary_files(ws_root, args.workspace, "dg2")
-            dg2_cand = dg2_files[-1] if dg2_files else dg2_cand
-        if dg2_cand.is_file():
-            dg2_data = json.loads(dg2_cand.read_text(encoding="utf-8"))
-            req_set = set(req_ids)
-            for c2 in dg2_data.get("claims", []):
-                if isinstance(c2, dict) and c2.get("id") in req_set and c2.get("decision") == "FLAG":
-                    c2["resolved"] = reason_str
-                    synced_dg2 = True
-            if synced_dg2:
-                dg2_data["gate"] = compute_gate(dg2_data)
-                write_workspace_json(ws_root, args.workspace, dg2_cand.name, dg2_data)
-
-    # Append to 04_decisions_*.md in workspace
-    resolved_label = ",".join(tc["id"] for tc in targets)
-    sync_tag = " (DG1+DG2)" if synced_dg2 else ""
-    log_line = f"- [{now_iso()}] [Agent:laya_gate] {args.stage.upper()} {resolved_label} FLAG resolved{sync_tag}: {reason_str}\n"
-    for root in (ws_root / args.workspace, FALLBACK_STATE_ROOT / args.workspace):
-        try:
-            root.mkdir(parents=True, exist_ok=True)
-            decs = sorted(root.glob("04_decisions*.md"))
-            dec_file = decs[-1] if decs else (root / f"04_decisions_{args.workspace}.md")
-            existing = dec_file.read_text(encoding="utf-8") if dec_file.is_file() else "# 04 — Decisions (Append ONLY)\n\n"
-            if not existing.endswith("\n"):
-                existing += "\n"
-            dec_file.write_text(existing + log_line, encoding="utf-8")
-            break
-        except PermissionError:
-            continue
-        except OSError:
-            break
-
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0 if summary["gate"] == "PASS" else 2
-
-
-def corrupt_diff_for_control(diff_text: str) -> str:
-    """Create a deliberately broken variant of a diff chunk to test if Laya is rubber-stamping."""
-    swaps = [
-        ("==", "!="),
-        ("!=", "=="),
-        ("return True", "return False"),
-        ("return False", "return True"),
-        ("return 0", "return 2"),
-        ("if not ", "if "),
-    ]
-    for old, new in swaps:
-        if old in diff_text:
-            return diff_text.replace(old, new, 1)
-    return diff_text + "\n+    raise RuntimeError('CORRUPTED_CONTROL_BUG_INJECTED')\n"
+    return _scoring.resolve_flags(args, agent_root=AGENT_ROOT, fallback_state_root=FALLBACK_STATE_ROOT)
 
 
 def ask_debate_review(
@@ -672,192 +366,14 @@ def ask_debate_review(
     retries: int = 6,
     retry_wait: float = 5.0,
 ) -> Dict[str, Any]:
-    state = {
-        "feature_objective": objective,
-        "filename": filename,
-        "diff_lines": "See full_function_code for diff markers (+/-)",
-        "full_function_code": diff_text[:4000],
-        "function_workflow": workflow,
-    }
-    if not is_fencing:
-        questions = {
-            "review_result": {
-                "type": "choice",
-                "instructions": (
-                    "Đánh giá đoạn code thay đổi này dựa trên toàn bộ context, mục tiêu feature và workflow "
-                    "được cung cấp. Đảm bảo logic an toàn và không bị lặp code."
-                ),
-                "criteria": {
-                    "APPROVE": "Code hoàn toàn hợp lý, an toàn, đã cover edge-case và đúng mục tiêu.",
-                    "REJECT_REDUNDANT": "Code dư thừa, lặp logic.",
-                    "REJECT_LOGIC": "Thiếu an toàn, sai logic, hoặc có rủi ro edge-cases chưa xử lý.",
-                },
-            }
-        }
-    else:
-        questions = {
-            "review_result": {
-                "type": "choice",
-                "instructions": (
-                    "Đọc kĩ ngữ cảnh bào chữa (fencing context) của kĩ sư. Đánh giá xem đoạn code thay đổi "
-                    "này có thực sự vi phạm logic hay không?"
-                ),
-                "criteria": {
-                    "APPROVE": "Code hoàn toàn hợp lý, an toàn, đã cover edge-case và giải thích rào logic hợp lý.",
-                    "REJECT_LOGIC": "Thiếu an toàn, sai logic, hoặc có rủi ro edge-cases chưa xử lý.",
-                },
-            }
-        }
-    raw = post_laya(url, state, questions, retries=retries, retry_wait=retry_wait)
-    ans = raw.get("result", {}).get("answers", {}).get("review_result", {})
-    return {
-        "choice": ans.get("choice"),
-        "confidence": float(ans.get("confidence") or 0.0),
-        "raw": raw,
-    }
+    return _debate.ask_debate_review(
+        url, filename, diff_text, objective, workflow, is_fencing,
+        retries=retries, retry_wait=retry_wait, post_fn=post_laya,
+    )
 
 
 def cmd_review(args: argparse.Namespace) -> int:
-    """Mode B: Laya Agentic Debate (Recursive Fencing with Corrupted-Diff Control)."""
-    if args.diff_file:
-        diff_text = Path(args.diff_file).read_text(encoding="utf-8")
-    else:
-        r = subprocess.run(
-            ["git", "diff", "-U30", "HEAD"],
-            cwd=args.repo,
-            capture_output=True,
-            text=True,
-        )
-        diff_text = r.stdout
-
-    fencing_map: Dict[str, Any] = {}
-    if args.fencing and Path(args.fencing).is_file():
-        fencing_map = json.loads(Path(args.fencing).read_text(encoding="utf-8"))
-
-    chunks = [c for c in diff_text.split("diff --git") if c.strip()]
-    file_records: List[Dict[str, Any]] = []
-    args.url = resolve_gate_url(args.url)  # Vega :8222 primary, Laya :8200 fallback, --url override
-
-    try:
-        for chunk in chunks:
-            first_line = chunk.strip().splitlines()[0]
-            filename = first_line.split("b/")[-1].strip() if "b/" in first_line else "unknown"
-            f_ctx = fencing_map.get(filename, {})
-            base_obj = f_ctx.get("objective") or args.objective
-            base_wf = f_ctx.get("workflow") or args.workflow
-
-            r1 = ask_debate_review(
-                args.url, filename, chunk, base_obj, base_wf, is_fencing=False,
-                retries=args.retries, retry_wait=args.retry_wait,
-            )
-            rec: Dict[str, Any] = {
-                "id": filename,
-                "filename": filename,
-                "round_1": {"choice": r1["choice"], "confidence": round(r1["confidence"], 4)},
-                "fencing_rounds": [],
-            }
-            if r1["choice"] == "APPROVE":
-                rec["decision"] = "ACCEPT"
-            else:
-                fencing_list = f_ctx.get("rounds") or [
-                    {
-                        "objective": f_ctx.get("fencing_objective") or base_obj,
-                        "workflow": f_ctx.get("fencing_workflow") or base_wf,
-                    }
-                ]
-                resolved_by_debate = False
-                rubber_stamped = False
-                for idx in range(min(args.max_rounds - 1, len(fencing_list))):
-                    fc = fencing_list[idx]
-                    real_res = ask_debate_review(
-                        args.url, filename, chunk, fc["objective"], fc["workflow"], is_fencing=True,
-                        retries=args.retries, retry_wait=args.retry_wait,
-                    )
-                    bad_chunk = fc.get("corrupted_diff") or corrupt_diff_for_control(chunk)
-                    ctrl_res = ask_debate_review(
-                        args.url, filename, bad_chunk, fc["objective"], fc["workflow"], is_fencing=True,
-                        retries=args.retries, retry_wait=args.retry_wait,
-                    )
-                    ctrl_approved = ctrl_res["choice"] == "APPROVE" and ctrl_res["confidence"] >= DECISIVE_CONF
-                    rec["fencing_rounds"].append(
-                        {
-                            "round": idx + 2,
-                            "real": {"choice": real_res["choice"], "confidence": round(real_res["confidence"], 4)},
-                            "control_corrupted": {
-                                "choice": ctrl_res["choice"],
-                                "confidence": round(ctrl_res["confidence"], 4),
-                            },
-                            "control_passed": not ctrl_approved,
-                        }
-                    )
-                    if ctrl_approved:
-                        rubber_stamped = True
-                        break
-                    if real_res["choice"] == "APPROVE" and real_res["confidence"] >= DEBATE_APPROVE_CONF:
-                        resolved_by_debate = True
-                        break
-                if resolved_by_debate:
-                    rec["decision"] = "ACCEPT"
-                elif rubber_stamped:
-                    rec["decision"] = "UNVALIDATED"
-                else:
-                    rec["decision"] = "BLOCK"
-            file_records.append(rec)
-    except OSError as e:
-        print(f"LAYA_DOWN: {e}", file=sys.stderr)
-        return 4
-
-    ts = time.strftime("%Y%m%dT%H%M%S")
-    ws_root = Path(args.ws_root)
-    raw_file = write_workspace_json(ws_root, args.workspace, f"06_laya_raw_dg3review_{ts}.json", file_records)
-    summary = {
-        "mode": "debate_review",
-        "stage": "dg3review",
-        "workspace": args.workspace,
-        "ts": ts,
-        "raw_file": str(raw_file),
-        "claims": [
-            {"id": r["id"], "decision": r["decision"], "resolved": None, "round_1": r["round_1"], "fencing_rounds": r["fencing_rounds"]}
-            for r in file_records
-        ],
-    }
-    summary["gate"] = compute_gate(summary)
-    sum_file = write_workspace_json(ws_root, args.workspace, f"06_laya_summary_dg3review_{ts}.json", summary)
-    summary["summary_file"] = str(sum_file)
-    print(json.dumps(summary, ensure_ascii=False, indent=2))
-    return 0 if summary["gate"] == "PASS" else 2
-
-
-def cmd_backtest(args: argparse.Namespace) -> int:
-    """Re-evaluate saved raw JSON files to verify calibration & decision logic deterministically."""
-    r1_data = json.loads(Path(args.r1).read_text(encoding="utf-8"))
-    r23_map: Dict[str, Any] = {}
-    if args.r23 and Path(args.r23).is_file():
-        for item in json.loads(Path(args.r23).read_text(encoding="utf-8")):
-            r23_map[item["id"]] = item
-
-    rows: List[Dict[str, Any]] = []
-    for item in r1_data:
-        cid = item["id"]
-        merged = dict(item)
-        merged.setdefault("evidence_ok", True)
-        if "r1" not in merged and "choice" in merged:
-            merged["r1"] = {"choice": merged["choice"], "confidence": float(merged.get("confidence") or 0.0)}
-        if cid in r23_map:
-            for rnd in ("r2", "r3"):
-                if rnd in r23_map[cid]:
-                    merged[rnd] = r23_map[cid][rnd]
-        rows.append(merged)
-
-    avail = [rnd for rnd in ("r1", "r2", "r3") if all(rnd in r for r in rows)]
-    trusted = [rnd for rnd in avail if is_round_trusted(rows, rnd)]
-    out_claims = []
-    for r in rows:
-        if not r.get("kind", "").startswith("control_"):
-            out_claims.append({"id": r["id"], "decision": decide_claim(r, trusted)})
-    result = {"available_rounds": avail, "trusted_rounds": trusted, "claims": out_claims, "gate": compute_gate({"claims": out_claims})}
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0
+    return _debate.cmd_review(args, resolve_url_fn=resolve_gate_url, post_fn=post_laya, fallback_state_root=FALLBACK_STATE_ROOT)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -873,7 +389,10 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--ws-root", default=str(DEFAULT_WS_ROOT))
     p_run.add_argument("--retries", type=int, default=6)
     p_run.add_argument("--retry-wait", type=float, default=5.0)
-    p_run.add_argument("--workers", type=int, default=3)
+    p_run.add_argument("--workers", type=int, default=3, help="Concurrent requests for Laya (VegaML auto-caps to 1)")
+    p_run.add_argument("--check-overreach", action="store_true", help="Run VegaML TTT claim_overreach guard on ACCEPTed claims")
+    p_run.add_argument("--ci-strict", action="store_true", help="W08: require HTTPS on remote URLs and disable silent fallback")
+    p_run.add_argument("--no-fallback", action="store_true", help="W08: disable fallback from primary engine")
 
     p_res = sub.add_parser("resolve", help="Resolve a FLAG claim with REF: evidence into 04_decisions")
     p_res.add_argument("--workspace", required=True)
@@ -882,9 +401,21 @@ def build_parser() -> argparse.ArgumentParser:
     p_res.add_argument("--reason", "--evidence", dest="reason", required=True)
     p_res.add_argument("--ws-root", default=str(DEFAULT_WS_ROOT))
 
-    p_rev = sub.add_parser("review", help="Run Mode B Agentic Debate Review on git diff -U30")
+    p_rev = sub.add_parser("review", help="Run Mode B Agentic Debate Review on git diff (hunk-windowed)")
     p_rev.add_argument("--workspace", required=True)
     p_rev.add_argument("--repo", default=".")
+    p_rev.add_argument("--base", default="", help="Optional base ref/SHA for MR diff (uses 3-dot merge-base)")
+    p_rev.add_argument("--head", default="HEAD", help="Head ref/SHA when --base is set (default: HEAD)")
+    p_rev.add_argument("--scope", default="", help="Optional scope_*.json to prioritize high-risk Tier-1 files")
+    p_rev.add_argument("--max-files", type=int, default=20, help="Max prioritized files for Mode B (0=unlimited)")
+    p_rev.add_argument("--max-windows", type=int, default=4, help="Max @@ hunk windows per file (<= 3800 chars/window)")
+    p_rev.add_argument("--unified", type=int, default=0, help="Unified diff context lines (0=auto: 12 for --base, 30 for HEAD)")
+    p_rev.add_argument(
+        "--include-tests",
+        action="store_true",
+        default=False,
+        help="Include test files in Mode B debate review (default: skip test files to focus on main code)",
+    )
     p_rev.add_argument("--diff-file", default="")
     p_rev.add_argument("--fencing", default="")
     p_rev.add_argument("--objective", default="Đảm bảo thay đổi an toàn, đúng kiến trúc và không lặp logic")
@@ -898,22 +429,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_bt = sub.add_parser("backtest", help="Backtest calibration on saved raw JSON files")
     p_bt.add_argument("--r1", required=True)
     p_bt.add_argument("--r23", default="")
-
     return p
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-    if args.subcommand == "run":
-        return cmd_run(args)
-    if args.subcommand == "resolve":
-        return cmd_resolve(args)
-    if args.subcommand == "review":
-        return cmd_review(args)
-    if args.subcommand == "backtest":
-        return cmd_backtest(args)
-    return 3
+    args = build_parser().parse_args(argv)
+    dispatch = {"run": cmd_run, "resolve": cmd_resolve, "review": cmd_review, "backtest": cmd_backtest}
+    return dispatch.get(args.subcommand, lambda _a: 3)(args)
 
 
 if __name__ == "__main__":

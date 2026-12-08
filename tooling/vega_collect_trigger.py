@@ -16,7 +16,9 @@ import time
 import urllib.request
 from pathlib import Path
 
-SERVICE_DIR = Path(os.getenv("VEGA_SERVICE_DIR", "/Users/trainguyen/Documents/work/vegaml-service"))
+SERVICE_DIR = Path(
+    os.getenv("VEGA_SERVICE_DIR", str(Path.home() / "Documents" / "work" / "vegaml-service"))
+)
 BASE_URL = os.getenv("VEGA_BASE_URL", "http://127.0.0.1:8222")
 MIN_INTERVAL = float(os.getenv("VEGA_COLLECT_MIN_INTERVAL_SEC", "1800"))
 STATE = Path(os.getenv("AGY_STATE_DIR", "/tmp/agy")) / "vega_collect.last"

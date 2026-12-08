@@ -1,5 +1,0 @@
-# Progress Log — fix-shadow-upsert-varchar25-22001-2026-11-26
-
-- [2026-11-26T13:21:00+07:00] [Agent:Gemini] START S1 Intake (Tier T2): Khởi tạo workspace `fix-shadow-upsert-varchar25-22001-2026-11-26` (suffix `shadow_varchar25_22001`) điều tra lỗi `batch upsert chunk failed: ERROR: value too long for type character varying(25) (SQLSTATE 22001) (fallback persisted 0 rows)`. Đã đọc `GEMINI.md`, `lessons/INDEX.md`, `topics/03_database_and_sql.summary.md` và trích xuất ràng buộc từ L081, L082, L083, L085, L086.
-- [2026-11-26T13:21:05+07:00] [Agent:Gemini] S2 Investigate hoàn tất (read-only): Xác minh điểm phát sinh duy nhất tại `batch_buffer.go:723`, kiểm tra 3 repo `data-hub` + local Docker DB (0 cột `varchar(25)`), cô lập 5 lỗi mã nguồn `F1`–`F5` kèm `file:line`. Chuẩn bị chạy DG0 (`laya_gate.py run --stage dg0`).
-- [2026-11-26T13:25:40+07:00] [Agent:Gemini] DG0 PASS (`06_laya_summary_dg0_20261126T132537.json`, `trusted_rounds: ["r3"]`, 8/8 `ACCEPT`; ghi nhận `GATE_FALLBACK` từ VegaML `:8222` sang Laya `:8200` do predict timeout > 3s). Chuyển sang S3 viết `09_tasks_solution_shadow_varchar25_22001.md`.

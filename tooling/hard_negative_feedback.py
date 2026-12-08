@@ -18,6 +18,8 @@ from typing import Any, Dict, List, Optional
 
 STAGE = "HARD_NEGATIVE_RUNTIME_FAIL"
 FEEDBACK_URL = os.getenv("VEGA_FEEDBACK_URL", "http://127.0.0.1:8222/v1/systemone/feedback")
+# Opt-in only: a shell/test exit != 0 does not prove previously ACCEPTed REF claims are INCORRECT.
+ENABLED = os.getenv("VEGA_HARD_NEGATIVE_ENABLED", "0").strip().lower() in ("1", "true", "yes")
 
 
 def latest_summary(ws_dir: Path) -> Optional[Path]:
@@ -74,8 +76,16 @@ def post_hard_negatives(items: List[Dict[str, Any]], url: str = FEEDBACK_URL, ti
     return {"stage": STAGE, "url": url, "candidates": len(items), "sent": sent, "error": err}
 
 
-def feed_runtime_fail(ws_dir: Path, ev_id: str, url: str = FEEDBACK_URL) -> Dict[str, Any]:
-    """One call for evidence_run.py: collect + post; always returns a dict, never raises."""
+def feed_runtime_fail(
+    ws_dir: Path,
+    ev_id: str,
+    url: str = FEEDBACK_URL,
+    enabled: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """One call for evidence_run.py: opt-in only (VEGA_HARD_NEGATIVE_ENABLED=1); always returns a dict, never raises."""
+    active = ENABLED if enabled is None else bool(enabled)
+    if not active:
+        return {"stage": STAGE, "url": url, "candidates": 0, "sent": 0, "skipped": "disabled_by_default", "error": ""}
     try:
         items = collect_hard_negatives(ws_dir, ev_id)
         if not items:

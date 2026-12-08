@@ -1,3 +1,0 @@
-# Gap Analysis
-
-- Pending.

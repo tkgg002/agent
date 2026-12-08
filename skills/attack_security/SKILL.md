@@ -17,13 +17,14 @@ description: >-
 
 ## 1. Khi nào sử dụng
 - Khi User yêu cầu đóng vai attacker rà soát mã nguồn Fintech, lập kịch bản tấn công / tìm điểm gãy luồng tiền, kiểm toán bảo mật toàn repo hoặc một phân hệ trước go-live/pentest (`/attack_security`).
-- Tạo hoặc chọn workspace `sec-attack-<scope>-<YYYYMMDD>` (`tier: Audit` hoặc `T2`), luôn xuất file vật lý — **cấm trả lời chay trên chat**.
+- Tạo hoặc chọn workspace `sec-attack-<scope>-<YYYYMMDD>` với frontmatter `tier: T1`, `mode: read_only_report_only`, `skill: attack_security` trong `01_requirements_<suffix>.md` (khớp `verify_governance.py` vì không tạo `09_tasks_solution`/`audit_report`), luôn xuất file vật lý — **cấm trả lời chay trên chat**.
 
 ## 2. Rào chắn Vận hành Bắt buộc (Hard Guardrails)
 1. **Chỉ đọc & Báo cáo (Read-Only, Report-Only):** Tuyệt đối KHÔNG sửa bất kỳ file nào trong repo mục tiêu; KHÔNG sinh mã khai thác thực thi, payload tấn công trực tiếp (SQLi/XSS/RCE sống), lệnh `curl`/`wget` bắn vào hệ thống, hay hướng dẫn chạy công cụ tấn công tự động.
 2. **Chống suy diễn (Evidence-Driven):** Mọi `FINDING-ID` (`FSEC-001`, ...) bắt buộc có `REF: <path>:<line|start-end>` tồn tại thật trên đĩa, luồng gọi hàm (`call_flow`) thực tế và khối **`attack_scenario` có cấu trúc** ở mức luồng kiến trúc/nghiệp vụ. Không báo cáo lý thuyết chung chung nếu không chỉ ra điểm chạm trong code.
 3. **Rule #20 Masking:** Mọi bí mật/PII thấy trong repo (API key, DB URI, PAN, OTP, token) phải mask (`***`, `****1234`) trước khi ghi vào JSON hoặc báo cáo.
 4. **Neo commit (`head_sha`):** Luôn ghi `head_sha` từ `surface_scan.py` vào `findings_<suffix>.json` để `/review_security` đối chiếu chống lệch số dòng.
+5. **Chống cắt cụt Subagent & Quét chéo Đa cổng (Lossless Synthesis & Cross-Gateway Parity):** Khi phân công nhiều subagent cho audit đa kho, mỗi subagent **bắt buộc ghi chi tiết findings vào `<ws>/subagent_<slice>.md` (hoặc `.json`)** và chỉ trả bảng chỉ mục + đường dẫn tệp (cấm dồn báo cáo lớn vào tin nhắn trả lời). Nếu phản hồi bị `<truncated>`, Coordinator bắt buộc đọc tệp hoặc gọi `send_message` lấy đủ 100% và đối soát `count` 1-1 — **cấm bỏ sót âm thầm** (mọi mục loại bỏ phải ghi minh bạch vào mục `Dropped`). Với mỗi action backend có lỗ hổng, bắt buộc quét chéo toàn bộ gateway/entrypoint trong phạm vi để phát hiện bề mặt phơi bày song song và đọc tới tầng model/crypto/DB sink trước khi chốt severity.
 
 ## 3. Input
 | Tham số | Bắt buộc | Ghi chú |

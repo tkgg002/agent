@@ -1,5 +1,0 @@
-# 04 — Decisions (Append ONLY)
-
-- [2026-11-30T10:33:23+07:00] [Agent:laya_gate] DG1 D-BEHAV-01 FLAG resolved (DG1+DG2): Verified directly in S3 design spec: surface_scan.py records head_sha and classifies async_workers_consumers (Kafka, NATS/JetStream, RabbitMQ/SQS, cron, SQL triggers/migrations). REF: /Users/trainguyen/Documents/work/agent/memory/workspaces/skill-fintech-security-pair-2026-11-30/09_tasks_solution_fintech_security_skills.md:264-273
-- [2026-11-30T10:56:01+07:00] [Agent:laya_gate] DG3 AUD-02 FLAG resolved: Reproduced at runtime (EV-20261130T105336-0f2b PROBE_4): attack_sha='NO_GIT' bypassed git HEAD check on real git repo because condition skips when attack_sha.upper() == 'NO_GIT'. REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/handoff_check.py:259-272
-- [2026-11-30T10:56:08+07:00] [Agent:laya_gate] DG3 AUD-05 FLAG resolved: Reproduced at runtime (EV-20261130T105336-0f2b PROBE_7): finding_id='BAD-ID' was silently excluded by comprehension filter without R0 error. REF: /Users/trainguyen/Documents/work/agent/tooling/security_audit/handoff_check.py:274-278

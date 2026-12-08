@@ -32,6 +32,17 @@ MAX_INDEX_BYTES = 15000
 MAX_SUMMARY_BYTES = 8000  # per topics/*.summary.md (Tier 2) — keeps a domain lookup ~1-3k tokens
 MAX_ENTRY_LINES = 12
 SUMMARY_SUFFIX = ".summary.md"
+SUMMARY_SINGLE_RUNGS: Tuple[Tuple[int, int, int], ...] = (
+    (70, 150, 60),
+    (60, 110, 48),
+    (52, 80, 40),
+)
+SUMMARY_SHARD_RUNGS: Tuple[Tuple[int, int, int], ...] = (
+    (60, 110, 48),
+    (52, 80, 40),
+    (40, 40, 24),
+    (24, 24, 16),
+)
 
 TOPICS: List[Tuple[str, str, str, re.Pattern[str]]] = [
     (
@@ -100,8 +111,8 @@ REQUIRED_BULLETS: Tuple[str, ...] = (
 )
 LOCAL_PATH_LEAK_RE = re.compile(r"/Users/\w+/Documents/work/", re.I)
 
-# G-08: lesson tripwire fields (máy đọc được) — ID ổn định, Trigger regex, Check tiền điều kiện, Require bằng chứng tuỳ chọn.
-TRIP_FIELD_RE = re.compile(r"^- \*\*(ID|Trigger|Check|Require):\*\*\s*(.+?)\s*$", re.M)
+# G-08: lesson tripwire fields (máy đọc được) — ID, Trigger, Check, Require/Forbid/Ext tuỳ chọn.
+TRIP_FIELD_RE = re.compile(r"^- \*\*(ID|Trigger|Check|Require|Forbid|Ext):\*\*\s*(.+?)\s*$", re.M)
 TRIP_REQUIRED = ("id", "trigger", "check")
 
 
@@ -145,32 +156,46 @@ def validate_global_hygiene(entries: List["LessonEntry"]) -> None:
             )
 
 
-def parse_tripwire(entry: "LessonEntry") -> Optional[Dict[str, str]]:
+def parse_tripwire(entry: "LessonEntry") -> Optional[Dict[str, object]]:
     fields = {k.lower(): v for k, v in TRIP_FIELD_RE.findall(entry.raw_block)}
-    if not fields:
+    # A plain lesson carrying only an `- **ID:**` reference (per Rule #0) without any
+    # tripwire fields (`trigger`/`check`/`require`/`forbid`/`ext`) is not a tripwire.
+    if not fields or set(fields.keys()) == {"id"}:
         return None
     missing = [k for k in TRIP_REQUIRED if not fields.get(k)]
     if missing:
         raise RuntimeError(f"Tripwire thiếu {missing} tại lessons.md:L{entry.line_no}")
-    for key in ("trigger", "require"):
+    for key in ("trigger", "require", "forbid"):
         if fields.get(key):
             try:
                 re.compile(fields[key])
             except re.error as exc:
                 raise RuntimeError(f"Tripwire {key} regex lỗi tại lessons.md:L{entry.line_no}: {exc}") from exc
-    return {k: fields[k] for k in ("id", "trigger", "check", "require") if fields.get(k)}
+    out: Dict[str, object] = {
+        k: fields[k] for k in ("id", "trigger", "check", "require", "forbid") if fields.get(k)
+    }
+    if fields.get("ext"):
+        exts = [
+            e.strip().lower() if e.strip().startswith(".") else f".{e.strip().lower()}"
+            for e in fields["ext"].split(",")
+            if e.strip()
+        ]
+        if exts:
+            out["ext"] = exts
+    return out
 
 
-def build_tripwires(entries: List["LessonEntry"]) -> List[Dict[str, str]]:
-    trips: List[Dict[str, str]] = []
+def build_tripwires(entries: List["LessonEntry"]) -> List[Dict[str, object]]:
+    trips: List[Dict[str, object]] = []
     seen: Dict[str, int] = {}
     for e in entries:
         t = parse_tripwire(e)
         if not t:
             continue
-        if t["id"] in seen:
-            raise RuntimeError(f"Tripwire ID trùng {t['id']} tại lessons.md:L{seen[t['id']]} và L{e.line_no}")
-        seen[t["id"]] = e.line_no
+        tid = str(t["id"])
+        if tid in seen:
+            raise RuntimeError(f"Tripwire ID trùng {tid} tại lessons.md:L{seen[tid]} và L{e.line_no}")
+        seen[tid] = e.line_no
         trips.append(t)
     return trips
 
@@ -270,27 +295,93 @@ def parse_lessons(source_text: str) -> List[LessonEntry]:
     return entries
 
 
-def render_summary(code: str, desc: str, fname: str, bucket: List[LessonEntry]) -> str:
-    """Render a Tier-2 summary table, shrinking the gist budget until it fits MAX_SUMMARY_BYTES."""
-    header = [
-        f"# {code} SUMMARY: {desc}",
-        f"> **{len(bucket)}** bài học, mỗi dòng 1 bài. Đọc file này TRƯỚC; chỉ mở bài đầy đủ khi cần:",
+def _summary_header(code: str, desc: str, fname: str, count: int, part_info: str = "") -> List[str]:
+    suffix = f" ({part_info})" if part_info else ""
+    return [
+        f"# {code} SUMMARY: {desc}{suffix}",
+        f"> **{count}** bài học, mỗi dòng 1 bài. Đọc file này TRƯỚC; chỉ mở bài đầy đủ khi cần:",
         f"> `grep -A12 'ID: L0xx' memory/global/lessons/topics/{fname}`",
         "",
         "| ID | Bài học | Khi nào trúng (Global Pattern) | Tags |",
         "| :--- | :--- | :--- | :--- |",
     ]
-    out = ""
-    for title_max, gist_max, tags_max in ((70, 150, 60), (60, 110, 48), (52, 80, 40), (44, 56, 32), (40, 40, 24)):
-        rows = [
-            f"| `L{e.idx:03d}` | {concise_label(e.title, max_chars=title_max)} "
-            f"| {pattern_gist(e.raw_block, max_chars=gist_max)} | {entry_tags(e.raw_block, max_chars=tags_max)} |"
-            for e in bucket
-        ]
+
+
+def _summary_row(entry: LessonEntry, title_max: int, gist_max: int, tags_max: int) -> str:
+    return (
+        f"| `L{entry.idx:03d}` | {concise_label(entry.title, max_chars=title_max)} "
+        f"| {pattern_gist(entry.raw_block, max_chars=gist_max)} | {entry_tags(entry.raw_block, max_chars=tags_max)} |"
+    )
+
+
+def render_summary_parts(
+    code: str,
+    desc: str,
+    fname: str,
+    bucket: List[LessonEntry],
+    max_bytes: int = MAX_SUMMARY_BYTES,
+) -> List[Tuple[str, str, List[LessonEntry], str]]:
+    """Render Tier-2 summary as 1 file if it fits max_bytes cleanly, else auto-shard into _p1/_p2/... parts."""
+    base_name = fname.replace(".md", SUMMARY_SUFFIX)
+    if not bucket:
+        out = "\n".join(_summary_header(code, desc, fname, 0)).rstrip() + "\n"
+        return [(code, base_name, [], out)]
+
+    for t_max, g_max, tag_max in SUMMARY_SINGLE_RUNGS:
+        header = _summary_header(code, desc, fname, len(bucket))
+        rows = [_summary_row(e, t_max, g_max, tag_max) for e in bucket]
         out = "\n".join(header + rows).rstrip() + "\n"
-        if len(out.encode("utf-8")) < MAX_SUMMARY_BYTES:
+        if len(out.encode("utf-8")) < max_bytes:
+            return [(code, base_name, bucket, out)]
+
+    worst_id = f"L{max(999, max(e.idx for e in bucket)):03d}"
+    worst_part = f"Part {len(bucket)}/{len(bucket)} | {worst_id}–{worst_id}"
+    worst_hdr_bytes = len(("\n".join(_summary_header(code, desc, fname, len(bucket), worst_part)) + "\n").encode("utf-8"))
+
+    chosen_rung: Optional[Tuple[int, int, int]] = None
+    for rung in SUMMARY_SHARD_RUNGS:
+        t_max, g_max, tag_max = rung
+        if all(
+            worst_hdr_bytes + len((_summary_row(e, t_max, g_max, tag_max) + "\n").encode("utf-8")) < max_bytes
+            for e in bucket
+        ):
+            chosen_rung = rung
             break
-    return out
+    if chosen_rung is None:
+        raise RuntimeError(f"{base_name}: single summary row exceeds limit {max_bytes} bytes")
+
+    t_max, g_max, tag_max = chosen_rung
+    chunks: List[List[LessonEntry]] = []
+    cur_entries: List[LessonEntry] = []
+    cur_bytes = worst_hdr_bytes
+    for e in bucket:
+        row_bytes = len((_summary_row(e, t_max, g_max, tag_max) + "\n").encode("utf-8"))
+        if cur_entries and cur_bytes + row_bytes >= max_bytes:
+            chunks.append(cur_entries)
+            cur_entries = [e]
+            cur_bytes = worst_hdr_bytes + row_bytes
+        else:
+            cur_entries.append(e)
+            cur_bytes += row_bytes
+    if cur_entries:
+        chunks.append(cur_entries)
+
+    total = len(chunks)
+    stem = fname[:-3] if fname.endswith(".md") else fname
+    parts: List[Tuple[str, str, List[LessonEntry], str]] = []
+    for idx, ch in enumerate(chunks, 1):
+        id_range = f"L{ch[0].idx:03d}–L{ch[-1].idx:03d}"
+        header = _summary_header(code, desc, fname, len(ch), f"Part {idx}/{total} | {id_range}")
+        rows = [_summary_row(e, t_max, g_max, tag_max) for e in ch]
+        out = "\n".join(header + rows).rstrip() + "\n"
+        parts.append((f"{code}.{idx}", f"{stem}_p{idx}{SUMMARY_SUFFIX}", ch, out))
+    return parts
+
+
+def render_summary(code: str, desc: str, fname: str, bucket: List[LessonEntry]) -> str:
+    """Backward-compatible single-summary renderer."""
+    parts = render_summary_parts(code, desc, fname, bucket)
+    return parts[0][3]
 
 
 def render_outputs(entries: List[LessonEntry]) -> Tuple[str, Dict[str, str]]:
@@ -299,6 +390,7 @@ def render_outputs(entries: List[LessonEntry]) -> Tuple[str, Dict[str, str]]:
         by_topic[e.topic_code].append(e)
 
     topic_files: Dict[str, str] = {}
+    routing_rows: List[Tuple[str, str, int, str]] = []
     for code, fname, desc, _ in TOPICS:
         bucket = by_topic[code]
         parts = [
@@ -313,7 +405,15 @@ def render_outputs(entries: List[LessonEntry]) -> Tuple[str, Dict[str, str]]:
         topic_files[fname] = "\n".join(parts).rstrip() + "\n"
 
         # Tier 2: one line per lesson so a domain lookup costs ~1-3k tokens instead of ~50k.
-        topic_files[fname.replace(".md", SUMMARY_SUFFIX)] = render_summary(code, desc, fname, bucket)
+        summary_parts = render_summary_parts(code, desc, fname, bucket)
+        for pcode, summary_name, chunk, content in summary_parts:
+            topic_files[summary_name] = content
+            row_desc = (
+                f"{desc} (`L{chunk[0].idx:03d}`–`L{chunk[-1].idx:03d}`)"
+                if len(summary_parts) > 1 and chunk
+                else desc
+            )
+            routing_rows.append((pcode, summary_name, len(chunk), row_desc))
 
     idx_lines = [
         "# 🧭 LESSONS INDEX (3-Tier Memory Map)",
@@ -326,9 +426,8 @@ def render_outputs(entries: List[LessonEntry]) -> Tuple[str, Dict[str, str]]:
         "| Mã | Tier 2 — đọc file này | Số lượng | Khi nào cần đọc |",
         "| :--- | :--- | :---: | :--- |",
     ]
-    for code, fname, desc, _ in TOPICS:
-        summary_name = fname.replace(".md", SUMMARY_SUFFIX)
-        idx_lines.append(f"| `{code}` | `topics/{summary_name}` | {len(by_topic[code])} | {desc} |")
+    for pcode, summary_name, count, row_desc in routing_rows:
+        idx_lines.append(f"| `{pcode}` | `topics/{summary_name}` | {count} | {row_desc} |")
 
     idx_lines.extend(
         [
@@ -345,7 +444,7 @@ def render_outputs(entries: List[LessonEntry]) -> Tuple[str, Dict[str, str]]:
             f"Danh mục `L001`–`L{len(entries):03d}` nằm trong các file Tier 2 ở mục 1 (mỗi bài 1 dòng kèm"
             " Global Pattern + Tags). Khi đã biết ID, lấy nguyên bản 5 trường bằng:",
             "```bash",
-            "grep -A12 'ID: L0xx' /Users/trainguyen/Documents/work/agent/memory/global/lessons/topics/*.md",
+            "grep -A12 'ID: L0xx' memory/global/lessons/topics/*.md",
             "```",
         ]
     )
@@ -368,6 +467,10 @@ def _write_bundle(
     (target_dir / "INDEX.md").write_text(index_md, encoding="utf-8")
     for fname, content in topic_files.items():
         (topics_dir / fname).write_text(content, encoding="utf-8")
+    expected = set(topic_files.keys())
+    for stale in topics_dir.glob("*.md"):
+        if stale.name not in expected:
+            stale.unlink()
     (target_dir / "tripwires.json").write_text(
         json.dumps(tripwires or [], ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
     )
@@ -387,20 +490,10 @@ def build_index(
     index_md, topic_files = render_outputs(entries)
     tripwires = build_tripwires(entries)
 
-    try:
-        _write_bundle(out_dir, index_md, topic_files, tripwires)
-    except PermissionError:
-        fallback_dir = AGENT_ROOT / ".agents" / "lessons_index"
-        _write_bundle(fallback_dir, index_md, topic_files, tripwires)
-
-    after_text = source_path.read_text(encoding="utf-8")
-    after_lines = len(after_text.splitlines())
-    if before_lines != after_lines or before_text != after_text:
-        raise RuntimeError("CRITICAL: lessons.md was modified during build_index!")
-
     # Tier 2 rows (`| `L0xx` | ...`) replace the old flat INDEX catalogue as the per-lesson listing.
+    # Validate 100% BEFORE writing to disk so failures never leave broken artifacts behind.
     summary_entry_count = sum(
-        sum(1 for line in content.splitlines() if re.match(r"^\|\s+`L\d{3}`\s+\|", line))
+        sum(1 for line in content.splitlines() if re.match(r"^\|\s+`L\d{3,}`\s+\|", line))
         for name, content in topic_files.items()
         if name.endswith(SUMMARY_SUFFIX)
     )
@@ -425,6 +518,17 @@ def build_index(
     for name, size in summary_bytes.items():
         if size >= MAX_SUMMARY_BYTES:
             raise RuntimeError(f"{name} size {size} exceeds limit {MAX_SUMMARY_BYTES} bytes")
+
+    try:
+        _write_bundle(out_dir, index_md, topic_files, tripwires)
+    except PermissionError:
+        fallback_dir = AGENT_ROOT / ".agents" / "lessons_index"
+        _write_bundle(fallback_dir, index_md, topic_files, tripwires)
+
+    after_text = source_path.read_text(encoding="utf-8")
+    after_lines = len(after_text.splitlines())
+    if before_lines != after_lines or before_text != after_text:
+        raise RuntimeError("CRITICAL: lessons.md was modified during build_index!")
 
     return {
         "source_lines": after_lines,

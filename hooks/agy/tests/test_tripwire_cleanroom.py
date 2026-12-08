@@ -327,6 +327,59 @@ class TestTripwireAndCleanRoom(unittest.TestCase):
         ]
         self.assertEqual(agy_guard.contaminated_clean_room_reads(sub_st, [str(legacy)]), [str(legacy)])
 
+    def test_clean_room_h4a_supports_edit_file_target_replacement(self) -> None:
+        ws = self.ws_root / "cr-edit-file"
+        ws.mkdir(parents=True, exist_ok=True)
+        (ws / "01_requirements_cr.md").write_text(
+            "tier: T2\nmode: clean-room\nclean_room_forbidden_sources: legacy/old.py\n",
+            encoding="utf-8",
+        )
+        (ws / "08_tasks_cr.md").write_text("- [ ] T1\n", encoding="utf-8")
+        (ws / "05_progress_cr.md").write_text("- [2026-12-07T10:00:00+07:00] [Agent:Test] START\n", encoding="utf-8")
+        sol = ws / "09_tasks_solution_cr.md"
+        sol.write_text(
+            "# 09 Solution\n## Clean-Room Approved Spec\n- R1: Return HTTP 200 — REF: app/api.py:10-20\n\n## Notes\nOld note\n",
+            encoding="utf-8",
+        )
+        tr = self._tr(
+            [
+                {"type": "USER_INPUT", "content": "update spec"},
+                {"tool_calls": [{"name": "edit_file", "args": {"Path": str(ws / "05_progress_cr.md")}}]},
+            ]
+        )
+        # Updating a non-spec section with edit_file (Target/Replacement) must preserve existing Clean-Room Spec
+        res_ok = agy_guard.handle_pre_write(
+            {
+                "transcriptPath": tr,
+                "toolCall": {
+                    "name": "edit_file",
+                    "args": {"Path": str(sol), "Target": "Old note", "Replacement": "Updated note"},
+                },
+            },
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+        )
+        self.assertNotEqual(res_ok.get("decision"), "deny")
+
+        # Removing REF: inside Clean-Room Approved Spec via edit_file must still be denied
+        res_bad = agy_guard.handle_pre_write(
+            {
+                "transcriptPath": tr,
+                "toolCall": {
+                    "name": "edit_file",
+                    "args": {
+                        "Path": str(sol),
+                        "Target": "- R1: Return HTTP 200 — REF: app/api.py:10-20",
+                        "Replacement": "- R1: Return HTTP 200 without ref",
+                    },
+                },
+            },
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+        )
+        self.assertEqual(res_bad.get("decision"), "deny")
+        self.assertIn("Clean-Room Spec", res_bad.get("reason", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,13 +8,10 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 AGENT_ROOT = HERE.parents[1]
-SA_DIR = AGENT_ROOT / "tooling" / "security_audit"
-sys.path.insert(0, str(SA_DIR))
-sys.path.insert(0, str(AGENT_ROOT))
+if str(AGENT_ROOT) not in sys.path:
+    sys.path.insert(0, str(AGENT_ROOT))
 
-import common  # noqa: E402
-import handoff_check  # noqa: E402
-import surface_scan  # noqa: E402
+from tooling.security_audit import common, handoff_check, surface_scan  # noqa: E402
 from tooling.orchestrator import harness2_engine as h2  # noqa: E402
 
 

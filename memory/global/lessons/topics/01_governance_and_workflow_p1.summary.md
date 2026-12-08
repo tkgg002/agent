@@ -1,0 +1,34 @@
+# T1 SUMMARY: Governance, Brain/Muscle, Workspace & Process Discipline (Part 1/3 | L001–L040)
+> **28** bài học, mỗi dòng 1 bài. Đọc file này TRƯỚC; chỉ mở bài đầy đủ khi cần:
+> `grep -A12 'ID: L0xx' memory/global/lessons/topics/01_governance_and_workflow.md`
+
+| ID | Bài học | Khi nào trúng (Global Pattern) | Tags |
+| :--- | :--- | :--- | :--- |
+| `L001` | Forbid Zero-Caller Wrappers And Unchecked Heavy Local Model… | Khi gặp tệp thử nghiệm cũ còn sót lại trong kho mã nguồn [A] trên máy có giới hạn RAM vật lý [B], nếu Tác nhâ… | #governance #simplicity-first #no-dead-code #me… |
+| `L002` | No Half-Wired Fixes, Parallel Call-Site Parity & Zero Gate… | Khi xử lý tập nợ kỹ thuật kiến trúc [A] trên hệ thống đa tầng [B], nếu Tác nhân: (1) chỉ nối rào chắn/sổ ghi… | #governance #architecture #no-half-wired #exhau… |
+| `L003` | Forbid Disabling TLS Verification In Production | Khi gọi API HTTPS [A] từ dịch vụ [B], nếu Tác nhân tắt xác thực chứng chỉ (verify=False hoặc InsecureSkipVeri… | #security #tls #governance #forbid-tripwire |
+| `L004` | Forbid Dynamic Eval Or Exec In Python Production | Khi phân tích biểu thức hoặc cấu hình động [A] trong Python [B], nếu Tác nhân dùng eval( hoặc exec( trực tiếp… | #security #python #rce #forbid-tripwire |
+| `L006` | Forbid Hardcoded Personal Workspace Paths In Core Code | Khi tham chiếu tệp cấu hình hoặc dịch vụ đi kèm [A] trong mã nguồn dùng chung [B], nếu Tác nhân ghi cứng đườn… | #governance #portability #adr-07 #forbid-tripwi… |
+| `L007` | Forbid Bare Except Pass On File Write Paths | Khi ghi tệp trạng thái hoặc biên bản [A] trong Python [B], nếu Tác nhân dùng except: pass [X] | #python #error-handling #silent-failure #forbid… |
+| `L011` | Forbid Test-Skip Flags In Verification Scripts | Khi viết script kiểm định tự động [A] cho pipeline hoặc kho mã [B], nếu Tác nhân gắn cờ bỏ qua test (-skip, -… | #governance #testing #no-speculation #forbid-tr… |
+| `L012` | Fail-Audited Stop Escalation At Block Cap | Khi triển khai cổng dừng Done-gate [A] có ngưỡng chống lặp vô hạn [B], nếu Tác nhân trả rỗng im lặng khi chạm… | #governance #audit-phase #fail-audited #hooks |
+| `L013` | Pre-Restart Active-Job Guard For Live Daemons | Khi biên dịch lại và khởi động lại tiến trình dịch vụ chạy nền [A] đang phục vụ các tác vụ bất đồng bộ chạy d… | #governance #runtime #daemon-restart #active-jo… |
+| `L015` | Single-Pass Reviewer In-Repo Grounding, Zero-Speculation Gr… | Khi vận hành pipeline rà soát mã nguồn tự động một lượt [A] trên kho mã nguồn cục bộ [B], nếu hệ thống: (1) b… | #governance #diff-review #anti-false-positive #… |
+| `L016` | Focused Scope For Pure Deletion Diffs, No Cross-Repo Fetch… | Khi rà soát thay đổi dạng xóa bỏ điểm cuối hoặc mã không còn sử dụng [A] (ít dòng thêm, không có logic mới) t… | #governance #diff-review #pure-deletion #propor… |
+| `L018` | No Self-Censored Review Findings & Cross-Endpoint Log-Maski… | Khi rà soát thay đổi mã nguồn [A] trên dịch vụ tài chính [B] (đặc biệt qua nhiều vòng review), nếu Tác nhân:… | #governance #diff-review #anti-confirmation-bia… |
+| `L019` | Unanchored Full-Coverage Re-Review & Anti-Confirmation-Bias… | Khi người dùng yêu cầu rà soát lại toàn bộ diff nhánh [A] so với nhánh gốc [B] sau một đợt sửa lỗi, nếu Tác n… | #governance #diff-review #full-coverage #anti-c… |
+| `L020` | Proportional Small-Diff Review, Bounded Scans & Batched Ver… | Khi rà soát một thay đổi mã nguồn quy mô nhỏ [A] (1–3 tệp, vài chục dòng) trong quy trình chuẩn [B], nếu Tác… | #governance #diff-review #proportional-effort #… |
+| `L021` | Zero-Truncation Subagent File Handoff, Lossless Synthesis &… | Khi điều phối nhiều subagent kiểm toán, rà soát hoặc điều tra đa kho mã nguồn [A] trên hệ thống phân tán [B],… | #governance #subagent-handoff #anti-truncation… |
+| `L022` | Diff Review Framework Call-Site Verification, Anti-Severity… | Khi rà soát thay đổi mã nguồn [A] trên hệ thống vi dịch vụ [B], nếu Tác nhân: (1) kết luận lỗi nil/panic hay… | #governance #diff-review #anti-false-positive #… |
+| `L023` | Mandatory Git Fetch & Remote Freshness Check Before Securit… | Khi nhận yêu cầu kiểm toán bảo mật, rà soát lỗ hổng hoặc đề xuất bản vá trên một hoặc nhiều kho mã nguồn cục… | #governance #security-audit #git-fetch #remote-… |
+| `L024` | Clean-Environment Daemon Discovery Testing & Protocol-Verif… | Khi xây dựng và kiểm thử tiến trình [A] tự động khám phá cổng/token của dịch vụ nền [B] theo hai nhánh (nhánh… | #governance #testing #clean-environment #daemon… |
+| `L025` | Define System Design & Design Pattern Catalog Before Refact… | Khi người dùng yêu cầu lập phương án refactor tổng thể cho hệ thống [A] gồm lõi nghiệp vụ, vận hành và gợi ý… | #governance #system-design #design-patterns #re… |
+| `L026` | Check Per-Entity Dynamic Config Pattern Across Full Stack B… | Khi người dùng yêu cầu bổ sung một tham số vận hành (như kích thước lô, giới hạn tốc độ) vào "cấu hình" cho m… | #governance #config-design #per-entity-config #… |
+| `L028` | Never Blame Decision Engines Before Auditing Sent Payloads… | Khi cổng kiểm định tự động [A] kết nối tới bộ máy suy luận chuyên biệt [B] trả về mất hiệu chuẩn đối chứng ho… | #governance #laya-calibration #payload-audit #a… |
+| `L029` | Hooks Deriving Context From Free Text Must Verify Physical… | Khi cổng kiểm soát [A] suy ra định danh ngữ cảnh [B] (tên workspace, tệp đích, lệnh bị cấm) bằng regex trên c… | #hooks #false-positive #regex-guard #physical-v… |
+| `L030` | Measure Hook Overhead At Source, Not By Regex On Transcripts | Khi đánh giá độ trễ/chi phí context của quy trình [A] bằng cách regex trên log hội thoại [B] để đếm kích thướ… | #measurement #latency-analysis #anti-speculatio… |
+| `L031` | File-Level Existence Check Before Shell Writes To Shared Wo… | Trước khi tạo tài liệu 01/05/08 bằng shell (cat >, >, tee), phải ls đúng **tên file** đích; nếu file đã tồn t… | #memory-protection #append-only #workspace-disc… |
+| `L032` | Mandatory Design Pattern, Layer Dependency & Template Hook… | Khi rà soát mã nguồn hoặc đánh giá nhánh hợp nhất [A] trên hệ thống áp dụng Kiến trúc Sạch, phân tách Truy vấ… | #governance #code-review #design-patterns #clea… |
+| `L033` | Halt On Environment Read Denial, No Blind Writes & No Hypot… | Khi nhận yêu cầu xây dựng công cụ hoặc kỹ năng mới [A] trên nền tảng điều phối [B], nếu Agent gặp lỗi từ chối… | #governance #escalation #environment-lock #no-b… |
+| `L034` | Reuse Existing Centralized Export Endpoint Over Inventing N… | Khi thiết kế tính năng xuất dữ liệu cho một màn hình danh sách mới [A] trên hệ thống vi dịch vụ đã có sẵn điể… | #governance #architecture-parity #centralized-e… |
+| `L040` | Strict Physical Reference Validation, Write-Only Touch Help… | Khi tinh chỉnh công cụ giải trình cổng kiểm định và bộ móc kiểm soát tiền thực thi [A] của hệ thống điều phối… | #governance #strict-ref-validation #write-only-… |

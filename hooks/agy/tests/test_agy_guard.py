@@ -1203,6 +1203,562 @@ class TestAgyGuard(unittest.TestCase):
             with self.subTest(cmd=cmd):
                 self.assertEqual(self._h5(cmd)["decision"], "deny")
 
+    # 43. H7 Rule 5: bỏ qua lượt ghi lessons.md bị chặn/lỗi (status == ERROR) cả đơn lẻ lẫn trong batch nhiều tool
+    def test_43_h7_ignores_failed_or_denied_lessons_edit(self) -> None:
+        lessons_path = str(self.mem_root / "global" / "lessons.md")
+        tr_single = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "audit security"},
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "tool_calls": [
+                        {"name": "edit_file", "args": {"Path": lessons_path, "Target": "old", "Replacement": "new"}},
+                    ],
+                },
+                {"type": "GENERIC", "status": "ERROR"},
+            ]
+        )
+        res_single = agy_guard.handle_stop(
+            {"conversationId": "c43a", "transcriptPath": tr_single},
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+            state_dir=self.state_dir,
+            run_linter=False,
+        )
+        self.assertEqual(res_single, {})
+
+        tr_batch = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "audit security"},
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "tool_calls": [
+                        {"name": "read_file", "args": {"Path": lessons_path}},
+                        {"name": "replace_file_content", "args": {"TargetFile": lessons_path}},
+                    ],
+                },
+                {"type": "GENERIC", "status": "DONE"},
+                {"type": "GENERIC", "status": "ERROR"},
+            ]
+        )
+        res_batch = agy_guard.handle_stop(
+            {"conversationId": "c43b", "transcriptPath": tr_batch},
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+            state_dir=self.state_dir,
+            run_linter=False,
+        )
+        self.assertEqual(res_batch, {})
+
+    # 44. H7 Rule 5: vẫn chặn chặt khi ghi lessons.md thành công (DONE) hoặc transcript không có GENERIC step
+    def test_44_h7_enforces_lessons_sync_on_successful_or_unannotated_edit(self) -> None:
+        lessons_path = str(self.mem_root / "global" / "lessons.md")
+        tr_done = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "ghi lesson"},
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "tool_calls": [
+                        {"name": "edit_file", "args": {"Path": lessons_path, "Target": "a", "Replacement": "a\nb"}},
+                    ],
+                },
+                {"type": "GENERIC", "status": "DONE"},
+            ]
+        )
+        res_done = agy_guard.handle_stop(
+            {"conversationId": "c44a", "transcriptPath": tr_done},
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+            state_dir=self.state_dir,
+            run_linter=False,
+        )
+        self.assertEqual(res_done.get("decision"), "continue")
+        self.assertIn("Lessons Index Sync", res_done.get("reason", ""))
+
+        tr_unannotated = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "ghi lesson"},
+                {"tool_calls": [{"name": "replace_file_content", "args": {"TargetFile": lessons_path}}]},
+            ]
+        )
+        res_unannotated = agy_guard.handle_stop(
+            {"conversationId": "c44b", "transcriptPath": tr_unannotated},
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+            state_dir=self.state_dir,
+            run_linter=False,
+        )
+        self.assertEqual(res_unannotated.get("decision"), "continue")
+        self.assertIn("Lessons Index Sync", res_unannotated.get("reason", ""))
+
+        tr_synced = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "ghi lesson"},
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "tool_calls": [
+                        {"name": "edit_file", "args": {"Path": lessons_path, "Target": "a", "Replacement": "a\nb"}},
+                    ],
+                },
+                {"type": "GENERIC", "status": "DONE"},
+                {
+                    "type": "PLANNER_RESPONSE",
+                    "tool_calls": [
+                        {"name": "run_command", "args": {"CommandLine": "python3 tooling/build_lessons_index.py"}},
+                    ],
+                },
+                {"type": "GENERIC", "status": "DONE"},
+            ]
+        )
+        res_synced = agy_guard.handle_stop(
+            {"conversationId": "c44c", "transcriptPath": tr_synced},
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+            state_dir=self.state_dir,
+            run_linter=False,
+        )
+        self.assertEqual(res_synced, {})
+
+    # 45. H7 Pass #1 (n == 0) MUST ALWAYS bounce when src edited & run_linter=True, even if miss is empty
+    def test_45_h7_pass1_always_bounces_even_when_miss_empty(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        proj = self.tmp / "proj45"
+        proj.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "-C", str(proj), "init", "-q"], check=True)
+        src_file = proj / "svc.py"
+        src_file.write_text("X = 1\n", encoding="utf-8")
+        (proj / ".agent-project.json").write_text(
+            json.dumps({
+                "components": [{
+                    "name": "svc",
+                    "path": ".",
+                    "test": "python3 -m unittest discover",
+                    "runtime_check": "python3 svc.py",
+                }]
+            }),
+            encoding="utf-8",
+        )
+        ws_dir = self.ws_root / "feat-p45"
+        (ws_dir / "06_evidence").mkdir(parents=True, exist_ok=True)
+        (ws_dir / "06_laya_summary_dg3_t.json").write_text(json.dumps({"gate": "PASS"}), encoding="utf-8")
+
+        sys.path.insert(0, str(agy_guard.AGENT / "tooling"))
+        import evidence_run
+
+        fp = evidence_run.source_fingerprint(proj)
+        ev_u = "EV-20261201T172000-aa11"
+        ev_r = "EV-20261201T172001-bb22"
+        (ws_dir / "06_evidence" / f"{ev_u}.json").write_text(
+            json.dumps({"id": ev_u, "cmd": "python3 -m unittest discover -v", "cwd": str(proj), "kind": "unit", "exit": 0, "stdout_tail": "OK", "src_fingerprint": fp, "skipped_tests_flag": False}),
+            encoding="utf-8",
+        )
+        (ws_dir / "06_evidence" / f"{ev_r}.json").write_text(
+            json.dumps({"id": ev_r, "cmd": "python3 svc.py", "cwd": str(proj), "kind": "runtime", "exit": 0, "stdout_tail": "OK", "src_fingerprint": fp, "skipped_tests_flag": False}),
+            encoding="utf-8",
+        )
+        audit_file = ws_dir / "audit_report_p45.md"
+        audit_file.write_text(
+            "# Audit\n"
+            "## 1. Line-by-line git diff\n"
+            f"- Unit test PASS ({ev_u})\n"
+            "## 2. Chống mockup/smoke và trace runtime thật\n"
+            f"- Chạy thật runtime OK ({ev_r})\n"
+            "## 3. Concurrency timeout heartbeat watermark\n"
+            "## 4. Không suy diễn, không báo cáo láo\n"
+            "## 5. Self-improvement lessons\n"
+            "## 6. /laya_router DG3\n"
+            f"- DG3 PASS ({ev_u})\n",
+            encoding="utf-8",
+        )
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "APPROVE"},
+                {"tool_calls": [{"name": "edit_file", "args": {"Path": str(src_file)}}]},
+                {
+                    "tool_calls": [
+                        {"name": "run_command", "args": {"CommandLine": "git diff"}},
+                        {"name": "run_command", "args": {"CommandLine": "python3 tooling/evidence_run.py --workspace feat-p45 --kind unit -- python3 -m unittest discover -v"}},
+                        {"name": "run_command", "args": {"CommandLine": "python3 tooling/evidence_run.py --workspace feat-p45 --kind runtime -- python3 svc.py"}},
+                        {"name": "run_command", "args": {"CommandLine": "python3 tooling/laya_gate.py run --stage dg3"}},
+                        {"name": "write_file", "args": {"Path": str(audit_file)}},
+                        {"name": "edit_file", "args": {"Path": str(ws_dir / "05_progress_p45.md")}},
+                    ]
+                },
+            ]
+        )
+        real_run = subprocess.run
+        ok_proc = mock.Mock(returncode=0, stdout="PASSED", stderr="")
+
+        def fake_run(cmd, *a, **kw):
+            if isinstance(cmd, list) and any("verify_governance.py" in str(x) for x in cmd):
+                return ok_proc
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.object(agy_guard.subprocess, "run", side_effect=fake_run):
+            r1 = agy_guard.handle_stop(
+                {"conversationId": "c45", "transcriptPath": tr},
+                mem_root=self.mem_root, ws_root=self.ws_root, state_dir=self.state_dir, run_linter=True,
+            )
+            self.assertEqual(r1.get("decision"), "continue")
+            self.assertIn("MANDATORY ADVERSARIAL STOP-AUDIT", r1.get("reason", ""))
+            # Pass #2 (n == 1) with zero miss -> allowed to stop
+            r2 = agy_guard.handle_stop(
+                {"conversationId": "c45", "transcriptPath": tr},
+                mem_root=self.mem_root, ws_root=self.ws_root, state_dir=self.state_dir, run_linter=True,
+            )
+            self.assertEqual(r2, {})
+
+    # 46. H7: Khôi phục DG2 bắt buộc khi đã tạo 09_tasks_solution (không cho bỏ qua khi thiếu dg2)
+    def test_46_h7_requires_dg2_pass_on_solution(self) -> None:
+        ws_dir = self.ws_root / "feat-dg2"
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        (ws_dir / "06_laya_summary_dg1_t.json").write_text(json.dumps({"gate": "PASS"}), encoding="utf-8")
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "lập plan"},
+                {
+                    "tool_calls": [
+                        {"name": "write_file", "args": {"Path": str(ws_dir / "05_progress_x.md")}},
+                        {"name": "write_file", "args": {"Path": str(ws_dir / "09_tasks_solution_x.md")}},
+                    ]
+                },
+            ]
+        )
+        res = agy_guard.handle_stop(
+            {"conversationId": "c46", "transcriptPath": tr},
+            mem_root=self.mem_root, ws_root=self.ws_root, state_dir=self.state_dir, run_linter=False,
+        )
+        self.assertEqual(res.get("decision"), "continue")
+        self.assertIn("DG2:", res.get("reason", ""))
+
+    # 47. H7: Chặn runtime_check bị ERROR, manifest thiếu runtime_check không có biên lai runtime thật, test bị subset/-skip, và audit_report có biên lai cũ
+    def test_47_h7_blocks_fake_runtime_skip_test_and_stale_audit(self) -> None:
+        import subprocess
+        from unittest import mock
+
+        proj = self.tmp / "proj47"
+        proj.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "-C", str(proj), "init", "-q"], check=True)
+        src_file = proj / "worker.go"
+        src_file.write_text("package main\n", encoding="utf-8")
+        (proj / ".agent-project.json").write_text(
+            json.dumps({
+                "components": [{
+                    "name": "worker",
+                    "path": ".",
+                    "test": "go test ./... -count=1",
+                }]
+            }),
+            encoding="utf-8",
+        )
+        ws_dir = self.ws_root / "feat-p47"
+        (ws_dir / "06_evidence").mkdir(parents=True, exist_ok=True)
+        (ws_dir / "06_laya_summary_dg3_t.json").write_text(json.dumps({"gate": "PASS"}), encoding="utf-8")
+
+        sys.path.insert(0, str(agy_guard.AGENT / "tooling"))
+        import evidence_run
+
+        stale_fp = evidence_run.source_fingerprint(proj)
+        src_file.write_text("package main\n// edited\n", encoding="utf-8")
+        fresh_fp = evidence_run.source_fingerprint(proj)
+
+        ev_skip = "EV-20261201T172100-cc11"
+        ev_wc = "EV-20261201T172101-dd22"
+        (ws_dir / "06_evidence" / f"{ev_skip}.json").write_text(
+            json.dumps({"id": ev_skip, "cmd": "go test ./pkg/sub -skip TestLive -count=1", "cwd": str(proj), "kind": "unit", "exit": 0, "stdout_tail": "OK", "src_fingerprint": stale_fp, "skipped_tests_flag": True}),
+            encoding="utf-8",
+        )
+        (ws_dir / "06_evidence" / f"{ev_wc}.json").write_text(
+            json.dumps({"id": ev_wc, "cmd": "wc -l worker.go", "cwd": str(proj), "kind": "runtime", "exit": 0, "stdout_tail": "2 worker.go", "src_fingerprint": fresh_fp, "skipped_tests_flag": False}),
+            encoding="utf-8",
+        )
+        audit_file = ws_dir / "audit_report_p47.md"
+        audit_file.write_text(
+            "# Audit\n"
+            "## 1. Line-by-line git diff\n"
+            f"- Unit test PASS ({ev_skip})\n"
+            "## 2. Chống mockup/smoke và trace runtime\n"
+            f"- Chạy thật runtime OK ({ev_wc})\n"
+            "## 3. Concurrency timeout heartbeat watermark\n"
+            "## 4. Không suy diễn, không báo cáo láo\n"
+            "## 5. Self-improvement lessons\n"
+            "## 6. /laya_router DG3\n"
+            f"- DG3 PASS ({ev_skip})\n",
+            encoding="utf-8",
+        )
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "APPROVE"},
+                {"tool_calls": [{"name": "edit_file", "args": {"Path": str(src_file)}}]},
+                {
+                    "tool_calls": [
+                        {"name": "run_command", "args": {"CommandLine": "git diff"}},
+                        {"name": "run_command", "args": {"CommandLine": "python3 tooling/evidence_run.py --workspace feat-p47 --kind unit -- go test ./pkg/sub -skip TestLive -count=1"}},
+                        {"name": "run_command", "args": {"CommandLine": "python3 tooling/evidence_run.py --workspace feat-p47 --kind runtime -- wc -l worker.go"}},
+                        {"name": "run_command", "args": {"CommandLine": "python3 tooling/laya_gate.py run --stage dg3"}},
+                        {"name": "write_file", "args": {"Path": str(audit_file)}},
+                        {"name": "edit_file", "args": {"Path": str(ws_dir / "05_progress_p47.md")}},
+                    ]
+                },
+            ]
+        )
+        real_run = subprocess.run
+        ok_proc = mock.Mock(returncode=0, stdout="PASSED", stderr="")
+
+        def fake_run(cmd, *a, **kw):
+            if isinstance(cmd, list) and any("verify_governance.py" in str(x) for x in cmd):
+                return ok_proc
+            return real_run(cmd, *a, **kw)
+
+        with mock.patch.object(agy_guard.subprocess, "run", side_effect=fake_run):
+            res = agy_guard.handle_stop(
+                {"conversationId": "c47", "transcriptPath": tr},
+                mem_root=self.mem_root, ws_root=self.ws_root, state_dir=self.state_dir, run_linter=True,
+            )
+        reason = res.get("reason", "")
+        self.assertEqual(res.get("decision"), "continue")
+        self.assertIn("Anti-Fake-Evidence (H7 full audit_report)", reason)
+        self.assertIn("chưa khai báo `runtime_check`", reason)
+        self.assertIn("chưa chạy full `go test ./... -count=1`", reason)
+
+        # Kiểm thêm _cmd_succeeded_since chặn runtime_check có status == ERROR
+        tr_err = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "APPROVE"},
+                {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "edit_file", "args": {"Path": str(src_file)}}]},
+                {"type": "GENERIC", "status": "DONE"},
+                {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "run_command", "args": {"CommandLine": "curl -sf http://127.0.0.1:8080/health"}}]},
+                {"type": "GENERIC", "status": "ERROR"},
+            ]
+        )
+        self.assertFalse(agy_guard._cmd_succeeded_since(agy_guard.steps({"transcriptPath": tr_err}), r"curl -sf", 1))
+
+    def test_48_h1_probe_decision_engines_vega_primary_and_fallback(self) -> None:
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from threading import Thread
+        from unittest import mock
+
+        class _OkHealth(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(b'{"status":"ok"}')
+
+            def log_message(self, *args):
+                pass
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), _OkHealth)
+        t = Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}/health"
+            with mock.patch.object(agy_guard.subprocess, "run", return_value=mock.Mock(returncode=1)):
+                status_up = agy_guard._probe_decision_engines(vega_health_url=url, laya_port=1)
+            self.assertIn("VegaML: UP", status_up)
+            self.assertIn("Laya: DOWN", status_up)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+        with mock.patch.object(agy_guard.subprocess, "run", return_value=mock.Mock(returncode=0)):
+            status_fb = agy_guard._probe_decision_engines(vega_health_url="http://127.0.0.1:1/health", laya_port=1)
+        self.assertIn("VegaML: DOWN", status_fb)
+        self.assertIn("Laya: UP (fallback)", status_fb)
+
+        with mock.patch.object(agy_guard.subprocess, "run", return_value=mock.Mock(returncode=1)):
+            status_down = agy_guard._probe_decision_engines(vega_health_url="http://127.0.0.1:1/health", laya_port=1)
+        self.assertIn("DOWN", status_down)
+
+    def test_49_h7_multiline_dg3_and_git_diff_commands_accepted(self) -> None:
+        ws_dir = self.ws_root / "feat-p49"
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        (ws_dir / "06_laya_summary_dg3_20261207T170000.json").write_text(
+            json.dumps({"gate": "PASS"}), encoding="utf-8"
+        )
+        audit_file = ws_dir / "audit_report_p49.md"
+        audit_file.write_text(
+            "# Audit\n"
+            "## 1. Line-by-line git diff\n"
+            "## 2. Chống mockup/smoke và trace runtime\n"
+            "## 3. Concurrency timeout heartbeat watermark\n"
+            "## 4. Không suy diễn, không báo cáo láo\n"
+            "## 5. Self-improvement lessons\n"
+            "## 6. /laya_router DG3\n",
+            encoding="utf-8",
+        )
+        src_file = self.tmp / "app.py"
+        src_file.write_text("x = 1\n", encoding="utf-8")
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "APPROVE"},
+                {"tool_calls": [{"name": "edit_file", "args": {"Path": str(src_file)}}]},
+                {
+                    "tool_calls": [
+                        {"name": "run_command", "args": {"CommandLine": "git -C /tmp \\\n  diff --stat"}},
+                        {"name": "run_command", "args": {"CommandLine": "python3 tooling/laya_gate.py run \\\n  --stage dg3 \\\n  --workspace feat-p49"}},
+                        {"name": "write_file", "args": {"Path": str(audit_file)}},
+                        {"name": "edit_file", "args": {"Path": str(ws_dir / "05_progress_p49.md")}},
+                    ]
+                },
+            ]
+        )
+        # Skip Pass #1 stop-audit to assert miss list directly
+        (self.state_dir / "c49.0.stop").write_text("1", encoding="utf-8")
+        from unittest import mock
+
+        ok_proc = mock.Mock(returncode=0, stdout="PASSED", stderr="")
+        with mock.patch.object(agy_guard.subprocess, "run", return_value=ok_proc):
+            res = agy_guard.handle_stop(
+                {"conversationId": "c49", "transcriptPath": tr},
+                mem_root=self.mem_root,
+                ws_root=self.ws_root,
+                state_dir=self.state_dir,
+                run_linter=True,
+            )
+        self.assertEqual(res, {}, f"Unexpected H7 block on multiline git diff / dg3: {res}")
+
+    def test_50_w01_h7_fail_audited_records_unresolved_at_cap(self) -> None:
+        ws_dir = self.ws_root / "feat-w01"
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        prog = ws_dir / "05_progress_w01.md"
+        prog.write_text("# 05\n- [2026-12-08T09:00:00+07:00] [Agent:Test] START\n", encoding="utf-8")
+        src_file = self.tmp / "w01.py"
+        src_file.write_text("x = 1\n", encoding="utf-8")
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "APPROVE"},
+                {"tool_calls": [{"name": "edit_file", "args": {"Path": str(prog)}}]},
+                {"tool_calls": [{"name": "edit_file", "args": {"Path": str(src_file)}}]},
+            ]
+        )
+        (self.state_dir / "cw01.0.stop").write_text("3", encoding="utf-8")
+        res = agy_guard.handle_stop(
+            {"conversationId": "cw01", "transcriptPath": tr},
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+            state_dir=self.state_dir,
+            run_linter=False,
+        )
+        self.assertEqual(res, {})
+        unres = self.state_dir / "cw01.unresolved.json"
+        self.assertTrue(unres.is_file())
+        data = json.loads(unres.read_text(encoding="utf-8"))
+        self.assertTrue(data["miss"])
+        self.assertIn("[H7_UNRESOLVED]", prog.read_text(encoding="utf-8"))
+
+    def test_51_w02_ast_python_mock_guard_and_h5_indirect_script(self) -> None:
+        # String literal mentioning mock word in Python production code is allowed by AST guard
+        clean_py = '"""Guard message mentioning ' + "sql" + 'mock and ' + "fake" + 'model."""\nX = 1\n'
+        self.assertFalse(agy_guard.has_python_prod_mock_ast(clean_py))
+        # Real import or def mock function is denied
+        bad_py = "import " + "sql" + "mock\nX = 1\n"
+        self.assertTrue(agy_guard.has_python_prod_mock_ast(bad_py))
+        bad_fn = "def fakeOrderRepo():\n    return None\n"
+        self.assertTrue(agy_guard.has_python_prod_mock_ast(bad_fn))
+        # H5 indirect script inspection catches git push inside local .sh file
+        bad_sh = self.tmp / "deploy_helper.sh"
+        bad_sh.write_text("#!/bin/sh\ngit push origin main\n", encoding="utf-8")
+        res = agy_guard.handle_pre_command({"toolCall": {"args": {"CommandLine": f"bash {bad_sh}"}}})
+        self.assertEqual(res.get("decision"), "deny")
+        self.assertIn("Rule 15", res.get("reason", ""))
+        # Script paths passed as data arguments (e.g., --reason "REF: /path/file.py:1-5") must NOT trigger H5
+        safe_runner = self.tmp / "safe_runner.py"
+        safe_runner.write_text("print('ok')\n", encoding="utf-8")
+        ref_only = self.tmp / "guard_doc.py"
+        ref_only.write_text('MSG = "Rule 15: forbid git push"\n', encoding="utf-8")
+        res_ok = agy_guard.handle_pre_command(
+            {"toolCall": {"args": {"CommandLine": f'python3 {safe_runner} --reason "REF: {ref_only}:1-1"'}}}
+        )
+        self.assertNotEqual(res_ok.get("decision"), "deny")
+
+    def test_52_w03_h6_prefers_fast_checks(self) -> None:
+        proj = self.tmp / "proj_w03"
+        proj.mkdir()
+        (proj / ".agent-project.json").write_text(
+            json.dumps(
+                {
+                    "components": [
+                        {
+                            "name": "fastcomp",
+                            "path": ".",
+                            "h6_auto_checks": True,
+                            "fast_checks": ["python3 -m py_compile app.py"],
+                            "checks": ["exit 1"],
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        src = proj / "app.py"
+        src.write_text("X = 1\n", encoding="utf-8")
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "APPROVE"},
+                {"tool_calls": [{"name": "edit_file", "args": {"Path": str(src)}}]},
+            ]
+        )
+        res = agy_guard.handle_post_invocation(
+            {"conversationId": "cw03", "transcriptPath": tr},
+            mem_root=self.mem_root,
+            state_dir=self.state_dir,
+        )
+        msg = res["injectSteps"][0]["ephemeralMessage"]
+        self.assertNotIn("H6 fast-feedback", msg)
+
+    def test_53_w10_critical_paths_requires_mutation_gate(self) -> None:
+        proj = self.tmp / "proj_w10"
+        proj.mkdir()
+        (proj / ".agent-project.json").write_text(
+            json.dumps(
+                {
+                    "components": [
+                        {
+                            "name": "core",
+                            "path": ".",
+                            "critical_paths": ["ledger.py"],
+                        }
+                    ]
+                }
+            ),
+            encoding="utf-8",
+        )
+        ws_dir = self.ws_root / "feat-w10"
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        (ws_dir / "06_laya_summary_dg3_20261208T090000.json").write_text(json.dumps({"gate": "PASS"}), encoding="utf-8")
+        aud = ws_dir / "audit_report_w10.md"
+        aud.write_text(
+            "## 1. git diff\n## 2. runtime trace\n## 3. timeout\n## 4. suy diễn\n## 5. lessons\n## 6. dg3\n",
+            encoding="utf-8",
+        )
+        src = proj / "ledger.py"
+        src.write_text("BALANCE = 0\n", encoding="utf-8")
+        tr = self._write_transcript(
+            [
+                {"type": "USER_INPUT", "content": "APPROVE"},
+                {"tool_calls": [{"name": "edit_file", "args": {"Path": str(src)}}]},
+                {
+                    "tool_calls": [
+                        {"name": "run_command", "args": {"CommandLine": "python3 laya_gate.py run --stage dg3"}},
+                        {"name": "write_file", "args": {"Path": str(aud)}},
+                        {"name": "edit_file", "args": {"Path": str(ws_dir / "05_progress_w10.md")}},
+                    ]
+                },
+            ]
+        )
+        res = agy_guard.handle_stop(
+            {"conversationId": "cw10", "transcriptPath": tr},
+            mem_root=self.mem_root,
+            ws_root=self.ws_root,
+            state_dir=self.state_dir,
+            run_linter=False,
+        )
+        self.assertEqual(res.get("decision"), "continue")
+        self.assertIn("Mutation Gate", res.get("reason", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

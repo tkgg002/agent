@@ -19,25 +19,45 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from common import (  # noqa: E402
-    ATTACK_SCENARIO_REQUIRED_STR_KEYS,
-    BLAST_RADIUS_REQUIRED_KEYS,
-    FINDING_ID_RE,
-    HEAD_SHA_RE,
-    VALID_CATEGORIES,
-    VALID_PATCH_FORMATS,
-    VALID_SEVERITIES,
-    VALID_STATUSES,
-    VALID_TRIAGES,
-    VALID_VERIFY_TYPES,
-    find_secret_leaks,
-    find_weaponization_hits,
-    load_json_file,
-    resolve_git_head_sha,
-    strip_markdown_fenced_blocks,
-    verify_ref_on_disk,
-)
+if __package__:
+    from .common import (  # noqa: E402
+        ATTACK_SCENARIO_REQUIRED_STR_KEYS,
+        BLAST_RADIUS_REQUIRED_KEYS,
+        FINDING_ID_RE,
+        HEAD_SHA_RE,
+        VALID_CATEGORIES,
+        VALID_PATCH_FORMATS,
+        VALID_SEVERITIES,
+        VALID_STATUSES,
+        VALID_TRIAGES,
+        VALID_VERIFY_TYPES,
+        find_secret_leaks,
+        find_weaponization_hits,
+        load_json_file,
+        resolve_git_head_sha,
+        strip_markdown_fenced_blocks,
+        verify_ref_on_disk,
+    )
+else:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from common import (  # noqa: E402
+        ATTACK_SCENARIO_REQUIRED_STR_KEYS,
+        BLAST_RADIUS_REQUIRED_KEYS,
+        FINDING_ID_RE,
+        HEAD_SHA_RE,
+        VALID_CATEGORIES,
+        VALID_PATCH_FORMATS,
+        VALID_SEVERITIES,
+        VALID_STATUSES,
+        VALID_TRIAGES,
+        VALID_VERIFY_TYPES,
+        find_secret_leaks,
+        find_weaponization_hits,
+        load_json_file,
+        resolve_git_head_sha,
+        strip_markdown_fenced_blocks,
+        verify_ref_on_disk,
+    )
 
 
 def _err(errors: List[Dict[str, str]], code: str, msg: str, finding_id: str = "") -> None:

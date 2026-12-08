@@ -143,9 +143,12 @@ def to_claude(ev: str, res: Dict[str, Any], hook_event_name: str) -> Dict[str, A
                          if s.get("ephemeralMessage"))
     decision, reason = res.get("decision"), str(res.get("reason") or "")
     if ev == "pre-tool":
-        if decision in ("deny", "ask"):
-            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": decision,
-                                           "permissionDecisionReason": reason or f"agy_guard: {decision}"}}
+        if decision == "deny":
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                           "permissionDecisionReason": reason or "agy_guard: deny"}}
+        if decision == "force_ask":
+            return {"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+                                           "permissionDecisionReason": reason or "agy_guard: force_ask"}}
         return {}
     if ev == "stop":
         # Antigravity "continue" == keep working; Claude expresses that as blocking the stop

@@ -13,6 +13,11 @@ cat > "$R/internal/service/pay/svc.go" <<'EOF'
 package pay
 func Settle(x int) int { return x }
 EOF
+cat > "$R/internal/service/pay/legacy.go" <<'EOF'
+package pay
+// pre-existing god-file (>2 lines on base)
+func Legacy() int { return 1 }
+EOF
 cat > "$R/internal/repository/repo.go" <<'EOF'
 package repository
 func Save() {}
@@ -20,7 +25,7 @@ EOF
 git -C "$R" add -A && git -C "$R" commit -qm base
 git -C "$R" tag base
 
-# head: handler mới gọi service (OK); repository import handler (violation); money keyword; sửa chokepoint symbol
+# head: handler mới gọi service (OK); repository import handler (violation); money keyword; sửa chokepoint symbol; phình legacy god-file sẵn có
 cat > "$R/internal/handler/pay/h.go" <<'EOF'
 package pay
 import "example.com/x/internal/service/pay"
@@ -34,6 +39,17 @@ EOF
 cat > "$R/internal/service/pay/svc.go" <<'EOF'
 package pay
 func Settle(x int) int { return x + 1 }
+EOF
+cat > "$R/internal/service/pay/legacy.go" <<'EOF'
+package pay
+// pre-existing god-file (>2 lines on base)
+func Legacy() int { return 1 }
+func LegacyExtra() int { return 2 }
+EOF
+cat > "$R/internal/service/pay/svc_test.go" <<'EOF'
+package pay
+import "testing"
+func TestSettle(t *testing.T) { var balance = 100; _ = balance }
 EOF
 git -C "$R" add -A && git -C "$R" commit -qm head
 git -C "$R" tag head
@@ -51,21 +67,27 @@ EOF
 python3 -m py_compile "$HERE/scope.py"
 
 python3 "$HERE/scope.py" --repo "$R" --base base --head head --manifest "$TMP/manifest.json" --out "$TMP/with.json"
+python3 "$HERE/scope.py" --repo "$R" --base base --head head --manifest "$TMP/manifest.json" --include-tests --out "$TMP/with_tests.json"
 python3 "$HERE/scope.py" --repo "$R" --base base --head head --out "$TMP/without.json"
 
-python3 - "$TMP/with.json" "$TMP/without.json" <<'EOF'
+python3 - "$TMP/with.json" "$TMP/without.json" "$TMP/with_tests.json" <<'EOF'
 import json, sys
-w = json.load(open(sys.argv[1])); n = json.load(open(sys.argv[2]))
-for k in ["files", "god_files", "money_path", "chokepoints_touched", "layer_violations", "summary"]:
+w = json.load(open(sys.argv[1])); n = json.load(open(sys.argv[2])); wt = json.load(open(sys.argv[3]))
+for k in ["files", "skipped_tests", "god_files", "money_path", "chokepoints_touched", "layer_violations", "summary"]:
     assert k in w and k in n, f"missing key {k}"
-assert w["summary"]["files"] == 3, w["summary"]
+assert w["summary"]["files"] == 5 and w["summary"]["reviewable_files"] == 4 and w["summary"]["skipped_test_files"] == 1 and w["summary"]["skip_tests"] is True, w["summary"]
+assert [t["path"] for t in w["skipped_tests"]] == ["internal/service/pay/svc_test.go"], w["skipped_tests"]
 assert w["chokepoints_touched"] and w["chokepoints_touched"][0]["id"] == "CP-T", w["chokepoints_touched"]
 assert w["money_path"] == ["internal/repository/repo.go"], w["money_path"]
 assert any(v["from_layer"] == "repository" and v["imports_layer"] == "handler" for v in w["layer_violations"]), w["layer_violations"]
-assert any(g["path"] == "internal/repository/repo.go" for g in w["god_files"]), w["god_files"]
+god_by_path = {g["path"]: g for g in w["god_files"]}
+assert "internal/service/pay/svc_test.go" not in god_by_path, god_by_path
+assert "internal/repository/repo.go" in god_by_path and god_by_path["internal/repository/repo.go"]["pre_existing"] is False and god_by_path["internal/repository/repo.go"]["loc_before"] == 2, god_by_path
+assert "internal/service/pay/legacy.go" in god_by_path and god_by_path["internal/service/pay/legacy.go"]["pre_existing"] is True and god_by_path["internal/service/pay/legacy.go"]["loc_before"] == 3, god_by_path
+assert wt["summary"]["reviewable_files"] == 5 and wt["summary"]["skipped_test_files"] == 0 and wt["summary"]["skip_tests"] is False, wt["summary"]
 assert n["chokepoints_touched"] == [] and n["layer_violations"] == [] and n["money_path"] == [], "no-manifest must yield empty flags"
-assert n["summary"]["files"] == 3
-print("SELFTEST PASS: with-manifest flags OK; without-manifest no crash, flags empty")
+assert n["summary"]["files"] == 5 and n["summary"]["reviewable_files"] == 4 and n["summary"]["skipped_test_files"] == 1
+print("SELFTEST PASS: with-manifest flags & default skip-tests + --include-tests OK; without-manifest OK")
 EOF
 
 # ---- mr_resolve.py: không cần mạng ----

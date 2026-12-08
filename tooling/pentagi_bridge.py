@@ -37,7 +37,7 @@ MANIFEST_NAME = ".agent-project.json"
 SECRET_RE = re.compile(
     r"(AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{20,}|ATATT[\w\-]{20,}|ghp_\w{30,}"
     r"|Bearer\s+[\w.\-]{20,}|(mongodb|postgres(ql)?|mysql|redis)://[^*\s:/%]+:[^*\s@%]+@"
-    r"|password\s*[:=]\s*['\"][^\s*'\"]{6,}['\"])",
+    r"|password\s*[:=]\s*(?:['\"][^\s*'\"]{6,}['\"]|[^\s*'\",;)\]]{6,}))",
     re.I,
 )
 DB_URI_CRED_RE = re.compile(r"((?:mongodb|postgres(?:ql)?|mysql|redis)://)[^*\s:/%]+:[^*\s@%]+@", re.I)

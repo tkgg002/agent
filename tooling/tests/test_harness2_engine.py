@@ -38,7 +38,12 @@ class Harness2EngineTest(unittest.TestCase):
                 "---\n"
                 "# Brain Delegate\n"
             ),
-            "tooling/verify_governance.py": "def ok() -> bool:\n    return True\n",
+            "tooling/verify_governance.py": (
+                "def verify_global_lessons_integrity() -> bool:\n"
+                "    return True\n\n"
+                "def verify_workspace_docs() -> bool:\n"
+                "    return True\n"
+            ),
         }
 
     def tearDown(self) -> None:
@@ -371,7 +376,8 @@ class Harness2EngineTest(unittest.TestCase):
             out = dict(tree)
             if dim == "INV":
                 out["tooling/verify_governance.py"] = (
-                    f"def ok() -> bool:\n    return True  # {label}_{call_counter['count']}\n"
+                    out["tooling/verify_governance.py"]
+                    + f"\ndef ok() -> bool:\n    return True  # {label}_{call_counter['count']}\n"
                 )
             elif dim == "DOM":
                 sname = f"dom-{label}"
@@ -426,7 +432,7 @@ class Harness2EngineTest(unittest.TestCase):
         lessons_src = self.tmp / "lessons.md"
         lessons_src.write_text(
             "# Global Lessons\n\n## 1. Governance\n\n"
-            "### [2026-10-20] Test Lesson\n"
+            "### [2026-10-20] Bài học kiểm thử chuẩn toàn cục (Global Hygiene Lesson Example)\n"
             "- **Global Pattern:** [A] -> [B]. **Đúng:** flow\n"
             "- **Bối cảnh (Trigger):** ctx\n"
             "- **Root Cause:** rc\n"
@@ -468,7 +474,8 @@ class Harness2EngineTest(unittest.TestCase):
         self.assertIn("# inv1_", res_sel["winning_tree"]["tooling/verify_governance.py"])
         self.assertIn("skills/dom-dom1/SKILL.md", res_sel["winning_tree"])
         self.assertIsNotNone(res_sel["library_slot"])
-        self.assertEqual(res_sel["lessons_index_stats"]["index_entries"], 1)
+        self.assertEqual(res_sel["lessons_index_stats"]["summary_entries"], 1)
+        self.assertEqual(res_sel["lessons_index_stats"]["topic_entries"], 1)
         self.assertTrue((lessons_out / "INDEX.md").is_file())
 
         # 4. G-05: run-recursion KHÔNG còn proposer/scorer giả viết cứng -> thiếu lệnh thật phải exit 2

@@ -80,6 +80,29 @@ class TestClaimLinter(unittest.TestCase):
         text = "## Chưa kiểm được\n- runtime thật chưa chạy 0/1\n## Khác\n```\nPASS\n```\n"
         self.assertEqual(agy_guard.claim_issues(text, self.ws, self.st, "fp1"), [])
 
+    def test_fake_runtime_wc_and_git_diff_rejected(self) -> None:
+        st_rt = [{"tool_calls": [{"name": "run_command", "args": {"CommandLine": "python3 tooling/evidence_run.py --workspace w --kind runtime -- wc -l a.go"}}]}]
+        for bad_cmd in ("wc -l a.go", "git diff --stat -- a.go", "go build ./..."):
+            with self.subTest(cmd=bad_cmd):
+                self._ev(kind="runtime", cmd=bad_cmd)
+                out = agy_guard.claim_issues(f"- chạy thật runtime OK ({EV})", self.ws, st_rt, "fp1")
+                self.assertTrue(any("không phải bằng chứng runtime thật" in i for i in out), out)
+
+    def test_skipped_test_receipt_rejected_for_pass_claim(self) -> None:
+        self._ev(cmd="go test ./internal/service/master -skip TestClickHouseLiveDDLAndTypeModify -count=1", skipped_tests_flag=True)
+        out = agy_guard.claim_issues(f"- unit test PASS ({EV})", self.ws, self.st, "fp1")
+        self.assertTrue(any("bỏ qua test" in i for i in out), out)
+        # Dòng trong mục Chưa kiểm được vẫn hợp lệ (trung thực)
+        exempt_text = f"## Chưa kiểm được\n- live test bị skip ({EV})\n"
+        self.assertEqual(agy_guard.claim_issues(exempt_text, self.ws, self.st, "fp1"), [])
+
+    def test_red_before_fix_exempt_from_stale_fingerprint(self) -> None:
+        self._ev(exit=1, src_fingerprint="old_fp")
+        self.assertEqual(agy_guard.claim_issues(f"- Red trước fix: FAIL {EV}", self.ws, self.st, "new_fp"), [])
+        self._ev(exit=0, src_fingerprint="old_fp")
+        out = agy_guard.claim_issues(f"- Green sau fix: PASS {EV}", self.ws, self.st, "new_fp")
+        self.assertTrue(any("cũ" in i for i in out), out)
+
     def test_h6_dedupes_audit_msg_and_respects_h6_auto_checks_false(self) -> None:
         root = Path(self._t.name)
         proj = root / "p"
@@ -104,6 +127,34 @@ class TestClaimLinter(unittest.TestCase):
         r2 = agy_guard.handle_post_invocation({"conversationId": "c1", "transcriptPath": str(tr)}, mem_root=root / "mem", state_dir=sdir)
         self.assertIn("🔍 H6 (m.py):", r2["injectSteps"][0]["ephemeralMessage"])
         self.assertNotIn("MANDATORY FINAL ADVERSARIAL AUDIT", r2["injectSteps"][0]["ephemeralMessage"])
+
+    def test_w04_prose_noise_exempt_without_relaxing_real_claims(self) -> None:
+        prose = "- H7 Pass #1 ghi nhận 542/590 dirty entries và 14/143 lessons trong kho mã.\n"
+        self.assertEqual(agy_guard.claim_issues(prose, self.ws, self.st, "fp1"), [])
+        self.assertTrue(agy_guard.claim_issues("- suite 49/49 PASS\n", self.ws, self.st, "fp1"))
+
+    def test_w09_component_fingerprint_isolated_across_components(self) -> None:
+        import subprocess
+        repo = Path(self._t.name) / "mono"
+        (repo / "comp_a").mkdir(parents=True)
+        (repo / "comp_b").mkdir(parents=True)
+        subprocess.run(["git", "-C", str(repo), "init", "-q"], check=True)
+        (repo / "comp_a" / "a.py").write_text("A = 1\n", encoding="utf-8")
+        (repo / "comp_b" / "b.py").write_text("B = 1\n", encoding="utf-8")
+        sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tooling"))
+        import evidence_run
+        self._ev(
+            cwd=str(repo / "comp_a"),
+            src_fingerprint=evidence_run.source_fingerprint(repo / "comp_a"),
+            component_scope=str((repo / "comp_a").resolve()),
+            component_fingerprint=evidence_run.source_fingerprint(repo / "comp_a", scope_dir=repo / "comp_a"),
+        )
+        # Modifying comp_b must NOT make comp_a receipt stale
+        (repo / "comp_b" / "b.py").write_text("B = 2\n", encoding="utf-8")
+        self.assertEqual(agy_guard.claim_issues(f"- comp_a PASS ({EV})", self.ws, self.st, None), [])
+        # Modifying comp_a MUST make comp_a receipt stale
+        (repo / "comp_a" / "a.py").write_text("A = 2\n", encoding="utf-8")
+        self.assertTrue(any("cũ" in i for i in agy_guard.claim_issues(f"- comp_a PASS ({EV})", self.ws, self.st, None)))
 
 
 if __name__ == "__main__":

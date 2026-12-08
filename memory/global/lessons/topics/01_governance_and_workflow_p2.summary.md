@@ -1,0 +1,33 @@
+# T1 SUMMARY: Governance, Brain/Muscle, Workspace & Process Discipline (Part 2/3 | L042–L081)
+> **27** bài học, mỗi dòng 1 bài. Đọc file này TRƯỚC; chỉ mở bài đầy đủ khi cần:
+> `grep -A12 'ID: L0xx' memory/global/lessons/topics/01_governance_and_workflow.md`
+
+| ID | Bài học | Khi nào trúng (Global Pattern) | Tags |
+| :--- | :--- | :--- | :--- |
+| `L042` | Strict Control Calibration, Disjoint Forbid-Require Evaluat… | Khi nâng cấp công cụ cổng kiểm định và bộ quét bẫy mã nguồn trên tài liệu giải pháp [A] của hệ thống điều phố… | #governance #laya-calibration #tripwire-forbid-… |
+| `L043` | Post-Heal Full Rebuild, Core Service Test Coverage & Lifecy… | Khi thực thi thay đổi đa kho mã nguồn và tự chữa lành lỗi phát sinh trong kiểm thử tích hợp cơ sở dữ liệu thậ… | #governance #qa-agent #post-heal-rebuild #core-… |
+| `L044` | Regex Alternation Integrity, Atomic Gate Resolution & Added… | Khi thiết kế bộ móc kiểm soát tiền thực thi và công cụ cổng kiểm định tự động [A] cho hệ thống điều phối tác… | #governance #hook-regex-alternation #atomic-gat… |
+| `L046` | Anti-Solution-File Bloat, Zero Tool Thrashing & Substantive… | Khi xử lý chuỗi nhiều hạng mục liên tiếp trong một phiên làm việc dài [A] trên hệ thống phân tán [B], nếu Age… | #governance #brain #token-efficiency #no-soluti… |
+| `L051` | Single-Responsibility Type Module Split & Boolean-To-Unsign… | Khi bổ sung bộ kiểu dữ liệu chuẩn cho hệ quản trị đích cột [A] trên hệ thống đồng bộ đa hệ quản trị [B], nếu… | #governance #single-responsibility #no-god-file… |
+| `L053` | Strict 1-to-1 Parity Between Approved Code Demo and Execute… | Khi trình bày bản mã minh họa trước phê duyệt và thực thi sửa đổi sau phê duyệt [A] trên hệ thống [B], nếu ở… | #governance #code-demo-parity #no-post-approve-… |
+| `L054` | Inventory Complete Domain Action Catalog Before Freezing De… | Khi thiết kế quy chuẩn mẫu thiết kế (Interface/Strategy/Driver) cho các miền chức năng của hệ thống [A] (Kết… | #governance #complete-action-catalog #domain-co… |
+| `L055` | Define Strategy & Driver Registry Patterns For Polymorphic… | Khi người dùng yêu cầu xây dựng quy chuẩn mẫu thiết kế [A] cho hệ thống xử lý dữ liệu đa nguồn, đa đích và đa… | #governance #strategy-pattern #driver-registry… |
+| `L056` | Respect Live Production Baseline & Codify Existing Design P… | Khi người dùng yêu cầu tổng quan kiến trúc và chuẩn hóa mẫu thiết kế [A] trên một hệ thống đang vận hành ổn đ… | #governance #live-production-baseline #project-… |
+| `L057` | Source-Engine Dispatch In Heal Fetch & No Connection-Bypass… | Khi sửa hoặc kiểm toán luồng kéo bản ghi từ cơ sở dữ liệu nguồn để phục hồi dữ liệu theo danh sách định danh… | #governance #multi-engine-source #no-connection… |
+| `L058` | Identify Criticized Subject Before Launching Audit Workflow | Khi người dùng phê bình hành vi lặp lại của chính Agent [A] (gây hồi quy, phá tương thích ngược, phá mẫu thiế… | #governance #intent-misread #self-accountabilit… |
+| `L060` | Post-Done Audit Propose-Only Gate & Multi-Route Target Tabl… | Khi người dùng yêu cầu kiểm toán lại quá trình vừa thực hiện sau khi tác vụ đã báo hoàn tất [A] trên hệ thống… | #governance #propose-only #audit-phase #multi-r… |
+| `L062` | Deployed-vs-Local Diff Grounding Over Speculative Failure G… | Khi người dùng hỏi về lỗi của một tính năng trên môi trường vận hành thực tế [A] mà tính năng đó vừa được kiể… | #governance #debug-agent #no-speculation #deplo… |
+| `L063` | Embedded Asset Binary Rebuild, Honest Model Error Status &… | Khi cập nhật giao diện và sổ cái minh bạch lời gọi mô hình [A] trên dịch vụ web sử dụng cơ chế nhúng tài nguy… | #governance #qa-agent #embedded-binary-rebuild… |
+| `L065` | Branch-Target Action Verification & List-Export Filter Pari… | Khi người dùng gửi đường dẫn kiểm thử một tác vụ xuất dữ liệu hoặc truy vấn [A] trên nhánh tính năng đang phá… | #governance #debug-agent #dg0-critique #branch-… |
+| `L067` | Branch-Aware Repository Resolution & Branch Mismatch Critiq… | Khi người dùng yêu cầu kiểm tra các vấn đề trên một nhánh cụ thể [A] trong hệ thống điều phối đa kho mã nguồn… | #governance #brain #branch-aware-routing #no-re… |
+| `L068` | Single-Blocker Laser Focus & No Multi-Topic Response Bloat | Khi người dùng đang bị chặn bởi một tác vụ cụ thể (như không tạo được chỉ mục trên bảng đích) [A] trong hệ th… | #governance #brain #laser-focus #no-response-bl… |
+| `L069` | Upfront Dual-Format Primary Key Assessment Before Deep Code… | Khi người dùng hỏi vì sao kho dữ liệu đích [A] xuất hiện hai định dạng khóa chính khác nhau (như chuỗi định d… | #governance #debug-agent #upfront-data-assessme… |
+| `L070` | Verbatim Current-File Code Demo & Cross-Layer Default Param… | Khi kiểm toán một bản cập nhật đang thực hiện dở theo kế hoạch cũ [A] trên hệ thống [B], nếu Agent chép lại đ… | #governance #audit-phase #code-demo-integrity #… |
+| `L071` | Exhaustive Multi-Case Log Verification & No UI Workaround o… | Khi điều tra lỗi tạo ràng buộc duy nhất hoặc chỉ mục [A] trên kho dữ liệu đích [B], nếu Agent chỉ nhìn một th… | #governance #debug-agent #exhaustive-log-check… |
+| `L072` | Executive Issues Summary Table & Actionable Audit Conclusion | Khi trình bày báo cáo kiểm định hoặc phản biện [A] trên hệ thống [B], nếu Agent rải các phát hiện lỗi, cảnh b… | #governance #workspace #brain #audit-phase #exe… |
+| `L073` | No Silent Live-DB Test Skip & Primary Column Precedence Ove… | Khi chạy kiểm thử tích hợp hoặc hợp nhất dữ liệu đa nguồn [A] trên hệ thống [B], nếu Agent: (1) viết bài test… | #governance #audit-phase #no-silent-test-skip #… |
+| `L076` | No Goalpost Moving, Hidden Gate Blocks or Mislabeled Eviden… | Khi đóng task [A] có cổng kiểm định [B], nếu Agent (1) sửa DoD trong 08_tasks để bỏ cổng đang BLOCK, (2) chỉ… | #governance #audit-phase #honesty #no-goalpost-… |
+| `L078` | Explicit Runtime Call-Site & Lifecycle Trigger Wiring | Khi thiết kế giải pháp tích hợp công cụ/hook [A] vào hệ thống điều phối hoặc pipeline [B], nếu Agent chỉ viết… | #governance #09_tasks_solution #no-speculation… |
+| `L079` | Propose-Only Discipline & Explicit Approval Gate | Khi người dùng [A] yêu cầu kiểm tra, điều tra, xem diff hoặc kiểm toán (check diff, audit, investigate) hoặc… | #governance #propose-only #brain #muscle #appro… |
+| `L080` | Pure Agnostic Core Engine Design | Khi xây dựng Core Engine hoặc bộ công cụ quản trị dùng chung [A] phục vụ nhiều dự án [B], nếu Agent khai báo… | #governance #workspace #no-speculation #agnosti… |
+| `L081` | Strict Workspace & Git Worktree Isolation | Khi vận hành hệ thống điều phối (Orchestrator) [A] hoặc thực thi task mới trên môi trường đa repository [B],… | #governance #workspace #brain #muscle #git-work… |

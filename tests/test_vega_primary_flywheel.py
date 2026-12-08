@@ -51,6 +51,11 @@ def _start():
     return srv, f"http://127.0.0.1:{srv.server_address[1]}"
 
 
+def _stop_server(srv: ThreadingHTTPServer) -> None:
+    srv.shutdown()
+    srv.server_close()
+
+
 class TestResolveGateUrl(unittest.TestCase):
     def setUp(self):
         _Srv.posts.clear()
@@ -59,7 +64,7 @@ class TestResolveGateUrl(unittest.TestCase):
         self.orig = (laya_gate.VEGA_URL, laya_gate.LAYA_FALLBACK_URL)
 
     def tearDown(self):
-        self.srv.shutdown()
+        _stop_server(self.srv)
         laya_gate.VEGA_URL, laya_gate.LAYA_FALLBACK_URL = self.orig
 
     def test_explicit_url_wins(self):
@@ -120,8 +125,8 @@ class TestFailFastFallback(unittest.TestCase):
         laya_gate._vega_skip_until = 0.0
 
     def tearDown(self):
-        self.slow.shutdown()
-        self.fast.shutdown()
+        _stop_server(self.slow)
+        _stop_server(self.fast)
         (laya_gate.VEGA_URL, laya_gate.LAYA_FALLBACK_URL, laya_gate.VEGA_TIMEOUT,
          laya_gate.VEGA_COOLDOWN, laya_gate._vega_skip_until) = self.orig
 
@@ -159,6 +164,50 @@ class TestFailFastFallback(unittest.TestCase):
         raw = laya_gate.post_laya(self.fast_base + "/v1/predict", {"claim": "x"}, {"verdict": {"type": "choice"}}, retries=0)
         self.assertTrue(raw["ok"])
 
+    def test_cold_to_warm_timeout_and_tight_override(self):
+        orig_warm = laya_gate._vega_warm
+        try:
+            laya_gate._vega_warm = False
+            laya_gate.VEGA_TIMEOUT = 12.0
+            self.assertEqual(laya_gate._vega_call_timeout(), 30.0)
+            laya_gate.VEGA_TIMEOUT = 0.5
+            self.assertEqual(laya_gate._vega_call_timeout(), 1.25)
+            laya_gate.VEGA_URL = self.fast_base + "/v1/predict"
+            laya_gate.LAYA_FALLBACK_URL = self.slow_url
+            laya_gate.post_laya(laya_gate.VEGA_URL, {"claim": "x"}, {"verdict": {"type": "choice"}}, retries=0)
+            self.assertTrue(laya_gate._vega_warm)
+            laya_gate.VEGA_TIMEOUT = 12.0
+            self.assertEqual(laya_gate._vega_call_timeout(), 12.0)
+        finally:
+            laya_gate._vega_warm = orig_warm
+
+    def test_concurrent_post_laya_serializes_vega_and_single_fallback(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        orig_warm = laya_gate._vega_warm
+        laya_gate._vega_warm = False
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err), ThreadPoolExecutor(max_workers=3) as pool:
+                futs = [
+                    pool.submit(
+                        laya_gate.post_laya,
+                        self.slow_url,
+                        {"claim": f"c{i}"},
+                        {"verdict": {"type": "choice"}},
+                        6,
+                        5.0,
+                    )
+                    for i in range(3)
+                ]
+                results = [f.result() for f in futs]
+            self.assertTrue(all(r["ok"] for r in results))
+            self.assertEqual(_SlowSrv.slow_posts, 1)
+            self.assertEqual(len(_Srv.posts), 3)
+            self.assertEqual(err.getvalue().count("GATE_FALLBACK"), 1)
+        finally:
+            laya_gate._vega_warm = orig_warm
+
 
 class TestHardNegativeFeedback(unittest.TestCase):
     def setUp(self):
@@ -181,7 +230,7 @@ class TestHardNegativeFeedback(unittest.TestCase):
         }), encoding="utf-8")
 
     def tearDown(self):
-        self.srv.shutdown()
+        _stop_server(self.srv)
         self.tmp.cleanup()
 
     def test_collect_only_accept_non_control(self):
@@ -199,20 +248,28 @@ class TestHardNegativeFeedback(unittest.TestCase):
             self.assertEqual(hnf.collect_hard_negatives(Path(td), "EV-0"), [])
             self.assertEqual(hnf.feed_runtime_fail(Path(td), "EV-0", self.base + "/f")["candidates"], 0)
 
+    def test_disabled_by_default(self):
+        res = hnf.feed_runtime_fail(self.ws, "EV-OFF", self.base + "/v1/systemone/feedback")
+        self.assertEqual((res["candidates"], res["sent"], res.get("skipped")), (0, 0, "disabled_by_default"))
+
     def test_post_sends_and_counts(self):
-        res = hnf.feed_runtime_fail(self.ws, "EV-2", self.base + "/v1/systemone/feedback")
+        res = hnf.feed_runtime_fail(self.ws, "EV-2", self.base + "/v1/systemone/feedback", enabled=True)
         self.assertEqual((res["candidates"], res["sent"], res["error"]), (1, 1, ""))
         path, body = _Srv.posts[-1]
         self.assertEqual(path, "/v1/systemone/feedback")
         self.assertEqual(body["labels"], {"verdict": "INCORRECT"})
 
     def test_sidecar_down_is_fail_soft(self):
-        res = hnf.feed_runtime_fail(self.ws, "EV-3", "http://127.0.0.1:1/f")
+        res = hnf.feed_runtime_fail(self.ws, "EV-3", "http://127.0.0.1:1/f", enabled=True)
         self.assertEqual((res["candidates"], res["sent"]), (1, 0))
         self.assertTrue(res["error"])
 
     def test_evidence_run_attaches_hard_negatives_on_fail_only(self):
-        env = dict(os.environ, VEGA_FEEDBACK_URL=self.base + "/v1/systemone/feedback")
+        env = dict(
+            os.environ,
+            VEGA_FEEDBACK_URL=self.base + "/v1/systemone/feedback",
+            VEGA_HARD_NEGATIVE_ENABLED="1",
+        )
         cmd = [sys.executable, str(AGENT_ROOT / "tooling" / "evidence_run.py"), "--workspace", "ws",
                "--kind", "unit", "--ws-root", str(self.ws.parent), "--cwd", self.tmp.name, "--"]
         ok = subprocess.run(cmd + ["true"], capture_output=True, text=True, env=env)
@@ -290,10 +347,12 @@ class TestGateCalibrationAndPoisonGuard(unittest.TestCase):
                     self.assertEqual(q_key, "verdict")
                     ev_txt = st.get("evidence") or st.get("diff_lines") or st.get("code_excerpt") or ""
                     self.assertIn("return a + b", ev_txt, f"empty evidence sent for {q_key}/{md}: {st}")
-                    expected_mode = "auto" if "evidence" in st else "engine"
+                    # r1 sends mode="auto" (TTT head); r2 (now carrying "evidence" + "feature_objective") and r3 use mode="engine"
+                    is_r1 = "evidence" in st and "feature_objective" not in st
+                    expected_mode = "auto" if is_r1 else "engine"
                     self.assertEqual(md, expected_mode)
             finally:
-                srv.shutdown()
+                _stop_server(srv)
 
     def test_02_unvalidated_claims_never_pass_gate_and_vega_uncalibrated_falls_back_to_laya(self):
         # Rubber-stamp server: answers first option at 0.99 for everything -> trusted_rounds == []
@@ -390,8 +449,8 @@ class TestGateCalibrationAndPoisonGuard(unittest.TestCase):
                 self.assertEqual(blk_doc["gate"], "BLOCK")
         finally:
             laya_gate.VEGA_URL, laya_gate.LAYA_FALLBACK_URL, laya_gate._vega_skip_until = orig
-            rub.shutdown()
-            smart.shutdown()
+            _stop_server(rub)
+            _stop_server(smart)
 
     def test_03_health_busy_triggers_fallback_and_evidence_poison_guards(self):
         class _BusySrv(BaseHTTPRequestHandler):
@@ -409,7 +468,7 @@ class TestGateCalibrationAndPoisonGuard(unittest.TestCase):
             busy_url = f"http://127.0.0.1:{busy.server_address[1]}/v1/predict"
             self.assertFalse(laya_gate._health_ok(busy_url))
         finally:
-            busy.shutdown()
+            _stop_server(busy)
 
         # Poison guards in evidence_run.py: --expect-fail, exit=2 (shell syntax), and external /tmp cwd
         _Srv.posts.clear()
@@ -439,7 +498,7 @@ class TestGateCalibrationAndPoisonGuard(unittest.TestCase):
                     self.assertEqual(r3.returncode, 1)
                 self.assertEqual(len(_Srv.posts), 0)
         finally:
-            srv.shutdown()
+            _stop_server(srv)
 
 
 if __name__ == "__main__":

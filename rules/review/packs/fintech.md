@@ -17,7 +17,7 @@ Hunk chứa ≥1 keyword → `money_path=true` → lens Logic & Security **phả
 - **F-SEC-05 (S1)** — Audit trail cho hành động tiền (ai, khi nào, trước/sau) có được ghi append-only không? Diff có xoá/sửa log audit cũ không?
 
 ## 2. Lens LOGIC (`F-LOG-*`)
-- **F-LOG-01 (S0)** — Tiền có dùng số thực (`float`/`double`/`number` JS) ở bất kỳ bước nào không? Bắt buộc integer minor-unit hoặc decimal cố định; làm tròn phải khai báo rõ chiều (half-up/banker) và chỉ 1 lần ở biên.
+- **F-LOG-01 (S0; S2 nếu thừa kế kiểu nền read-only)** — Diff có **đưa thêm** phép tính tiền dùng số thực (`float`/`double`/`number` JS) không? Bắt buộc integer minor-unit hoặc decimal cố định; làm tròn phải khai báo rõ chiều (half-up/banker) và chỉ 1 lần ở biên. *(Nếu chỉ tái dùng kiểu tiền có sẵn toàn repo từ `<base>` trên nhánh hiển thị read-only không đổi số thanh toán → ghi nợ `S2`, không gán `S0`/`S1` sai phạm vi PR.)*
 - **F-LOG-02 (S0)** — Thao tác tiền có **idempotency key** (request id / txn id) và kiểm tra trùng trước khi ghi không? Retry/consumer redelivery có thể ghi 2 lần không?
 - **F-LOG-03 (S0)** — Debit và credit (hoặc trừ ví + ghi ledger) có nằm trong **cùng 1 transaction/atomic op** không? Có nhánh lỗi nào để lại trạng thái lệch (ví trừ nhưng ledger không ghi) không?
 - **F-LOG-04 (S0)** — Số dư có kiểm tra đủ **trong cùng câu lệnh ghi** (`UPDATE ... WHERE balance >= ?` / OCC version) thay vì read-then-write không?

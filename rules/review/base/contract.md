@@ -10,7 +10,7 @@
 - **B-CON-04 (S1)** — Giá trị mặc định khi trường thiếu có khớp giữa producer và consumer không?
 
 ## 2. Event / Message
-- **B-CON-05 (S1)** — Subject/topic/routing key mới có khớp quy ước đặt tên và **đã có consumer** đăng ký không? Consumer mới có subject nào producer chưa phát không?
+- **B-CON-05 (S1)** — Subject/topic/routing key/action mới có khớp quy ước đặt tên không? Consumer mới có gọi/subscribe nguồn mà producer chưa phát không? *(Không báo lỗi chỉ vì consumer downstream chưa merge cho endpoint/action mới của provider theo thứ tự rollout provider-trước-consumer.)*
 - **B-CON-06 (S1)** — Event có đủ trường để consumer **idempotent** (id, version, timestamp, source) và để đối soát không?
 - **B-CON-07 (S1)** — Ordering/partition key có thay đổi không? Thay đổi có phá giả định thứ tự của consumer không?
 - **B-CON-08 (S2)** — Schema registry/contract test/fixture mẫu có được cập nhật cùng diff không?
@@ -23,7 +23,7 @@
 
 ## 4. HTTP API
 - **B-CON-13 (S1)** — Route mới có đúng prefix/version/method và không trùng/đè route cũ không? Route cũ có bị đổi path/method không?
-- **B-CON-14 (S1)** — Status code & error envelope có khớp chuẩn hiện hữu của repo không (client đang parse theo format nào)?
+- **B-CON-14 (S1)** — Status code & error envelope thực tế trên wire có khớp chuẩn hiện hữu mà gateway/client đang parse không? *(Chỉ xét hành vi wire thật; comment mô tả sai tên field nhưng payload thực tế đúng chuẩn → `S3` hoặc bỏ, không gắn lỗi contract.)*
 - **B-CON-15 (S2)** — OpenAPI/spec/types phía client (`types/*.ts`, SDK) có được cập nhật cùng diff không?
 
 ## 5. Config / CLI / File
@@ -31,7 +31,7 @@
 - **B-CON-17 (S2)** — Format file xuất/nhập (CSV header, JSON lines, report) đổi có bên nào đang parse không?
 
 ## 6. Liên repo (bắt buộc khi profile khai báo nhiều repo)
-- **B-CON-18 (S1)** — Với mỗi contract bị chạm, đã mở **repo phía kia** và trích `REF:` chứng minh khớp chưa? Chưa mở → ghi rõ `HYPOTHESIS: cần kiểm <repo>/<path>`.
+- **B-CON-18 (S1)** — Với mỗi contract bị chạm, đã kiểm **repo phía kia trên remote ref mới nhất** (read-only `git fetch` / `git show origin/<branch>:...`, không tin working tree nhánh cũ) và trích `REF:` chứng minh khớp chưa? Chưa truy cập được → ghi rõ `HYPOTHESIS: cần kiểm <repo>/<path>`.
 
 ## Lệnh hỗ trợ (0 LLM token)
 ```bash
